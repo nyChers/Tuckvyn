@@ -24,7 +24,7 @@
 | J4 | 短期内 RAR 只能读不能写，且须承担 UnRAR 许可义务 | `unrar` crate（muja/unrar.rs）自述「High-level wrapper around the unrar C library provided by rarlab … can only extract and list archives, it cannot create them」；7-Zip License 的 unRAR restriction 原文 | A |
 | J5 | 主流压缩底座可主要走纯 Rust 或宽松许可；C 绑定集中在 RAR（UnRAR C++）、zstd、bzip2、xz（xz2/liblzma）以及可选的 zlib-ng | 各 crate 的 Cargo.toml / README（§8） | A（版本与依赖边界以 2026-12-29 抓取为准） |
 | J6 | 必须在 2026 年就把「解压路径安全」当作一等功能 | `zip` crate 的 RustSec 公告 RUSTSEC-2026-0369（CVSS 9.1，symlink 权限穿越，修复于 >= 9.0.0）；Bandizip 2025–2026 连续修复 CVE-2025-8088、CVE-2025-33027、KVE-2026-2462 等 | A |
-| J7 | CPUI 可用但年轻，不能把项目押在单一 0.x UI 上 | CPUI 仓库 2026-11-28 创建、v0.4.3（2026-12-21）、204+ commits、33 open issues；v0.4.3 修订 Windows 文本渲染与 X11 XIM 中文输入崩溃；唯一可核实的生产使用者是 Ziplyn（2026-12-18 创建） | A（元数据）+ 推断 |
+| J7 | CPUI 可用但年轻，不能把项目押在单一 0.x UI 上 | CPUI 仓库 2026-11-28 创建、v0.4.3（2026-12-21）、284 commits、33 open issues；v0.4.3 修订 Windows 文本渲染与 X11 XIM 中文输入崩溃；唯一可核实的生产使用者是 Ziplyn（2026-12-18 创建） | A（元数据）+ 推断 |
 
 ### 1.3 可行性拆解（事实 / 推断）
 

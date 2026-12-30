@@ -1,7 +1,7 @@
 # 修订记录（docs/design 分支）
 
 > 分支 `docs/design`，worktree `D:\Code\ZIP\.worktrees\design`，基线 `dev`。本文件逐条记录每轮评审意见的处理状态；只记录设计文档变更，不含产品代码。
-> 最后更新：2026-12-30（v1 → v1.1 修订轮，回应评审员 `review/v1-review-design.md`@1084d13、`review/tech-research-review.md`@1084d13、分析员 B v2 `review-notes.md`@c22fa4f、分析员 A v3 @2f0c758 与 Lead 转述意见）。
+> 最后更新：2026-12-30（v1.3：回应评审员第 2–5 轮复审、分析员 A v4 交叉评审 @4b8bd9e §7、分析员 B v2.2 @7ec8025 §2.5 与 Lead 转述；v1.1/v1.2 记录见 §1–§7）。
 
 ## 1. 提交历史
 
@@ -14,7 +14,9 @@
 | `3a38ccc` | tech-research v1.3：补 0545/0548 原文、rars 禁 `write`（`default-features=false`）、RAR 硬门槛与路径 2 | tech-research v1.3 |
 | `76855e4` | 02-architecture + 03-security-and-formats v1.1（bzip2 纯 Rust、全阶段拒绝链接、rars 四门槛、TOCTOU 重写） | 02/03 v1.1 |
 | `c83df27` | 00/01/02/03 v1.1 完成版：吸收 D-P1-1…7 与 D-P2 全部可条款级修订 | 00–03 v1.1 |
-| （本轮） | 04-tech-selection、05-roadmap-and-testing、REVISION、analysis-review 追加复审；03/00/01 收口 B 系列余项 | 00–05 v1.1 + REVISION |
+| `74172a0` | 04-tech-selection、05-roadmap-and-testing、REVISION、analysis-review 追加复审；03/00/01 收口 B 系列余项 | 00–05 v1.1 + REVISION |
+| `4673cd3`/`96b07e4` | 第 2 轮修订：RAR 路径 2 与默认分发唯一定义（D-R3-P1-1/2）、7 条 P2、04 §1.4 性能口径注 | v1.2 |
+| （本轮） | v1.3 定稿基线：A §7 交叉评审 4 P1 + 8 P2、评审员第 5 轮口径、B v2.2 D-B-R3-1/2、B R3-3…10、Ziplyn 口径统一 MIT | 00–05 v1.3 + tech-research v1.4 + REVISION §8 |
 
 **文档清单**：`README.md`（索引）、`00-prd.md`、`01-mvp.md`、`02-architecture.md`、`03-security-and-formats.md`、`04-tech-selection.md`、`05-roadmap-and-testing.md`、`tech-research.md`、`analysis-review.md`、`REVISION.md`。
 
@@ -65,7 +67,7 @@
 | D-B-S-2 | 跳过源符号链接在 UI/报告明示"已跳过符号链接 N 项" | 02 §4.3.3、01 |
 | D-B-S-3 | AC-F-07 注明取消延迟是**分块边界**；格式库内部单次不可中断调用上限由 S-12 实测校准，最坏取消延迟列为已知限制 | 01 AC-F-07、05 §2 S-12、§6 |
 | D-B-S-4 | 拖出预解压缓存：系统临时目录自有命名空间 + 配额 + 退出时清理 + LRU；**P1 验收 AC-P-05** | 01 AC-P-05、05 §4 |
-| D-B-S-5 | 采纳：市场叙事以"安全默认 + 中文文件名正确 + 三平台一致"为可验证卖点，不以"无广告"首发主打；"免费无广告"保留为定位但证据标弱→中 | 00 §2/§3、04 §1 |
+| D-B-S-5 | 采纳并**限定**：市场叙事"安全默认 + 中文文件名正确 + 三平台一致"中"中文文件名正确"按 P0 口径限定为"UTF-8 与 CP437 默认可读、GBK/GB18030 一键切换后正确、不静默替换（显示编码标记）"；「GBK 无标志自动识别正确率」为 P1 AC，不作为 P0 卖点（A-D-P1-3，v1.3）；不以"无广告"首发主打；"免费无广告"保留为定位但证据标弱→中 | 00 §1.2 脚注/§3.2-3、04 §1、05 §4.4 |
 | D-B-S-6 | 00 头部引用更新为 A v1–v3、B v2 | 00 头部 |
 | D-B-S-7 | 密码类型：统一裁决为**分层**（UI `SecretString` → 引擎 `SecretBytes`），不是单一类型贯穿；理由与约束写入 02 §5 注（不改 B 建议的事实判断，接受其"命名统一"意图：引擎侧只出现 `SecretBytes`，`SecretString` 仅出现在 UI 边界） | 02 §5 |
 | D-B-S-8 | P0 写维持 ZIP/TAR/tar.gz + 单流 `.gz`；不把 bz2 写纳入 P0；删"pure-rust 档不承诺 bz2" | 01 §2.1、03 §2.3 |
@@ -76,10 +78,10 @@
 |---|---|
 | ① bzip2 0.6.1 默认 `libbz2-rs-sys` 纯 Rust；`zip` `bzip2` 纯 Rust；`bzip2-rs` 才 C；zstd 默认 C；实测后写死 04 §4.1/§5 | 已采纳（04 §2/§3/§5、tech-research v1.2+）；§4.1 实为 04 §2.2/§3，措辞统一 |
 | ② rars 0.13.6 默认含 `write`，仅读需 `default-features=false` | 已采纳（04 §5.2、03 §2.2、05 S-10、tech-research v1.3） |
-| ③ `liblzma` 0.4.9 是 C 绑定；`lzma-rust2` 0.26（zip 依赖）与 0.27 并存风险 | 已采纳（04 §3.1 锁单一版本策略 `cargo tree -d` 检查；tech-research 矩阵） |
+| ③ `liblzma` 0.4.9 是 C 绑定；`lzma-rust2` 0.26（zip 依赖）与 0.27 并存风险 | 已采纳；**更正**：v1.1 曾写「04 §3.1 锁单一版本」不准确——04 §3 的实际策略为「预期两份并存（zip 9.10.1 → lzma-rust2 ^0.26.0 与我方直锁 0.27），列入 `cargo tree -d` 期望输出，由 S-11 评估体积/审计成本或对齐」，不强行单一版本（A-D-P1-2，v1.3） |
 | ④ Bandizip 标准版含广告、Pro ¥199 / 企业 ¥133 每台 | 已采纳（00 §2 竞品表；不以"无广告"首发主打，D-B-S-5） |
 
-A 对主设计 02–05 的交叉评审待其追加；届时在 §5 追记。
+A v4 对主设计 02–05 的交叉评审（@4b8bd9e §7，2026-12-30）四条 P1 + 八条 P2 已全部采纳，见 §8。
 
 ## 5. 未关闭/未采纳项与待验证项
 
@@ -116,3 +118,33 @@ A 对主设计 02–05 的交叉评审待其追加；届时在 §5 追记。
 | D-R3-P2-7 | GBK 无标志 ZIP 默认 CP437 已知限制；多线程解压不在 P0 | 00 §1.3 差异点 3 加"P0 已知限制：无 UTF-8 标志的 GBK 名默认按 CP437 需手动切换 GBK/GB18030，默认不自动猜测"；04 §1.4 末补"性能口径注：多线程解压不在 P0…单归档内多线程解压列 P1/P2 性能评估"（`4673cd3` 漏落盘，本提交补上） | 00 §1.3；04 §1.4 |
 
 **本轮结论**：P1×2 与 P2×7 全部处理；待评审员复核后定稿（v2）。
+
+## 8. 第 5 轮修订与 v1.3 定稿基线（评审员第 3–5 轮复审 + A v4 交叉评审 + B v2.2，2026-12-30）
+
+评审记录：`review/design-re-review.md`（第 3 轮 @9ac6462）；A `docs/analysis-a/review-notes.md` @4b8bd9e §7；B `docs/analysis-b/review-notes.md` @7ec8025 §2.5；评审员 2026-12-30 10:05 裁决 @96b07e4 与 10:10 追加（D-B-R3-1/2）。
+
+### 8.1 分析员 A v4 交叉评审（§7，4 条 P1 + 8 条 P2；全部采纳）
+
+| 编号 | 问题 | 处理 | 落点 |
+|---|---|---|---|
+| A-D-P1-1（P1） | AC-Q-02 写"与 7-Zip `-mx=9` 默认条件"、05 S-12 写 `-mx=9 -mmt=1`；7-Zip 26.06 默认 `-mmt` 为逻辑核数，解压默认多线程，压缩基准与解压基准口径不一致，P0 可能被误判不达标或无意放弃多线程 | 统一为：**主门槛对象 = 同机 7-Zip 26.06 CLI 单线程（`-mmt=1`，a 与 x 均显式）；多线程默认仅作对照、不设门槛**；「绝对下限与相对门槛须同时满足，任一不满足即未达」；每项标数据集子集与吞吐口径（解压=解压后字节/墙钟；压缩=输入字节/墙钟）；05 §4.3 冻结 7z 版本/参数/默认级别，P0 不声明多线程性能对等 | 00 §3.3 性能、01 AC-Q-02/AC-Q-03、05 S-12/§4.3、04 §1.4 注、REVISION §5 |
+| A-D-P1-2（P1） | 04 L97 写"禁 `bzip2-rs`、**legacy-zip**、bzip2-sys…"，`legacy-zip` 字段含义/出处未界定（实际是第三方 legacy ZIP 产品式攻击载荷表述而非 crate 名）且 L104 与 L106/L130 特性清单自相矛盾 | 禁句改为「禁 `bzip2-rs`、`bzip2-sys`、`legacy-zip`」；`zip` 的 `deflate` 特性带入 `zopfli` 与 `flate2`/`zlib-rs`（均纯 Rust，S-8 复核；P0 不使用 zopfli 最高档，仅走 flate2 默认档）；L97/L106/L130/L108 自洽；04 §3 增注：`lzma-rust2` 预计两份并存（zip → ^0.26.0 与我方直锁 0.27），列入 `cargo tree -d` 期望输出，S-11 评估体积/审计成本或对齐；修正 §4 ③ 对本文件的引用 | 04 §2.1/§3/§5、05 S-8/S-11、REVISION §4 |
+| A-D-P1-3（P1） | 00「编码探测」在 P0 与 04 默认 CP437 不猜/仅手动切换冲突；"不担心乱码"过度承诺；"中文文件名正确"未限定 | 保留 **P0 默认 CP437 不猜 + 手动切换**；00「编码探测」改「编码识别与切换（P0：显示当前编码/一键切 UTF-8/GBK/GB18030/CP437；自动探测列 P1）」；00 定位与「不担心乱码」加 P0 编码限制脚注（同句/紧邻）；00 §3.2-3、REVISION D-B-S-5 卖点同步限定；05 §4.2/§4.4 增编码语料（GBK/GB18030/Shift_JIS/EUC-KR/CP437 × 含/不含 bit11 × 1–3 字符短名/中英混合/同包混码/非法 UTF-8），AC 写明 P0：UTF-8 与 CP437 默认可读、GBK 切换后正确、不静默替换须显示 EncodingIssue 标记；GBK 自动识别准确率为 P1 AC | 00 §1.2/§3.2-3/§3.3、01 AC-F-06b/AC-P 编码、03 §4、04 §1、05 §4.2/§4.4/§5.2 |
+| A-D-P1-4（P1） | 04 L66 T2 将"拖出"列为 egui 退路触发，但 L87 K-4 已注明 S-4 不过时可降级，两者冲突；T4 缺"无 release/无回应"口径；egui 退路未含 GPU/VDI 前提 | T2 拆为 **T2a**（拖入/对话框/菜单/100k Table 任一不达标 → 评估 egui）与 **T2b**（仅 DragOut 不可用 → 执行 K-4 降级：临时目录/先解压再拖出，不换框架；除非拖入也不可用）；T4 改「30 天无提交 且 无 release 且 我方 issue 无回应（起算=最后一次提交/回应），或许可变更/安全事件未响应」；egui 退路成本列补「GPU/立即模式：VDI/RDP/无 GPU 环境可用性需 M0 Spike 验证，不通过则该退路不成立」；K-4 注互引 | 04 §1.4/§1.5、01 AC-P-06、05 S-4/§3 退路表、02 §1.1 注 |
+| A §7.2-P2-1…8 | README 口径、R-5 `six`、RSS/帧率口径、S-9 分层、网络盘说明、CI crate/feature 断言、RAR 路径 2 可发现性、Bandizip 行为对照 | 全部采纳：README 各文件版本 v1.3 / ZIP >=9.0.5 / Q4 bzip2 纯 Rust、zstd 待 S-8 / 未决截至 v1.3；R-5 改 rars；K-2 改 P99 ≤16.7ms 与 RSS 分列；S-9 分必需/可选方法层；03 §3.5 与 05 §4.2 增同步盘/网络盘已知限制（原子 rename 不保证、先落临时；未实测待验证）；05 §4.6 CI 增 crate/feature 断言分组；01 AC-P-07 与 04 §5 增 RAR 路径 2 可发现性；01 §3.5 新增 Bandizip 行为对照表并标注"待用户验证/替代目标依赖该表" | 01 §3.5/AC-P-07、03 §3.5、04 §1.4/§1.5、05 §3/§4.2/§4.6、README |
+| 结论 | — | A 对 02–05 的交叉评审准确、可操作：架构与模块边界认可，问题集中在条款口径一致性与证据强度；已全部采纳并升 v1.3 | — |
+
+### 8.2 分析员 B v2.2 追加（D-B-R3-1/2，评审员 10:10 裁决均成立）
+
+| 编号 | 问题 | 处理 | 落点 |
+|---|---|---|---|
+| D-B-R3-1（P1） | 04 仍写 Ziplyn = GPL-3.0 / v1.0.0-rc.2 / 仅 Windows / 7z FFI，与 00 及仓库一手证据（MIT、v1.1.1 2026-12-26、Win/macOS/Linux 发布物、Rust+CPUI+ziplark-core、RAR 经官方 UnRAR C++ 只读）矛盾 | 全部改为「MIT；v1.1.1（2026-12-26）；Rust + CPUI + ziplark-core；Win/macOS/Linux 均有发布物（可用性/质量未经本机实测，平台结论仍以 S-1…S-6 为准）；RAR 只读经官方 UnRAR C++（`unrar_sys`）」；「不复制竞品代码」理由改为独立实现政策/来源卫生/许可合规，不再援引"Ziplyn GPL-3.0"；ZipLark 许可更新为「已核 MIT（B E12），RAR 直连 libunrar C API」；00 L44 标级统一为 [A/B]；tech-research Z-19 与矩阵同步 | 00 §2、04 §1.2/§1.4/§5/附录 A/§5.2 假设表、tech-research §1/§2.4/§5 |
+| D-B-R3-2（P1） | rars 默认特性 `["write","parallel","recovery","encryption","cjk-names"]`（B E38/E49）；`default-features=false` 同时关掉 encryption/cjk-names/recovery/parallel，与 S-10 要求覆盖"加密/加密头/分卷/CJK 名"冲突，不可写成已成立 | 04 §5/§6 附录 A、05 S-10、tech-research 改为「`default-features=false` + **显式读取子集**（候选 parallel/recovery/encryption/cjk-names）；各特性作用（是否读加密/解码 CJK 名/读恢复记录所需、是否依赖 write）在 **S-10 P-0** 以 `cargo metadata` + 源码核实后冻结；S-10 必验：①所需读取特性已启用，可读 AES/加密头/分卷/CJK 名语料 ②`write` 未启用（`cargo tree -e features`/编译断言，写相关依赖不出现）③若任一必要读取能力只能由 `write` 特性获得 → 不静默削能力，升级为设计变更（路径 2 或重议 P1 范围）」。特性字段依据为 B 2026-12-30 crates.io 记录，本机直连 crates.io/raw.githubusercontent 超时未复核（待验证） | 04 §5/§6 附录 A、05 S-10、tech-research §2.5/§5/§8、REVISION §5 |
+| B R3-3…R3-10 | 商业化与竞品价格时效性、评估以个人版为主、参考环境分层、RAR 语料分层 | 采纳且不改变架构/范围：「替代 Bandizip 日常」的达成时点与商业模型（个人版优先）列为**待用户验证假设**，不写入许可承诺；价格/许可时效以 00 §2 表注为准；05 §1.3 参考环境改为 Win11 24H2 主 / Win10 22H2 冒烟 / macOS 13 冒烟 / AlmaLinux 8 主基线 / Debian 10 仅兼容验证，与 S-13 同步；§4.4 末追加 RAR 语料构成表（RAR4/RAR5 分层） | 00 §2/§3.3、05 §1.3/§4.4/§5、REVISION §5 |
+
+### 8.3 本轮结论与待验证
+
+- **已关闭**：D-P1×7、D-B-P1×8、A §7 4 条 P1 + 8 条 P2、D-B-R3-1/2 全部处理；评审员第 3 轮 2 条 P1（RAR 路径 2、默认分发包定义）与 A-D-P1-1…4 全部落盘。
+- **待验证口径**：`rars` 0.13.6 特性源码级定义（B crates.io 字段 E38/E49，本机网络超时未复核）→ S-10 P-0；`libbz2-rs-sys` 许可文本（法务）；S-1…S-13 全部未本机实测。
+- **待用户确认**：P0 范围是否把"替代 Bandizip 日常使用"接受为 P0+P1（RAR 只读 + 右键/关联）后达成；商业模型与价格策略。
+- **下一步**：评审员第 5 轮复核（`review/design-re-review.md` 第 5 轮）→ 定稿记录 → 合入 dev（由协调者执行，本分支不合并）。

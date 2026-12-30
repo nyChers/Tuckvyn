@@ -12,7 +12,7 @@
 
 ## 0. 结论摘要
 
-1. **UI 主方案：Rust + CPUI 0.4.3，锁定版本，仅 UI 壳使用 CPUI。** CPUI 的平台声明（Windows 10、macOS 13、Linux glibc 2.28 均为 Verified）、控件覆盖（虚拟列表/Table/Tree/滚动/右键菜单/文件对话框/拖出）与 Ziplyn 的可运行样本，足以支撑压缩管理器；但它仅约 1 个月大、0.x 语义、由单一组织维护，必须按「可替换壳」设计并设退路。（§2）
+1. **UI 主方案：Rust + CPUI 0.4.3，锁定版本，仅 UI 壳使用 CPUI。** CPUI 的平台声明（Windows 10、macOS 13、Linux glibc 2.28 均为 Verified）、控件覆盖（虚拟列表/Table/Tree/滚动/右键菜单/文件对话框/拖出）与 Ziplyn 的可运行样本（CPUI 壳；MIT；v1.1.1 2026-12-26；Win/macOS/Linux 均有发布物；可用性/质量未经本机实测；RAR 只读经官方 UnRAR C++）为可行性提供旁证、足以支撑压缩管理器形态；但它仅约 1 个月大、0.x 语义、由单一组织维护，必须按「可替换壳」设计并设退路。（§2）
 2. **架构硬约束：`archive-core`、`archive-format`、`archive-security`、`archive-platform`、`archive-app` 不依赖 CPUI 或任何具体压缩 crate 的公开类型。** CPUI 只出现在 `desktop-cpui` crate；这样退路成本被限制在 UI 层，而不是整个应用。（§2.6、主设计将细化）
 3. **解压不调用各库的 `extract()`/`decompress_file()` 直接落盘。** 统一走自研安全管道：路径规范化校验、**不创建任何符号链接/硬链接条目（P0 起全阶段默认拒绝——唯一口径，见 §3.1）**、Windows 保留名与 ADS 过滤、解压配额、临时目录 + 原子改名。`zip` 安全下限 **>= 9.0.5**（RUSTSEC-2026-0548，patched `>=9.0.5`），锁定 **=9.10.1**。（§3.1、§3.5）
 4. **ZIP：`zip` 9.10.1（`default-features = false` + 显式特性）+ `flate2` 1.2.0（纯 Rust 后端）+ `lzma-rust2` 0.27.0 + `lz4_flex` 1.0.1 + `zstd` 0.14.6（默认 C 后端，Rust 后端待验证）**；`zip` 9.10.1 的 **默认特性**（`aes-crypto, bzip2, deflate64, deflate, lzma, ppmd, time, zstd, xz`）中：**`bzip2` 经 `bzip2/default` → `libbz2-rs-sys` 为纯 Rust**（评审员 2026-12-30 更正，本文件 2026-12-30 下载 `bzip2` 0.6.1 源码包核对 `Cargo.toml`：`default = ["dep:libbz2-rs-sys"]`）；名为 `bzip2-rs` 的特性反而启用 `bzip2/bzip2-sys`（C，命名有迷惑性）；`zstd` 默认仍为 C 后端。因此标准版 bzip2 可为纯 Rust（不选 `bzip2-rs` 特性）；纯 Rust 档只需关闭 `zstd`（或待验 `zstd-rs`）——`zip` 用 `default-features = false` + 显式选 `aes-crypto, bzip2, deflate64, deflate, lzma, ppmd, xz, time`（+ 标准版 `zstd` 或待验 `zstd-rs`）（2026-12-30 从 crates.io 下载源码包核对 `Cargo.toml`，[A]）。
@@ -94,7 +94,7 @@ CPUI 不自行打包；官方 `docs/distribution.md` 使用 **cargo-packager**�
 
 | 方案 | 版本（2026-12-29 crates.io） | 许可（crates.io） | 形态 | 不优先的理由 |
 |---|---|---|---|---|
-| **CPUI** | 0.4.3（2026-12-21） | Apache-2.0 | 纯 CPU 立即模式、原生 Rust、自绘控件 | **主选**：Ziplyn 已验证同类产品形态；无 webview；包体/内存自述小；已有 Table/Tree/DragOut/文件对话框/AccessKit |
+| **CPUI** | 0.4.3（2026-12-21） | Apache-2.0 | 纯 CPU 立即模式、原生 Rust、自绘控件 | **主选**：Ziplyn（MIT，CPUI 壳 + ziplark-core，三平台发布物，2026-12-30 核）提供同类产品形态可运行的旁证（不构成成熟度证明，未本机实测）；无 webview；包体/内存自述小；已有 Table/Tree/DragOut/文件对话框/AccessKit |
 | Tauri | **3.0.0-alpha.7**（2026-12-13） | Apache-2.0 OR MIT | Web 前端 + Rust 后端 | 主线 3.x 仍为 alpha；依赖系统 WebView（WebView2/WKWebView/WebKitGTK）导致三平台渲染/行为差异；需要 JS/HTML 栈；内存/体积通常高于纯 CPU 壳。仅作为"必须 Web UI"时的退路，且应使用 2.x 稳定线 |
 | egui | 0.38.1（2026-12-15） | MIT OR Apache-2.0 | 立即模式，GPU 渲染（eframe/wgpu/glow） | 生态成熟，作为**第一退路**：立即模式心智接近 CPUI、迁移成本最低；但非 CPU 渲染、原生控件/无障碍/拖出需额外 crate（rfd/egui_extras/egui_dnd 等），自绘精细度与系统集成不及 CPUI 现成 |
 | Iced | 0.14.0（2025-12-07） | MIT | 保留模式，Elm 架构 | 架构更重、控件生态较小；作为**第二退路**（需要保留模式/更稳定框架时） |
@@ -144,7 +144,7 @@ CPUI 不自行打包；官方 `docs/distribution.md` 使用 **cargo-packager**�
 | `sevenz-rust2` | **0.30.0**（2026-12-22）MSRV **1.93** | Apache-2.0 | 纯 Rust | 活跃；单一维护者 hasenbanck；与 `lzma-rust2` 同作者 | **7z 读写主库**；MSRV 上升到 1.93 |
 | `unrar` | **0.5.8**（2025-02-19） | 封装 MIT OR Apache-2.0；内嵌 UnRAR C++ 为 UnRAR restriction | **C++ 绑定**（静态构建，需 C++ 工具链） | 2025-02 后无新版本；需跟踪 RARLAB 更新 | 仅**可选受限组件** `format-rar-unrar`；不进默认分发 |
 | `unrar-sys` | 0.5.8（2025-02-19） | 同上 | C++ 绑定 | 同上 | `unrar` 的底层绑定 |
-| `rars` | **0.13.6**（2026-12-22）MSRV 1.89 | Apache-2.0（crate 元数据；[待法务核对] 仓库 LICENSE 文本与贡献者来源） | 自述纯 Rust（[待验证] 以 `cargo tree` 确认依赖树无 C/C++ 绑定） | 2026-05 创建、下载约 30 万；README 自述源自 agentic 实验、"could use more testing at volume"；**默认特性含 `write`**（`parallel,recovery,encryption,cjk-names,write`） | **默认 RAR 读取主候选**（过 S-10 四项门槛后进 P1）；**依赖声明必须 `default-features = false` 且不启用 `write`**；RAR 写入不开放 |
+| `rars` | **0.13.6**（2026-12-22）MSRV 1.89 | Apache-2.0（crate 元数据；[待法务核对] 仓库 LICENSE 文本与贡献者来源） | 自述纯 Rust（[待验证] 以 `cargo tree` 确认依赖树无 C/C++ 绑定） | 2026-05 创建、下载约 30 万；README 自述源自 agentic 实验、"could use more testing at volume"；**默认特性含 `write`**（`parallel,recovery,encryption,cjk-names,write`） | **默认 RAR 读取主候选**（过 S-10 四项门槛后进 P1）；**特性子集待 S-10 P-0 核实**（`default-features = false, features = [显式读取子集，候选 parallel/recovery/encryption/cjk-names]`；不得启用 `write`；D-B-R3-2）；RAR 写入不开放 |
 | `unar`（crates.io） | 0.1.2（2021-05-15） | MIT | 纯 Rust | 停更；**描述为 unix `ar` 工具，不是 The Unarchiver 的 unar** | **不选**；不能用于 RAR |
 | `tar` | **0.4.47**（2026-12-14）MSRV 1.65 | MIT OR Apache-2.0 | 纯 Rust | 活跃（composefs/tar-rs） | TAR 容器主库；只用其 header/entry 解析，落盘走自研安全管道 |
 | `ppmd-rust` | **1.6.0**（2026-12-11）MSRV 1.82 | CC0-1.0 OR MIT-0 | 纯 Rust | 活跃（hasenbanck） | 随 `zip` 的 `ppmd`（7z 的 PPMd）引入；保留许可声明 |
@@ -176,13 +176,13 @@ CPUI 不自行打包；官方 `docs/distribution.md` 使用 **cargo-packager**�
 **事实**
 - `unrar` 0.5.8（muja/unrar.rs）：封装 UnRAR C++（静态构建、需 C++ 工具链）；能力为列出/解压/测试/内存读取，**不能创建 RAR，不支持随机访问，不支持从文件描述符/字节流处理**（A 文档引 README，[B]；crates.io 描述 "list and extract RAR archives"）。底层为 RARLAB UnRAR 源码，受 **UnRAR restriction** 约束。[A] crates.io；[B] A §8.1/E38
 - 7-Zip license 原文（[A] 已抓取）：`7z.dll` 主体 LGPL；部分代码为 "LGPL with unRAR license restriction"；unRAR restriction 原文：*"The unRAR sources cannot be used to re-create the RAR compression algorithm, which is proprietary. Distribution of modified unRAR sources in separate form or as a part of other software is permitted, provided that it is clearly stated in the documentation and source comments that the code may not be used to develop a RAR (WinRAR) compatible archiver."* —— 即 UnRAR 派生代码不得用于重建 RAR 压缩算法，且分发须在文档与源码注释中明确声明。
-- `rars` 0.13.6（Apache-2.0，纯 Rust）：README 自述 "supports all the archive types I could find … all the way through to RAR 7"，带 Rust 库/CLI/Python/TypeScript 绑定；"It compresses slower than WinRAR in the general case, but is faster to unpack. It could use more testing at volume, too."；作者文档给出 RAR14..RAR70 写入器能力表（含密码、加密头、恢复记录、分卷、内存限制）；创建于 2026-05（crates.io `created_at` 2026-05-13），下载约 30.6 万，P0 前仍属年轻实现。[A] rars README、writer-limits.md、crates.io
+- `rars` 0.13.6（Apache-2.0，自述纯 Rust）：默认特性 `write, parallel, recovery, encryption, cjk-names`（B 2026-12-30 crates.io 字段 E38/E49）；`default-features=false` 同时关闭后四个读向特性，与 S-10 加密/CJK 名/分卷覆盖冲突 → **S-10 P-0 核实显式读取子集，不启用 `write`**（D-B-R3-2）；README 自述 "supports all the archive types I could find … all the way through to RAR 7"，带 Rust 库/CLI/Python/TypeScript 绑定；"It compresses slower than WinRAR in the general case, but is faster to unpack. It could use more testing at volume, too."；作者文档给出 RAR14..RAR70 写入器能力表（含密码、加密头、恢复记录、分卷、内存限制）；创建于 2026-05（crates.io `created_at` 2026-05-13），下载约 30.6 万，P0 前仍属年轻实现。[A] rars README、writer-limits.md、crates.io
 - crates.io `unar` **不是** RAR 解压器：描述为 "Cross platform implementation of the unix ar utility"，最后更新 2021-05-15，停更。The Unarchiver 的 `unar` CLI 是另一项目（LGPL 系），本次未核查其许可证/能力 → [待验证]；不纳入默认依赖。
 - Ziplyn 与 ZipLark 均用官方 UnRAR/libunrar 做 RAR 解压，不做 RAR 创建（[B] 两者 README）。
 - 分析员 A 的判断 J4「短期内 RAR 只能读不能写，且须承担 UnRAR 许可义务」：**前半句在"使用 UnRAR 派生代码"前提下成立，但非普适**——`rars`（独立纯 Rust 实现，Apache-2.0）自述可写 RAR；鉴于其成熟度与 RAR 算法专有性，**产品上仍不开放 RAR 写入**，A 的结论在产品范围上采纳，事实表述需修正。[A] rars README；[推断]
 
 **决定**
-1. **默认分发（官方二进制/安装包）**：RAR 只读；读取后端优先 `rars`（Apache-2.0），**需通过 Spike S-10 的四项门槛**：①兼容性（RAR3/4/5/7、固实、加密、分卷、损坏包；与 WinRAR/7-Zip 样本比对，正确率 ≥99% 且无静默错误）；②许可与来源核对（crate LICENSE 与仓库 LICENSE 一致、贡献者/代码来源可追溯、非 UnRAR 派生）；③纯 Rust 声明验证（`cargo tree` 无 C/C++ 构建依赖、可复现构建；依赖必须 `default-features = false` 且不含 `write`）；④算法/专利与法务签署意见（RAR 算法专有；rars 自述独立实现需法务确认可分发）。**四项全部通过才进 P1 默认构建**；任一未通过，默认分发**不提供 RAR 读取**（GUI 对 RAR 显示"此格式需可选组件，未随附"），不静默降级、不把 RAR 计为已支持格式。**但 RAR 读取是替代 Bandizip 的迁移硬门槛（A D-P1-5）**：不得以"两条路径都失败就永久砍掉 RAR"收场——此时自动转入**路径 2**：以 `unrar` crate 或带 UnRAR restriction 的 unRAR 8.x 作为**安装器显式可选的独立组件**（用户勾选、不进默认二进制、随附 UnRAR 许可文本与 restriction 声明、法务签字），并把"默认构建不含 RAR 读取"写入发布说明与替代定位的已知缺口；若法务也否决路径 2，必须回到产品/用户层重新确认"替代 Bandizip"目标是否成立，而不是静默降级。
+1. **默认分发（官方二进制/安装包）**：RAR 只读；读取后端优先 `rars`（Apache-2.0），**需通过 Spike S-10 的四项门槛**：①兼容性（RAR3/4/5/7、固实、加密、分卷、损坏包；与 WinRAR/7-Zip 样本比对，正确率 ≥99% 且无静默错误）；②许可与来源核对（crate LICENSE 与仓库 LICENSE 一致、贡献者/代码来源可追溯、非 UnRAR 派生）；③纯 Rust 声明验证（`cargo tree` 无 C/C++ 构建依赖、可复现构建；依赖用 `default-features = false, features = [显式读取子集]` 且不含 `write`，写入面以 `cargo tree -e features`/编译断言证明；特性作用以 `cargo metadata`+源码核实后冻结——D-B-R3-2）；④算法/专利与法务签署意见（RAR 算法专有；rars 自述独立实现需法务确认可分发）。**四项全部通过才进 P1 默认构建**；任一未通过，默认分发**不提供 RAR 读取**（GUI 对 RAR 显示"此格式需可选组件，未随附"），不静默降级、不把 RAR 计为已支持格式。**但 RAR 读取是替代 Bandizip 的迁移硬门槛（A D-P1-5）**：不得以"两条路径都失败就永久砍掉 RAR"收场——此时自动转入**路径 2**：以 `unrar` crate 或带 UnRAR restriction 的 unRAR 8.x 作为**安装器显式可选的独立组件**（用户勾选、不进默认二进制、随附 UnRAR 许可文本与 restriction 声明、法务签字），并把"默认构建不含 RAR 读取"写入发布说明与替代定位的已知缺口；若法务也否决路径 2，必须回到产品/用户层重新确认"替代 Bandizip"目标是否成立，而不是静默降级。
 2. **可选受限组件**：`unrar` 0.5.8 放在独立 crate/feature `format-rar-unrar`，**不在默认发行构建中启用**；启用构建须：随包附 UnRAR 许可文本、在 README 与源代码注释写明"不得用于开发 RAR 兼容压缩器"、法务确认；不在默认安装器/商店包内。
 3. **RAR 写入不进入 P0/P1/P2 产品范围**（rars writer 不暴露给用户；如未来考虑，需单独法务评估与兼容性测试）。
 4. `unar`（crates.io）不选用；The Unarchiver `unar` 命令行若用作外部回退，许可证与分发方式需另核 [待验证]。
@@ -333,7 +333,7 @@ RAR 读取(可选)    unrar 0.5.8（C++，UnRAR restriction，不进默认分发
 | Z-16 | `unar` 0.1.2 crates.io（unix `ar` 工具，2021 停更） | https://crates.io/crates/unar | A |
 | Z-17 | 7-Zip License（LGPL + unRAR restriction + BSD） | https://www.7-zip.org/license.txt | A |
 | Z-18 | 7-Zip 官网（26.06，2026-11-06） | https://www.7-zip.org/ | A |
-| Z-19 | Ziplyn README（CPUI 0.4 + ziplark-core、DragOut、打包矩阵） | https://github.com/Astral-Yang/ziplyn | A（自述） |
+| Z-19 | Ziplyn 仓库（MIT LICENSE、README、releases）：Rust+CPUI 壳+ziplark-core；v1.1.1（2026-12-26）；Win/macOS/Linux 发布物；RAR 经官方 UnRAR C++ 只读 | https://github.com/Astral-Yang/ziplyn | A/B（B 2026-12-30 抓取 LICENSE/API/README/releases；本机未实测） |
 | Z-20 | Tauri crates.io（3.0.0-alpha.7） | https://crates.io/crates/tauri | A |
 | Z-21 | egui crates.io（0.38.1） | https://crates.io/crates/egui | A |
 | Z-22 | iced crates.io（0.14.0） | https://crates.io/crates/iced | A |

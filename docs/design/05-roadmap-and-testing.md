@@ -16,7 +16,7 @@ M0 Spike + 骨架（1.5 周） → M1 引擎与安全管道 ∥ UI 壳（4 周�
 
 | 里程碑 | 时间盒（估，待校准） | 目标 | 退出门（Exit Criteria） | 主要交付 |
 |---|---|---|---|---|
-| **M0** 预研验证 + 项目骨架 | 约 1.5 周（7–8 人日） | 把"未实测"清零到可决策；搭好 workspace、CI、依赖锁与许可基线；CPUI 关键 Spike 出结论 | **S-1、S-2、S-3、S-4、S-7、S-8、S-9、S-11、S-13 有结论**（通过/不通过/降级）；不通过项按 04 §1.3 退路或 04 §4 降级决策记录；`cargo tree` 两档断言可跑；批准锁定的 CPUI 版本 | spike 报告；workspace 骨架与 CI（不实现产品功能）；依赖/许可/Lock 基线；修订后的 03/01 级联变更 |
+| **M0** 预研验证 + 项目骨架 | 约 2 周（11–14 人日：Spike 8–10 + 骨架 3–4） | 把"未实测"清零到可决策；搭好 workspace、CI、依赖锁与许可基线；CPUI 关键 Spike 出结论 | **S-1、S-2、S-3、S-4、S-7、S-8、S-9、S-10 P-0、S-11、S-13 有结论**（通过/不通过/降级）；不通过项按 04 §1.3 退路或 04 §4 降级决策记录；`cargo tree` 两档断言可跑；批准锁定的 CPUI 版本 | spike 报告；workspace 骨架与 CI（不实现产品功能）；依赖/许可/Lock 基线；修订后的 03/01 级联变更 |
 | **M1** 引擎 P0 + UI 壳并行 | 约 4 周（35–45 人日） | ZIP/TAR/单流/7z 读写基础、安全管道、任务模型；UI 主窗口/列表/拖入/对话框可用 | 引擎集成测试（AC-F 主干、AC-S 全套）通过；UI 能打开/浏览/解压/创建；CPUI 无 T-触发；S-9 结论已并入 | archive-core/format/security/platform/app；desktop-cpui 主流程；恶意样本回归库 |
 | **M2** 集成、验收、打包 | 约 4.5 周（35–45 人日） | 三平台验收矩阵、性能基准、打包签名、发布候选 | 01 §4 的 AC-F/S/P/Q 全过（未过项书面豁免入风险表）；兼容矩阵 100%；`pure-rust` 档构建；RC 安装包三平台冒烟 | RC 安装包（Win NSIS、macOS dmg、Linux deb/AppImage）；SBOM/许可清单；验收报告 |
 | **M3** P1 增补 | 约 4 周（35–45 人日） | RAR 只读、预览、哈希/测试增强、文件拖出、壳集成、扩展写、批量增强 | **S-10 四门槛结论**（通过→rars 进 P1 默认；未过→路径 2）；S-5/S-6 结论；P1 AC 通过 | P1 功能；RAR 路径决策记录；Windows 右键/关联、macOS 关联、Linux .desktop |
@@ -27,7 +27,7 @@ M0 Spike + 骨架（1.5 周） → M1 引擎与安全管道 ∥ UI 壳（4 周�
 
 | 区块 | 内容 | 估（人日） | 依赖 |
 |---|---|---|---|
-| 预研 Spike 与骨架 | S-1..S-13（并行；S-11/S-13 轻量） | 8–10 | — |
+| 预研 Spike 与骨架 | S-1..S-13（并行；S-11/S-13 轻量）+ T-0.2 骨架 | 11–14（Spike 8–10 + 骨架 3–4；B D-B-R3-8 口径统一） | — |
 | 引擎核心/容器 | archive-core（模型/探测/错误/限额）、ZIP、TAR/单流、7z（封装） | 18–24 | S-8/S-9 |
 | 安全管道 | 路径/名称规则、句柄相对写入器（Unix+Windows）、链接拒绝、配额、暂存/提交、清扫 | 10–14 | S-8 样本 |
 | 应用层 | 任务模型/队列/取消/背压、事件流、冲突/密码往返、设置、i18n 资源 | 8–10 | 引擎接口 |
@@ -36,7 +36,7 @@ M0 Spike + 骨架（1.5 周） → M1 引擎与安全管道 ∥ UI 壳（4 周�
 | 打包与发布 | cargo-packager、三平台安装包、签名/公证、SBOM、许可 | 5–7 | S-13 |
 | 测试与 QA | 夹具库、恶意样本、兼容矩阵、基准、手工清单、回归 | 10–14 | 各 AC |
 | 文档与法务 | 用户文档（install/known issues/许可）、法务确认（bzip2 许可文本、S-10） | 3–5 | S-10/S-11 |
-| **合计** | | **约 83–112 人日** | 以 2–3 人并行约 10–12 周日历周 |
+| **合计** | | **约 86–116 人日** | 以 2–3 人并行约 10–12 周日历周（M0 约 2 周） |
 
 ---
 
@@ -49,16 +49,16 @@ M0 Spike + 骨架（1.5 周） → M1 引擎与安全管道 ∥ UI 壳（4 周�
 | **S-1** | CPUI 三平台构建/启动；大列表/虚拟滚动；高 DPI；CJK 文本 | 空工程引入 `cpui =0.4.3`（及 `cpui-desktop`）；三平台各出一个最小可执行包（S-13 前置）；100k 行 Table/Tree；Win 125/150/200%、macOS Retina、Linux Wayland+X11 | 三平台可构建/启动并显示中文归档列表；100k 行滚动 P99 帧 ≤16.7 ms（目标；参考机见 §4.3），RSS 目标 <200 MB（S-1 校准）；中文无豆腐块/截断；无阻塞级缺陷 | 触发 04 §1.3 T1/T2；退路 egui（2–4 人周，迁移 Spike 校准） |
 | **S-2** | Table/Tree 多选、排序、键盘导航；平台进程行为 | 原型：Ctrl/Shift 范围选择、全选、排序后选中态、键盘操作；中文 IME 输入筛选框；Unix 下写已关闭管道的 SIGPIPE 行为（Rust 默认忽略 → 应用处理写错误 `BrokenPipe` 不崩溃） | 多选/排序/键盘可用；IME 可输入；SIGPIPE/写错误被作为可恢复错误处理、不崩溃 | 多选/排序缺口→应用层模型补（成本≤3 人日）；IME 阻塞→T1 退路 |
 | **S-3** | 拖入与原生文件对话框 | 三平台拖入文件/多文件/非 UTF-8 名；`open_files`/`open_folder`/`save_file`；Linux 无 portal 时的回退 | 三平台拖入与对话框可用；不可用场景有明确 `Unavailable` 与应用内替代（路径输入），无阻塞/崩溃 | 应用内替代方案并如实标注；若拖入在任一平台阻塞→T2 评估退路 |
-| **S-4** | **文件拖出（DragOut）** | 0.4.3 下 `files`/`files_later` 拖到 Explorer/Finder/Nautilus；解压缓存路径；拖放目标在解压中请求（不冻结 UI） | 三平台拖出成功（本地临时文件语义即可）；`prepare` 不承担长解压；释放后清理临时文件（或由用户设置保留） | P1 拖出降级为"解压到临时目录 + 打开"并标注；不承诺虚拟文件拖出 |
+| **S-4** | **文件拖出（DragOut）** | 0.4.3 下 `files`/`files_later` 拖到 Explorer/Finder/Nautilus；解压缓存路径；拖放目标在解压中请求（不冻结 UI） | 三平台拖出成功（本地临时文件语义即可）；`prepare` 不承担长解压；释放后清理临时文件（或由用户设置保留） | **T2b（仅拖出不可用→K-4 降级，不换框架；01 AC-P-06）**：P1 拖出降级为"解压到临时目录 + 打开"并标注；不承诺虚拟文件拖出；若拖入也不可用才按 T2a 评估退路 |
 | **S-5** | 壳集成：Windows 右键/关联（Sparse MSIX 或 HKCU verbs）、macOS 文件关联/Quick Actions/Dock 拖放、Linux .desktop | 验证 `cpui-desktop` 能力边界；`open -a`/Dock drop 事件；Windows 11 顶层菜单 | 双击 `.zip`/拖 Dock 能打开目标归档；Windows 右键"解压到…"可出现在顶层菜单（或经典菜单） | 登记为已知缺口并降 P2；不影响 P0 |
-| **S-6** | 无障碍 | NVDA/VoiceOver/Orca 读 Table 行与选中态；键盘全流程 | 主要任务可仅键盘完成；行名称/选中态可读 | T5：评估补丁；仍不行切 Iced |
+| **S-6** | 无障碍 + 编码体验 | NVDA/VoiceOver/Orca 读 Table 行与选中态；键盘全流程；CPUI 下拉/菜单切换编码（当前编码显示、切 UTF-8/GBK/GB18030/CP437） | 主要任务可仅键盘完成；行名称/选中态可读；编码可显示并切换（AC-F-06b） | T5：评估补丁；仍不行切 Iced |
 | **S-7** | 单实例/跨进程锁/托盘 | `cpui-desktop` 0.4.3 的 SingleInstance/托盘在三平台；GNOME 无托盘扩展；**SingleInstance 在同目标根并发解压时是否可用** | 可选托盘缺失时降级不崩；单实例能阻止两实例同时写同一目标根（或跨进程锁文件方案可行，03 §3.6） | **跨进程文件锁提前到 P0**（AC-S-08）；托盘降级 |
-| **S-8** | 解压安全管道与编码器后端 | 恶意样本（路径穿越/链接/ADS/保留名/炸弹/AES 篡改/提前 EOF）；`flate2` rust_backend vs `zlib-rs`、`zstd` C vs `zstd/rust-backend` vs 独立 `zstd-rs` 0.1.0、`bzip2` 纯 Rust（libbz2-rs-sys）的正确性与性能；`cargo tree -e features` 两档 | 恶意样本 100% 拦截；两档构建可跑；后端选定并写入 `Cargo.toml`；基准数据（MB/s、RSS）入 S-12 | `pure-rust` 档关闭 zstd；性能不达标则标准版评估宽松 C 后端（保持默认纯 Rust 优先） |
-| **S-9** | 7z 互通与能力 | 与 7-Zip 26.06/Bandizip 8.03 生成的 LZMA2/AES/solid/多卷/加密头包互测；我们创建后由两者打开；读方法 BZIP2/PPMd/DEFLATE/LZ4/ZSTD 逐项；性能 | **P0 必需场景（LZMA2/固实/单卷、AES-256 单卷包、读方法见 03 §1.2）100% 互通**（多卷、加密头属 P1）；每个 P0 方法样本通过；失败率 >0 或数据损坏→记录 | 7z 写入/高级能力降 P1 或已知限制；仅满足 04 §4 触发条件才引 7-Zip C++ opt-in 后端 |
-| **S-10** | RAR 读取入门槛（四项，缺一不进默认） | ①兼容性：`rars` vs `unrar` 对照（RAR3/4/5/7、固实、加密、分卷、损坏包；**语料 N≥300 归档**；定义见 §4.4）校验和/字节级一致；②许可与来源：crate LICENSE 与仓库 LICENSE 一致、贡献者/代码来源可追溯、非 UnRAR 派生；③纯 Rust：`cargo tree` 无 C/C++ 构建依赖且 `default-features=false` 不含 `write`；④法务/专利书面签署 | 四项全过：兼容性 ≥99% 归档零静默错误且无 panic/越界；许可来源核对通过；纯 Rust 验证通过；法务签署 | 转路径 2：`unrar` opt-in 独立组件，**默认分发（默认构建二进制+默认安装流程）不含**；若随安装器提供须默认不勾选、用户显式选择、随附 UnRAR 许可/restriction 文本与 SBOM 分项、法务签字；或法务否决路径 2→回到产品层重议"替代 Bandizip"目标，不得静默砍掉；通过前不得称"纯 Rust RAR 读取" |
-| **S-11** | 依赖安全审计 | `cargo-audit`/`cargo-deny` 对锁文件跑；核对 zip 全部 2026 公告修复版本（0545/0548 等）；许可核对（libbz2-rs-sys 的 bzip2-1.0.6 文本、zstd BSD-3、CPUI NOTICE）；`cargo tree -e features` 白名单断言；SBOM 工具 | 0 个 unpatched high/critical；许可白名单通过；`unrar` 不在默认树；SBOM 生成 | 阻断发布，降级/替换依赖；补丁版本升级 |
-| **S-12** | 性能基线（相对竞品） | ZIP/7z 压缩与解压吞吐、CPU、RSS、取消延迟（1 GiB 数据集）对比 7-Zip 26.06（主门槛）/Bandizip 8.03（参考）/NanaZip（可选）；协议见 §4.3 | 解压 ≥ 7-Zip 的 70%，压缩 ≥60%；取消 ≤200 ms（目标，实测校准）；峰值 RSS 可控；100k 列表 ≤1.5 s | 性能不达标项书面豁免入风险表；必要时优化或调整纯 Rust 后端 |
-| **S-13** | 打包与签名/公证 | `cargo-packager` 产物在干净虚拟机安装/启动；macOS 公证；Windows 签名/SmartScreen；Linux glibc 2.28 构建（Debian 10/AlmaLinux 8 容器） | 三平台安装包可启动并完成"打开+解压+创建 ZIP"冒烟；卸载干净；Linux 在 glibc 2.28 运行 | 改用各平台原生打包脚本；不阻塞架构，但阻塞 GA |
+| **S-8** | 解压安全管道与编码器后端 | 恶意样本（路径穿越/链接/ADS/保留名/炸弹/AES 篡改/提前 EOF）；`flate2` rust_backend vs `zlib-rs`、`zip` `deflate` 特性经 `flate2/zlib-rs` 与 `zopfli`（均纯 Rust，复核）的正确性与 P0 不使用 zopfli 最高档；`zstd` C vs `zstd/rust-backend` vs 独立 `zstd-rs` 0.1.0、`bzip2` 纯 Rust（libbz2-rs-sys）的正确性与性能；`cargo tree` crate 断言与 feature 断言两组、两档 | 恶意样本 100% 拦截；两档构建可跑；后端选定并写入 `Cargo.toml`；crate/feature 断言分组通过；基准数据（MB/s、RSS）入 S-12 | `pure-rust` 档关闭 zstd；性能不达标则标准版评估宽松 C 后端（保持默认纯 Rust 优先） |
+| **S-9** | 7z 互通与能力（**分层判据**） | 与 7-Zip 26.06/Bandizip 8.03 生成的 LZMA2/AES/solid/多卷/加密头包互测；我们创建后由两者打开；**必需方法**：LZMA2/DEFLATE（写）、LZMA2/DEFLATE（读）；**可选读方法**：BZIP2/PPMd/LZ4/ZSTD/BCJ/DELTA 逐项（03 §1.2）；性能 | **必需方法 + 必需场景（LZMA2/固实/单卷、AES-256 单卷包）100% 互通**；可选读方法通过则留 P0，**失败仅降该方法 P1 并同步 03 §1.2/AC-F-02/03，不触发 C++ 评估**；**任何数据损坏/静默错误一律阻断发布**（多卷、加密头属 P1） | 必需方法/场景失败或数据损坏：7z 写入/高级能力降 P1 或已知限制（同步 00 §7 P0 加 S-9 条件），不得静默降级；仅满足 04 §4 触发条件才引 7-Zip C++ opt-in 后端；可选方法失败→仅降该方法 P1 |
+| **S-10** | RAR 读取入门槛（四项 + 前置验证 P-0，缺一不进默认） | **P-0（rars 特性子集，D-B-R3-2）**：取得 `rars` 0.13.6 Cargo.toml/源码，列出 `write, parallel, recovery, encryption, cjk-names` 实际作用；用显式 `default-features=false, features=[读所需…]`（不含 `write`）+ 编译期断言 + `cargo tree -e features` 证明 `write` 未启用。①兼容性：`rars` vs `unrar` 对照（**RAR4/RAR5 格式**（含 WinRAR 7.x 生成的 RAR5）、固实、加密、分卷、损坏包；**语料 N≥300 归档；构成见 §4.4 末 RAR 语料表**）校验和/字节级一致；②许可与来源：crate LICENSE 与仓库 LICENSE 一致、贡献者/代码来源可追溯、非 UnRAR 派生；③纯 Rust：`cargo tree` 无 C/C++ 构建依赖且最终特性集不含 `write`（P-0 核实；不再固定写 `default-features=false`）；④法务/专利书面签署 | P-0 通过（能保留读能力且排除 write）；四项全过：兼容性 ≥99% 归档零静默错误且无 panic/越界；许可来源核对通过；纯 Rust 验证通过；法务签署 | 转路径 2：`unrar` opt-in 独立组件，**默认分发（默认构建二进制+默认安装流程）不含**；若随安装器提供须默认不勾选、用户显式选择、随附 UnRAR 许可/restriction 文本与 SBOM 分项、法务签字；或法务否决路径 2→回到产品层重议"替代 Bandizip"目标，不得静默砍掉；通过前不得称"纯 Rust RAR 读取"；P-0 若无法两全（读能力与 write 不可分离）→ 判定不通过，走路径 2 |
+| **S-11** | 依赖安全审计 | `cargo-audit`/`cargo-deny` 对锁文件跑；核对 zip 全部 2026 公告修复版本（0545/0548 等）；许可核对（libbz2-rs-sys 的 bzip2-1.0.6 文本、zstd BSD-3、CPUI NOTICE）；**crate 断言与 feature 断言两组**（§4.6）；**`cargo tree -d` 期望输出归档**（含 `lzma-rust2` 0.26.x 与 0.27.x 并存：zip 9.10.1 `deflate`/`lzma` 依赖 `^0.26`，`sevenz-rust2` 直锁 0.27，见 04 §3 注）；SBOM 工具 | 0 个 unpatched high/critical；许可白名单通过；`unrar` 不在默认树；SBOM 生成；两组断言通过且 `cargo tree -d` 与期望输出一致（并存被记录，或 S-11 对齐为单一版本后更新期望） | 阻断发布，降级/替换依赖；补丁版本升级 |
+| **S-12** | 性能基线（相对竞品） | ZIP/7z 压缩与解压吞吐、CPU、RSS、取消延迟（1 GiB 数据集）对比 **7-Zip 26.06 CLI 单线程（`-mmt=1`，`a` 与 `x` 均显式指定）= 主门槛**；Bandizip 8.03（参考）/NanaZip（可选）/7-Zip 多线程默认（仅对照，不设门槛）；协议见 §4.3 | **绝对下限与相对门槛须同时满足，任一不满足即未达**：解压吞吐（解压后字节/墙钟）≥150 MB/s **且** ≥7-Zip 单线程 70%；压缩吞吐（输入字节/墙钟）≥30 MB/s **且** ≥7-Zip 单线程 60%；每项标注数据集子集（仅计对应方法条目；固实 7z 单列）；取消 ≤200 ms（目标，实测校准）；峰值 RSS 可控；100k 列表 ≤1.5 s（S-1 校准） | 性能不达标项书面豁免入风险表；必要时优化或调整纯 Rust 后端；不得悄悄改阈值（变更走 REVISION） |
+| **S-13** | 打包与签名/公证 | `cargo-packager` 产物在干净虚拟机安装/启动；macOS 公证；Windows 签名/SmartScreen；Linux glibc 2.28 构建（**AlmaLinux 8 为主基线**；Debian 10 仅兼容验证）；最低支持系统冒烟（Win10 22H2、macOS 13、Ubuntu 24.04） | 三平台安装包可启动并完成"打开+解压+创建 ZIP"冒烟；卸载干净；Linux 在 glibc 2.28 运行；Win10 22H2 与 macOS 13 冒烟通过（矩阵见 §4.2） | 改用各平台原生打包脚本；不阻塞架构，但阻塞 GA |
 
 > 说明：S-1 帧时间与 S-12 吞吐是**待实测目标**；CPUI 官方自述数字（如 0.2 ms/帧、28 MB 空闲）仅作先验参考，不得写成验收承诺。S-10 的"语料 N≥300"是归档数（含不同版本/加密/分卷/损坏），不是条目数。
 
@@ -69,12 +69,14 @@ M0 Spike + 骨架（1.5 周） → M1 引擎与安全管道 ∥ UI 壳（4 周�
 | Spike | 失败条件 | 确定动作（不临时发明） |
 |---|---|---|
 | S-1/S-2/S-6 | CPUI 构建/输入/无障碍阻塞且触发 T1/T5 | 冻结 CPUI 0.4.3 → 切 egui（第一退路）；`desktop-cpui` 重写为 `desktop-egui`，`archive-*` 不变；估 2–4 人周；更新 04 §1.3 决策记录 |
-| S-3/S-4 | 拖入/对话框/拖出缺失 | 应用层补丁或替代 UX（路径输入 / 解压到临时目录）；T2 评估退路；在 01 P1 拖出条目写明降级 |
+| S-3 | 拖入/原生文件对话框在任一平台阻塞 | 应用层补丁或替代 UX（路径输入）；**T2a** 评估退路 |
+| S-4 | **仅**拖出不可用 | **T2b**：按 K-4 降级（解压到临时目录/先解压再拖出），**不换框架**；P1 拖出条目写明降级验收（01 AC-P-06） |
 | S-7 | SingleInstance 不可用 | 跨进程文件锁（锁文件 + 心跳/租约，03 §3.6）提前到 P0；AC-S-08 执行 |
 | S-8 | 纯 Rust zstd 不可用 | `pure-rust` 档关闭 zstd（能力矩阵标注）；标准版保持 C zstd（唯一 C 后端） |
-| S-9 | P0 7z 场景互通失败或损坏 | 7z 写入/高级场景降 P1 或已知限制；**不因此默认引 C++**；仅满足 04 §4 触发（失败率>0 或损坏/性能差距且上游 30 天无修复）时上 opt-in C++ 后端；同步修订 00 §6 H3、01 §4 AC-F-04、03 §1/§2 |
+| S-9 | 7z 互通失败/损坏（**分层**） | 必需方法（LZMA2/DEFLATE）或必需场景失败/数据损坏→7z 写入/高级场景降 P1 或已知限制（同步 00 §7 P0 加 S-9 条件）；**不因此默认引 C++**；仅满足 04 §4 触发时上 opt-in C++ 后端；可选读方法失败→仅降该方法 P1 并同步 03 §1.2/AC-F-02/03；同步修订 00 §6 H3、01 §4 AC-F-04、03 §1/§2 |
 | S-10 | 四门槛任一未过 | 路径 2：`unrar` opt-in 独立组件；或法务否决→重议产品目标；不得静默砍掉 RAR 读取，不得称"纯 Rust RAR 读取" |
 | S-11 | unpatched high/critical 或许可问题 | 阻断发布；评估降级/替换（如 `zip` 安全 patch、`libbz2-rs-sys` 法务意见、zstd 档位调整） |
+| 性能并行（P1/P2） | 多线程/并行解压作为 P1/P2 性能评估 | P0 单线程流式不变（04 §1.4 注）；M3 评估归档内并行（LZMA2 块/非固实分片需引擎改并行，难度高），不改变 S-12 主门槛口径 | 05 §4.3/S-12 |
 | S-12 | 性能未达 AC-Q | 书面豁免入 §6 风险；必要时优化/换后端；不得悄悄改 AC 数字（变更需 REVISION 记录与评审） |
 | S-13 | 打包/签名受阻 | 换原生脚本；证书延期则 RC 标"未签名预览"且不对外发布；GA 仍以签名为门槛 |
 
@@ -98,10 +100,12 @@ M0 Spike + 骨架（1.5 周） → M1 引擎与安全管道 ∥ UI 壳（4 周�
 
 | 环境 | 固定版本 | 用途 | 许可与来源记录 |
 |---|---|---|---|
-| Windows 参考 VM（Win11 23H2 x64，干净快照） | 7-Zip 26.06、Bandizip 8.03、WinRAR 7.30（仅 RAR P1 夹具）、NanaZip（可选） | 生成/校验 ZIP/7z/RAR 夹具；AC-F-01/04 的 Bandizip 校验 | 工具仅测试用，不入产品分发；记录下载 URL/版本/许可；VM 不联网或断网运行 |
-| Linux 参考环境（Ubuntu 24.04 容器/VM） | GNU tar 1.35+、xz 5.4+、bzip2 1.0.8+、zstd 1.5+、7z CLI 26.06（同版本） | 生成/校验 TAR/单流/7z 夹具；glibc 2.28 构建用 Debian 10/AlmaLinux 8 容器 | 开源工具版本与许可随夹具记录 |
-| macOS 参考环境（macOS 14 VM 或物理机） | 7z CLI 26.06（或送 Windows 参考 VM 校验）；`ditto`/`tar` 系统工具 | 生成校验样本；S-13 公证/安装冒烟 | — |
+| Windows 参考 VM（**Win11 24H2 x64 为主**，干净快照；另 Win10 22H2 x64 为最低支持版冒烟环境；Win11 23H2 保留作兼容项） | 7-Zip 26.06、Bandizip 8.03、WinRAR 7.30（仅 RAR P1 夹具）、NanaZip（可选） | 生成/校验 ZIP/7z/RAR 夹具；AC-F-01/04 的 Bandizip 校验；Win10 22H2 冒烟 | 工具仅测试用，不入产品分发；记录下载 URL/版本/许可；VM 不联网或断网运行 |
+| Linux 参考环境（Ubuntu 24.04 容器/VM） | GNU tar 1.35+、xz 5.4+、bzip2 1.0.8+、zstd 1.5+、7z CLI 26.06（同版本） | 生成/校验 TAR/单流/7z 夹具；**glibc 2.28 构建基线用 AlmaLinux 8 容器**（支持至 2029）；Debian 10 已 EOL，仅作 glibc 2.28 兼容验证并注明镜像归档来源（B D-B-R3-9） | 开源工具版本与许可随夹具记录 |
+| macOS 参考环境（macOS 14 VM 或物理机为主；**另 macOS 13 为最低支持版冒烟环境**） | 7z CLI 26.06（或送 Windows 参考 VM 校验）；`ditto`/`tar` 系统工具 | 生成校验样本；S-13 公证/安装冒烟；macOS 13 冒烟 | — |
 | 夹具库 `tests/fixtures/compat/` | 由上述工具生成，记录 `manifest.json`（工具、版本、日期、生成命令、预期校验和） | 二进制夹具按许可与仓库策略入库或由脚本重建（大文件不入库，CI 按清单生成） | 第三方专有二进制（Bandizip/WinRAR）不入仓库；样本仅测试 |
+| 编码语料 `tests/fixtures/encoding/` | Python `zipfile` 显式写原始文件名字节（不依赖第三方 Java/工具）；生成脚本入库 | GBK/GB18030/Shift_JIS/EUC-KR/CP437 × 含/不含 bit11 × 1–3 字符短名/中英混合/同包混码/非法 UTF-8（§4.4 编码行） | 确定性脚本生成，清单记录；AC-F-06b |
+| 网络盘（增量，P1 验证） | SMB（Windows 参考 VM 映射共享）、NFS（Linux） | 解压/原子提交/rename 可见性验证；结果记入 03 §3.5 已知限制 | 仅测试 |
 
 > 结论口径：**"100% 互读"只在 01 §4.1 的必需场景内**（我们的 ZIP/TAR/GZ/7z P0 产物 × 7-Zip 26.06 + Bandizip 8.03 的 ZIP/7z；TAR 与 GNU tar；单流与对应工具）；不是"所有工具所有平台"。
 
@@ -110,8 +114,9 @@ M0 Spike + 骨架（1.5 周） → M1 引擎与安全管道 ∥ UI 壳（4 周�
 - **参考机**：8 物理核 x64（如 Ryzen 7 / i7 同档）、32 GB RAM、NVMe SSD、Windows 11 23H2（主）/macOS 14（arm64）/Ubuntu 24.04；记录 CPU 型号、磁盘、内存、OS build、工具版本；结果附机器指纹。
 - **数据集**（固定生成脚本 + 校验和，存 `bench/`）：2 GiB 混合集 = 1 GiB 文本/日志（高压缩）+ 0.5 GiB 已压缩媒体（低压缩）+ 0.5 GiB 随机/二进制；另 10k 小文件集（各 1–4 KiB）与 100k 条目清单；大文件 1 GiB 单文件。
 - **指标**：解压吞吐（MB/s，按解压后字节/墙钟）、压缩吞吐、压缩比、CPU 时间、峰值 RSS（OS 计数器或 `/usr/bin/time -v`）、取消延迟（从点击到 worker 确认 ≤200 ms 目标）、100k 条目列表打开时间、UI 帧时间（P99，S-1 原型用 FrameTiming/自埋点）。
-- **方法**：每配置 3 次运行取中位数；冷缓存（每次运行前读 4 GiB 无关文件或 OS 缓存丢弃工具，注明是否可用）与热缓存分别报告；固定压缩级别（DEFLATE 默认级=flate2 默认；LZMA2 默认 preset 记录在案）；关闭其他任务；**与 7-Zip 26.06 CLI 对比为主门槛**（Bandizip 8.03 GUI 计时含人工，仅参考不计入门槛）；7z CLI 用 `-mmt` 默认 vs 我们默认单线程需注明（公平性）——我们默认单线程流式（02 §3），对比时同时给出 7-Zip 单线程/多线程两组数据并在报告中标注。
-- **报告**：`docs/benchmarks/<date>-<machine>.md`：表格 + 方差 + 未达标项解释；AC-Q-02 的目标值（150 MB/s、≥70%、≥60%）以 M0/S-12 结果校准后冻结，变更走 REVISION。
+- **方法（第 5 轮口径冻结）**：每配置 3 次运行取中位数；冷缓存（每次运行前读 4 GiB 无关文件或 OS 缓存丢弃工具，注明是否可用）与热缓存分别报告；**主门槛对象 = 同机 7-Zip 26.06 CLI 单线程（`-mmt=1`，`a` 与 `x` 均显式指定）**；7-Zip 多线程默认与 Bandizip 8.03 仅作对照、不设门槛；**冻结参数**：压缩级别固定（DEFLATE 默认级=flate2 默认；LZMA2 默认 preset 记录在案），关闭其他任务；我们默认单线程流式（02 §3/04 §1.4）。**绝对下限与相对门槛须同时满足，任一不满足即未达**。**吞吐口径**：解压 = 解压后字节/墙钟；压缩 = 输入字节/墙钟。**数据集子集**：ZIP 子集（ZIP/DEFLATE、ZIP/LZMA2 条目）与 7z 子集（固实 LZMA2 单列）分别报告，每项指标标注明所用子集与方法；仅计对应方法条目，不把已压缩媒体混入吞吐分母。
+- **编码语料（P0 必跑）**：§4.2 编码语料矩阵；验证「显示当前编码 + 一键切 UTF-8/GBK/GB18030/CP437 后名称字节级还原、UTF-8 与 CP437 默认可读、不静默替换、非法序列显示 EncodingIssue 标记」；GBK 自动识别准确率为 P1 指标（不计入 P0 AC）。
+- **报告**：`docs/benchmarks/<date>-<machine>.md`：表格 + 方差 + 未达标项解释；AC-Q-02 的目标值（绝对下限 150/30 MB/s 与相对门槛 ≥70%/≥60%）以 M0/S-12 结果校准后冻结，变更走 REVISION。
 - **工具**：自研 bench harness（Rust 二进制，仅 dev）或 `hyperfine`（外部，仅测量工具）；样本生成脚本 Python/Shell 入库。
 
 ### 4.4 安全样本集（每次 CI 跑；与 AC-S 对应）
@@ -122,6 +127,20 @@ M0 Spike + 骨架（1.5 周） → M1 引擎与安全管道 ∥ UI 壳（4 周�
 | 名称 | `CON`、`NUL`、`COM1`、`CON.txt`、`a.`、`a `、`a:b`（ADS）、`<>:"|?*`、0x01 控制符、超长组件 >255 字节、NFC/NFD 与大小写碰撞（macOS APFS） | 一律拒绝并报告，不改写；不产生 ADS/链接；三平台规则一致（AC-S-03） |
 | 链接 | TAR 符号链接（相对/绝对/链式）、硬链接、设备/FIFO、ZIP 外部属性标链接 | 不创建任何链接；条目拒绝并报告（AC-S-02） |
 | 目标侧 | 预置目标子目录为符号链接父目录；并发把目标父目录替换为链接；提交中途强杀（`kill -9`/`TerminateProcess`）；磁盘满（小容量 loop 设备或 mock 写失败） | 语义见 AC-S-06：提交前失败→删暂存根、旧文件不变；提交中→已提交保留并报告；不越根写入 |
+| 编码 | GBK/GB18030/Shift_JIS/EUC-KR/CP437 × 含/不含 bit11；1–3 字符短名；中英混排；同包混码（部分条目有 bit11、部分无）；非法 UTF-8 序列 | **P0**：UTF-8 与 CP437 默认可读；GBK 手动切换后正确且字节级还原；不静默替换；非法序列显示 `EncodingIssue` 标记（AC-F-06b） |
+
+**RAR 语料构成（S-10 用，N≥300 归档；格式版本表述为 RAR4/RAR5，含 WinRAR 7.x 生成的 RAR5；"RAR7" 不是格式名）**：
+
+| 维度 | 取值 | 最少归档数 |
+|---|---|---|
+| 格式 × 压缩 | RAR4（store/压缩级别 1–5、固实/非固实）；RAR5（压缩级别 0–5、固实/非固实、BLAKE2sp 校验） | RAR4 ≥100，RAR5 ≥160 |
+| 加密 | 无、仅文件加密、头加密；RAR4 AES-128/传统加密、RAR5 AES-256 | 合计 ≥80（含加密头 ≥20） |
+| 分卷 | RAR4/RAR5 多卷（含缺少中间卷、卷名不连续） | ≥40 |
+| 名称 | ASCII、CJK（GBK/UTF-8/Unicode NFC/NFD）、RTL、含空格/长名（>200 字符）、Unicode 路径 | ≥40 |
+| 损坏/边界 | 截断头、坏 CRC/BLAKE2、错误密码、伪造大小、恢复记录、服务块、空归档、单条目大文件（>4 GiB 仅 RAR5/手工） | ≥60 |
+| 生成来源 | WinRAR 7.30（Windows 参考 VM，仅测试用）、`unrar`/`rar` CLI 对照；每个样本在 `manifest.json` 记录工具、版本、命令、校验和与特性标签；`rars` 自身生成物只作对照，不单独作为正确性真值 | — |
+
+> 各维度可交叉复用同一归档（不是相加）；语料总数 ≥300。清单与断言由 S-10 报告逐项打勾；启用特性子集（P-0）决定哪些行可参与判定，未启用特性对应的行记"不支持（已知）"而不是"通过"。
 | 炸弹/配额 | 高压缩比（zip bomb）、超大声明尺寸、嵌套（zip 内 zip）、条目数/深度超限、单流无上限声明 | 限额内中止：`LimitExceeded`；流式不按声明预分配；不 OOM、不崩溃（AC-S-04） |
 | 加密/完整性 | CRC 错、AES 认证码篡改、提前 EOF、空 AES 条目、头名 vs 中央目录名不一致（0548）、错误密码、截断、分卷缺失 | 报错、不提交错误/明文内容；错误密码可重试；`enforce_header_consistency(true)` 生效（AC-S-05/12） |
 | 权限 | SUID/SGID/世界可写 TAR 条目 | 去特殊位；不复制 xattr/ACL（AC-S-07） |
@@ -147,7 +166,9 @@ steps:
   - cargo fmt --check; cargo clippy --all-targets -- -D warnings
   - cargo build --locked   # 标准版
   - cargo build --locked --no-default-features --features pure-rust   # 纯 Rust 档
-  - cargo tree -e features | assert-no: [bzip2-sys, unrar, libunrar, legacy-zip]  # 白名单脚本（默认构建/默认 feature）
+  - cargo tree --edges normal --prefix none | assert-crates: [禁 bzip2-sys, unrar, libunrar, lzma-rs, xz2]  # crate 断言（默认构建/默认 feature）
+  - cargo tree -e features | assert-features: [禁 bzip2/bzip2-rs(C 后端), legacy-zip；允许预期 zopfli、flate2/zlib-rs]  # feature 断言（与 crate 断言分两组）
+  - cargo tree -d | assert: [lzma-rust2 0.26.x 与 0.27.x 并存为预期，S-11 核对]  # 期望输出归档
   - 默认安装包与 SBOM 断言：不含 unrar/libunrar/UnRAR 派生组件  # D-R3-P1-2
   - cargo audit; cargo deny check; cargo about generate (许可清单)
   - cargo test --locked   # 单元/集成/恶意样本
@@ -162,7 +183,7 @@ steps:
 
 | Epic | 任务 ID | 任务 | 优先级 | 依赖 | AC | 估（人日） |
 |---|---|---|---|---|---|---|
-| **E0 Pre-M0** | T-0.1 | S-1..S-13 执行并写 spike 报告（并行）；锁定 CPUI 0.4.3 与依赖锁；跑 `cargo tree` 两档 | P0 | — | AC-P-01/04 | 8–10 |
+| **E0 Pre-M0** | T-0.1 | S-1..S-13（含 S-10 P-0）执行并写 spike 报告（并行）；锁定 CPUI 0.4.3 与依赖锁；跑 `cargo tree` 两档 | P0 | — | AC-P-01/04 | 8–10 |
 | **E0 骨架** | T-0.2 | workspace/crates 骨架、CI（fmt/clippy/audit/deny）、i18n 资源骨架、错误码枚举草案 | P0 | — | AC-P-01/03/04 | 3–4 |
 | **E1 核心** | T-1.1 | `ArchiveReader`/`ArchiveWriter`/`EntryStream` trait、`ArchiveError`/`ErrorCode`、探测（magic/扩展名）、`ExtractPolicy` 类型（签名级→实现） | P0 | T-0.2 | AC-F-10 | 4–5 |
 | | T-1.2 | 安全管道：名称/路径规则、句柄相对写入器（Unix+Windows）、链接拒绝、限额、暂存/提交/清扫 `[评审]` | P0 | T-1.1 | AC-S-01..07 | 8–10 |
@@ -203,10 +224,10 @@ steps:
 | R-2 | CPUI 拖入/拖出/原生对话框/壳集成在某些平台不可用 | 中/中 | S-3/S-4/S-5 失败 | 应用层替代/降级；P1 标注；必要时退路 | S-3/S-4/S-5；AC-F-09 |
 | R-3 | `sevenz-rust2` 互通缺陷/性能/单维护者 | 中/高 | S-9 失败或上游 30 天无修复 | P0 7z 写入降 P1/已知限制；仅触发条件满足才上 C++ opt-in；不默认 C++ | 04 §4；S-9 |
 | R-4 | RAR 读取法务/成熟度不达标 | 中/高 | S-10 四门槛任一未过 | 路径 2 opt-in `unrar`（法务签字/声明）；法务否决→重议目标；不得静默砍 RAR | S-10；04 §5 |
-| R-5 | `six`/`rars` 来源或纯 Rust 声明不实 | 低/高 | `cargo tree` 发现 C/C++ 或 UnRAR 派生 | 默认不含；换后端；发布说明如实 | S-10 |
+| R-5 | `rars` 来源或纯 Rust 声明不实（`six` 已非其依赖，A v3/B bzr 复核） | 低/高 | `cargo tree` 发现 C/C++ 或 UnRAR 派生 | 默认不含；换后端；发布说明如实 | S-10 |
 | R-6 | `zip` 新 RustSec 公告 | 中/高 | cargo-audit 告警 | 锁定最新 patch；月度审计；不调用 extract；补丁升级流程 | 03 §2.4；S-11 |
 | R-7 | `libbz2-rs-sys` 许可文本/法务不确定 | 中/中 | S-11 法务反馈 | 随附文本与署名；若法务不接受→标准版评估改纯 Rust 之外的 bzip2 实现或禁用 bz2 写（需评审） | 04 §2；S-11 |
-| R-8 | 纯 Rust 性能不达标（bzip2/lzma/lz4） | 低/中 | S-8/S-12 数据 | 标准版可评估宽松 C 后端；`pure-rust` 档如实标注能力；不牺牲安全 | S-8/S-12 |
+| R-8 | 纯 Rust 性能不达标（bzip2/lzma/lz4） | 低/中 | S-8/S-12 数据 | 标准版可评估宽松 C 后端，但**须先经 04 §2 修订与评审**（当前标准版唯一 C 后端已冻结为 `zstd-sys`，B D-B-R3-8）；`pure-rust` 档如实标注能力；不牺牲安全 | S-8/S-12 |
 | R-9 | 打包/签名/公证/信誉问题 | 中/中 | S-13 失败、SmartScreen 拦截 | 提前申请证书；RC 先内部预览；GA 以签名为门 | S-13；04 §6 |
 | R-10 | 竞品工具许可/测试环境（Bandizip/WinRAR/7-Zip）使用不当 | 低/中 | 夹具/VM 分发违规 | 仅参考 VM 测试，不入仓库/不分发；记录许可与版本 | 05 §4.2 |
 | R-11 | 范围膨胀（40+ 格式、RAR 写、预览/编辑） | 中/中 | 需求蔓延 | 01 §1.2 不做清单；P0/P1/P2 冻结；变更走 REVISION | 01 §1.2/§2 |
@@ -233,7 +254,7 @@ steps:
 ## 8. 未决问题（设计阶段已知缺口，需后续裁决/验证）
 
 1. **CPUI `cpui-desktop` 0.4.3 的能力边界**（原生对话框/拖出/SingleInstance/托盘）：S-3/S-4/S-7 结论前，02 的 `desktop-cpui` 接口按"可降级"设计。
-2. **7z 读方法 P0 集合**（BZIP2/PPMd/DEFLATE/BCJ/DELTA）依赖 S-9 对 `sevenz-rust2` 0.30 实际特性的验证；未证即降 P1 并同步 03/01。
+2. **7z 读方法分层**：必需方法（LZMA2/DEFLATE）由 S-9 验证；可选读方法（BZIP2/PPMd/LZ4/ZSTD/BCJ/DELTA）依赖 `sevenz-rust2` 0.30 实际特性，失败仅降该方法 P1 并同步 03 §1.2/01 AC-F-02/03；数据损坏/静默错误一律阻断（S-9 分层判据）。
 3. **`sevenz-rust2` 0.30 特性名与 MSRV** 以 M0 `cargo metadata` 为准（04 附录 A 标注待核）。
 4. **ZIP AES-128/AE-1 支持**依 S-8；`zip` 9.10.1 的 `enforce_header_consistency` API 确切签名以 S-8 编译验证为准。
 5. **RAR 路径 2 的安装器形态**（独立可选组件/单独 feature 构建）待 S-10 与法务结论后定；不进默认二进制。
@@ -248,3 +269,4 @@ steps:
 ## 附录：修订记录（本文档）
 
 - v1.0（2026-12-30）：初版。里程碑 M0–M3 与人日分解（10–12 周拆解）；S-1..S-13 判据与失败路径；测试层级、兼容矩阵执行、性能协议、安全样本集、CI 门禁；WBS 任务拆分与 AC 追踪；风险登记表 R-1..R-15；未决问题。待评审。
+- v1.3（2026-12-30）：按分析员 A §7（4 P1 + 8 P2）与评审员第 5 轮口径修订：S-12/AC-Q-02 单线程主门槛与绝对/相对双门槛、吞吐口径与子集；T2a/T2b 与 K-4 降级；T4 三条件与 egui 无 GPU 代价；S-9 分层；S-11 crate/feature 断言与 lzma-rust2 并存期望；编码语料（§4.2/§4.3/§4.4 编码行）与 S-6；SMB 网络盘行；R-5 笔误；R-8 与 04 §2 联动；M0 人日 11–14；最低支持系统冒烟环境；RAR4/RAR5 表述与 §4.4 末 RAR 语料构成表；S-10 增 rars 特性 P-0（D-B-R3-2）。

@@ -94,7 +94,7 @@
 **事实基线**（2026-12-29，见 tech-research §2.4）：
 - `rars` 0.13.6（Apache-2.0，纯 Rust，MSRV 1.89，仓库 2026-05 创建）README 自述支持 RAR14–RAR70 的读、写、修复；`docs/writer-limits.md` 给出各版本写入能力表；自述"could use more testing at volume"。**是否可写不是"不可能"，成熟度未验证**。
 - `unrar` / `unrar-sys` 0.5.8 封装 RARLAB UnRAR C++；crate 封装代码 MIT OR Apache-2.0，但内嵌 UnRAR 源码受 **UnRAR restriction**（禁止用其开发 RAR 兼容压缩器；可再分发但须保留限制声明；不得称原版）。需 C++ 工具链；能力限于 list/extract/test/memory，不支持创建/随机访问。
-- UnRAR restriction 的**间接获得**：7-Zip、NanaZip、ZipLark、Ziplyn 等包含/引用 UnRAR 派生代码的组件，与直接链接 `unrar` 承担相同的分发义务——"用别人的二进制"不隔离义务。因此**默认构建的依赖树不得包含任何 UnRAR 派生件**（CI 检查，04 §6）。
+- UnRAR restriction 的**间接取得**：7-Zip、NanaZip、ZipLark、Ziplyn 的 RAR 支持来自 UnRAR 派生代码。RARLAB restriction 字面针对"修改过的 UnRAR 源码"的分发，对未修改源码/纯二进制的义务范围无官方解释；**本项目的合规政策按保守/最坏情况假设**（待法务确认）：默认分发不引入任何 UnRAR 派生的源码或目标码。义务来源拆两栏：**字面义务** = 不分发修改过的 UnRAR 源码（不得用其构建兼容 RAR 的压缩器）；**保守范围** = 默认产物不含任何 UnRAR 派生源码/目标码（含 7-Zip/NanaZip/ZipLark/Ziplyn 的 RAR 组件）。因此默认依赖树不得包含 UnRAR 派生件（CI 检查，04 §6）；"用别人的二进制"不隔离风险。
 - crates.io `unar` 0.1.2 是 unix `ar` 归档工具（2021 年停更），**与 RAR 无关**，不选；The Unarchiver 的 `unar` CLI 是另一项目，许可/分发条款待法务，不进 P0/P1。
 - WinRAR EULA 禁止用 RAR/WinRAR/UnRAR 源码或二进制重建 RAR 压缩器；这是对**UnRAR 派生路径**的约束，不是对所有独立实现的数学不可能声明。
 
@@ -137,7 +137,7 @@
 
 ### 3.3 压缩炸弹与配额（不信任声明）
 
-- **不信任声明大小**：所有读取经流式计数（每 read 累加）；不为条目预分配 `Vec::with_capacity(declared_size)`（`zip` 9 条 RustSec 中多条与预分配相关——禁止 `extract()` 与按声明预分配）。
+- **不信任声明大小**：所有读取经流式计数（每 read 累加）；不为条目预分配 `Vec::with_capacity(declared_size)`（`zip` 2025–2026 共 9 条 RustSec：明确涉及分配的为 RUSTSEC-2026-0429 unbounded-allocation/DOS 与 RUSTSEC-2026-0547 panic/allocation；其余多属 `extract()` 的符号链接/权限/路径处理与解析差分，见 04 §3.2——禁止 `extract()` 与按声明预分配）。
 - 默认配额（`ExtractPolicy`）：**路径/名称/链接规则属于安全底线，P0 不可关闭**；字节/条目/深度配额可配置，"关闭配额"必须显式设置并在 UI 与任务报告里警示（不允许静默忽略安全阈值）。
   - `max_entries = 1_000_000`（总数，含目录；超出→任务级中止报 `LimitExceeded`，删临时根，已提交条目保留并报告）。
   - `max_entry_bytes = 64 GiB`（单条目解压后；可配至无上限但不建议）。
@@ -222,7 +222,7 @@ pub trait FileSystem {
 ```
 
 - **路径**：内部统一 `/` 分隔 + `SafeRelPath`；OS 路径转换（Windows `\`、长路径 `\\?\` 前缀按需、保留非法字符拒绝）；显示用 UTF-8 lossy；不将 `OsStr` 假定为 UTF-8（Unix 非 UTF-8 文件名的创建：P0 写入时源文件名非 UTF-8 → 转 lossy 并警告或跳过？设计：源文件名非 UTF-8 时用 lossy 替换并写入警告，且归档内标志为 UTF-8；P1 可考虑原字节存储——ZIP 允许非 UTF-8 名但不互操作，故默认 lossy + 警告）。
-- **原子替换**：见 §3.5；`atomic_replace` 由平台实现（Windows `MoveFileEx/ReplaceFile`；Unix `rename`）。
+- **原子替换**：见 §3.5；`atomic_replace` 由平台实现：Linux/macOS 同卷 `rename(2)` 原子；Windows 目标已存在时优先 `ReplaceFileW`（文档化的替换 API，保留 ACL/备用流语义需核对文档），不可用时回退 `MoveFileExW(MOVEFILE_REPLACE_EXISTING)` 并在失败时可解释；验收不假设 Windows 替换严格原子（AC-S-06/AC-S-08）。
 - **临时目录**：同盘（target 下隐藏目录）；清理策略。
 - **默认目录/配置目录**：`project_dirs`（或 `directories`/`dirs`）为 P1/P0 设置与日志目录（许可待核，04 §3）。
 - **Shell/桌面集成**（P1，见 05 里程碑 M3）：

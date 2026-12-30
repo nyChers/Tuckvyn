@@ -8,22 +8,22 @@
 
 | 顺序 | 文件 | 内容 | 状态 |
 |---|---|---|---|
-| 0 | [tech-research.md](./tech-research.md) | 技术选型预研 v1.1：CPUI 评估与证据、Rust 压缩库矩阵、7z 写入策略、RAR 边界、许可/打包约束、Spike S-1..S-13 | 已提交（5e3cb09，v1.1 工作区更新中） |
-| 1 | [analysis-review.md](./analysis-review.md) | 对分析员 A v2、B v1 的书面评审意见（P0/P1/P2、逐条依据、设计采纳映射） | v1 |
-| 2 | [00-prd.md](./00-prd.md) | 目标用户、场景/JTBD、竞品取舍、PRD 需求、非目标、假设与验证 | v1 |
-| 3 | [01-mvp.md](./01-mvp.md) | MVP 范围与 P0/P1/P2 优先级、不做清单、验收标准（Given/When/Then + 指标） | v1 |
-| 4 | [02-architecture.md](./02-architecture.md) | 总体架构、workspace/crates、进程与线程模型、任务/取消/背压、关键数据流、接口/数据模型、错误模型、可观测性、可测试性 | v1 |
-| 5 | [03-security-and-formats.md](./03-security-and-formats.md) | 格式与编解码策略（读写矩阵/回退）、安全模型（Zip Slip/链接/炸弹/权限/临时文件/原子写/密码）、跨平台抽象、打包分发 | v1 |
-| 6 | [04-tech-selection.md](./04-tech-selection.md) | 综合技术选型：CPUI 主选与退路决策表、GUI 对比、纯 Rust 与 C/C++/系统库边界、MSRV、7z/RAR 决定、许可合规与 SBOM | v1 |
-| 7 | [05-roadmap-and-testing.md](./05-roadmap-and-testing.md) | 里程碑（进入/退出标准）、Spike 计划、测试策略、性能目标与基准方法、风险登记表、任务拆分 | v1 |
-| 8 | [REVISION.md](./REVISION.md) | 设计文档各轮修订记录（含对评审员/分析员意见的逐条回应） | v1 |
+| 0 | [tech-research.md](./tech-research.md) | 技术预研 v1.3：CPUI 评估与证据、Rust 压缩库矩阵、7z 写入策略、RAR 边界、许可/打包约束、Spike S-1..S-13 | 已提交（3a38ccc，v1.3） |
+| 1 | [analysis-review.md](./analysis-review.md) | 对分析员 A v1–v3、B v1–v2 的书面评审意见（P0/P1/P2、逐条依据、设计采纳映射、事实更正） | v2 |
+| 2 | [00-prd.md](./00-prd.md) | 目标用户、场景/JTBD、竞品取舍、PRD 需求、非目标、假设与验证 | v1.1 |
+| 3 | [01-mvp.md](./01-mvp.md) | MVP 范围与 P0/P1/P2 优先级、不做清单、验收标准（Given/When/Then + 指标） | v1.1 |
+| 4 | [02-architecture.md](./02-architecture.md) | 总体架构、workspace/crates、进程与线程模型、任务/取消/背压、关键数据流、接口/数据模型、错误模型、可观测性、可测试性 | v1.1 |
+| 5 | [03-security-and-formats.md](./03-security-and-formats.md) | 格式与编解码策略（读写矩阵/回退）、安全模型（Zip Slip/链接/炸弹/权限/临时文件/原子写/密码）、跨平台抽象、打包分发 | v1.1 |
+| 6 | [04-tech-selection.md](./04-tech-selection.md) | 综合技术选型：CPUI 主选与退路决策表、GUI 对比、纯 Rust 与 C/C++/系统库边界、MSRV、7z/RAR 决定、许可合规与 SBOM | v1.0 |
+| 7 | [05-roadmap-and-testing.md](./05-roadmap-and-testing.md) | 里程碑（进入/退出标准）、Spike 计划、测试策略、性能目标与基准方法、风险登记表、任务拆分 | v1.0 |
+| 8 | [REVISION.md](./REVISION.md) | 设计文档各轮修订记录（含对评审员/分析员意见的逐条回应） | v1.1 |
 
 ## 一页结论（TL;DR）
 
-1. **UI 用 Rust + CPUI 0.4.x 锁定补丁版本**（`=0.4.3`，仅接受 0.4.x patch）；CPUI 仅存在于 `desktop-cpui` crate，核心/格式/安全/应用层不依赖 CPUI 类型。退路条件 T1–T5 与迁移成本见 [04-tech-selection.md](./04-tech-selection.md) §2。
+1. **UI 用 Rust + CPUI，锁定 0.4.x**（具体 `=0.4.3`；升级仅在 0.4.x 内且须过 S-1..S-6 回归与 REVISION 记录）；CPUI 仅存在于 `desktop-cpui` crate，核心/格式/安全/应用层不依赖 CPUI 类型。退路条件 T1–T5 与迁移成本见 [04-tech-selection.md](./04-tech-selection.md) §1/§2。
 2. **格式与写入策略**：ZIP（`zip` 9.10.1，>=9.0.0 下限；禁止调用其 `extract()` 落盘）、TAR 系列、GZ/XZ/BZ2/ZST 单流、7z（`sevenz-rust2` 0.30，纯 Rust，Apache-2.0）；**RAR 只读**，默认二进制在 Spike S-10 通过后使用 `rars` 0.13.6（Apache-2.0 纯 Rust），`unrar` 0.5.8 仅作为不进默认分发的可选 feature；**RAR 写入不进入产品范围**（成熟度与法务评估，而非"技术上不可能"）。
-3. **安全不外包**：自研解压计划器 + 写入管道，不信任声明大小与路径；P0 默认拒绝所有符号链接/硬链接条目、越界路径、ADS/保留名；配额超限报错并回滚，不截断产物；临时目录 + 原子改名。
-4. **MVP（P0）刻意收窄**：ZIP/TAR/单流 GZ 的浏览/解压/创建/测试 + 7z 基础读写（LZMA2、AES-256、固实缺省）；CPUI 三平台壳（拖入、文件对话框、队列、进度/取消、密码提示、i18n 中/英）；其余（RAR 只读、预览/检索、拖出、壳集成、批量队列增强、分卷）放 P1；包内编辑、CLI/MCP、修复、外部后端放 P2。
+3. **安全不外包**：自研解压计划器 + 写入管道，不信任声明大小与路径；P0 默认拒绝所有符号链接/硬链接条目、越界路径、ADS/保留名；配额超限报错、不截断产物；数据只进私有暂存根，提交阶段逐条 rename（已提交条目保留并报告，不声称整任务回滚），写入期用句柄相对 no-follow 防 TOCTOU（03 §3.5）。
+4. **MVP（P0）刻意收窄**：ZIP/TAR/单流（读 gz/bz2/xz/zst；写仅 `.gz`）的浏览/解压/创建/测试 + 7z 基础读写（LZMA2、AES-256、固实缺省；以 S-9 通过为条件）；CPUI 三平台壳（拖入、文件对话框、队列、进度/取消、密码提示、i18n 中/英）；其余（RAR 只读、右键/关联、预览/检索、拖出、批量队列增强、分卷）放 P1——**P0+P1 才构成"替代 Bandizip 日常使用"**；包内编辑、CLI/MCP、完整性测试报告、外部后端放 P2（真正的修复/密码恢复不做）。
 5. **MSRV 统一 Rust 1.93**（`sevenz-rust2` 0.30 要求；Cargo.lock + rust-toolchain 固定），高于 `zip` 1.89 与 CPUI 1.89。
 6. **未实测项全部登记为 Spike**（CPUI 拖出/大列表/IME/无障碍、7z 与 RAR 互通、性能基准、打包签名），不得把自述数字写成验收承诺。
 

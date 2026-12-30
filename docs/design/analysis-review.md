@@ -112,3 +112,38 @@ B 方面 1 项 P0（B-P0-01）、3 项 P1（B-P1-01..04，其中 P1-01/02 为版
 1. 本文件是对分析文档的评审，评审对象是 A v2 / B v1 的**内容**，不评价其过程合规（独立性、分支操作由 Lead/评审员核验）。
 2. 本评审中涉及的一手抓取：rars README/writer-limits、zip 9.10.1 Cargo.toml（2026-12-30 下载 crates.io 源码包）、CPUI CHANGELOG/desktop docs、7-Zip License；其余链接与访问日期见 `tech-research.md` §6 与两分析员的证据表。
 3. 所有 P0/P1 关闭后，设计文档将按 `REVISION.md` 更新对应条款；若分析员提供新的一手证据推翻本评审判断（例如 rars 实际能力与自述不符），以证据为准并同步修订设计（尤其 03 §2、05 S-10）。
+
+
+## 6. 事实更正（评审员 D 系列与 B v2 核对后，2026-12-30）
+
+| 原表述 | 更正 | 依据 |
+|---|---|---|
+| B-P1-02 / §3 表：`bzip2` 0.6.1 默认 C（`bzip2-sys`）；"pure-rust 档 bzip2 不支持/降级" | **错误**。`bzip2` 0.6.1 `default = ["dep:libbz2-rs-sys"]`，默认即纯 Rust（libbz2-rs-sys，许可 bzip2-1.0.6）；`zip` 的 `bzip2` 特性→`bzip2/default`（纯 Rust），`bzip2-rs` 特性→`bzip2/bzip2-sys`（C）。正确口径：标准构建 C 后端仅 zstd（+ opt-in unrar/7z C++）；pure-rust 档仅关 zstd，bz2 保留；禁止 `bzip2-rs`/`bzip2-sys` | B 证据 E39/E43/E52；tech-research v1.2+；04 §2/§3 |
+| "zip 默认特性是纯 Rust"（v1 评审 B 时的表述） | 部分错误：`zip` 9.10.1 默认含 zstd（C，`zstd-sys`），因此默认构建含 C 后端 zstd；纯 Rust 默认需 `default-features=false` + 显式特性。bzip2 本身为纯 Rust 无误 | zip 9.10.1 Cargo.toml；04 §2.2 |
+| `bzip2` 许可 | 包装 crate 许可 MIT OR Apache-2.0；后端 `libbz2-rs-sys` 许可 bzip2-1.0.6（需法务确认并随 NOTICE） | crates.io；04 §5.3 |
+| "7z C++ 含 unRAR 片段"的表述 | 7-Zip 的 RAR 解码来自 unRAR 派生代码；UnRAR restriction 字面针对修改过的源码，间接取得/二进制分发范围无官方解释——本项目按保守政策：默认分发不引入任何 UnRAR 派生源码/目标码 | 03 §2.2；04 §5.2；B D-B-P1-3 |
+
+## 7. 对分析员 A v3、B v2 的复审结论
+
+### 7.1 分析员 A v3（2f0c758）
+
+| 意见 | 级别 | 说明 | 处理 |
+|---|---|---|---|
+| A-v3-1 bzip2 事实 | P0→已消解 | A v3 已将 bzip2 改为默认纯 Rust（libbz2-rs-sys），明确 `bzip2-rs` 才 C、zstd 默认 C；`zip` `bzip2` 特性为纯 Rust | 接受；设计 00–04 已按此口径修正（此前的错误评审意见见 §6 更正） |
+| A-v3-2 rars `write` 特性 | P1→已消解 | rars 0.13.6 默认含 `write`，只读须 `default-features=false` 且不含 `write` | 接受；写入 03 §2.2、04 §5.2、05 S-10、tech-research v1.3 |
+| A-v3-3 `liblzma`/`lzma-rust2` 版本并存 | P1→设计承担 | `liblzma` 0.4.9 为 C 绑定（不进默认构建）；`lzma-rust2` 0.26（zip 传递依赖）与 0.27 并存风险 | 接受；04 §3.1 采用"锁单一 lzma-rust2 版本 + CI `cargo tree -d` 检查、冲突时以 zip 依赖所需为准统一"策略；纳入 S-11 |
+| A-v3-4 Bandizip 许可/广告 | P2→已采纳 | 标准版含广告、Pro ¥199、企业 ¥133/台 | 接受；00 §2 已更新；市场叙事不以"无广告"首发主打（D-B-S-5） |
+| 结论 | — | A v3 可作为 v1 基线（bzip2/rars 等关键事实已正确），建议后续补 7z 互通实测计划与 MSRV 1.93 成本评估 | — |
+
+### 7.2 分析员 B v2（c22fa4f，含 review-notes.md）
+
+| 意见 | 级别 | 说明 | 处理 |
+|---|---|---|---|
+| D-B-P1-1…8 | 已全部处理 | 见 REVISION §3：bzip2 全局口径；tech-research 残留清理；UnRAR 间接义务改保守政策；Windows 替换 API（ReplaceFileW 优先，不假设严格原子）；修复/恢复范围改为完整性测试（真正修复不做）；两档构建验收口径；AC-S-06 提交语义；tar 许可 | 接受并落地 |
+| D-B-S-1…8 | 已全部处理/裁决 | rars 四门槛进 03/S-10；跳过符号链接 UI 报告；AC-F-07 取消延迟注明（S-12 校准）；拖出缓存配额与 LRU（AC-P-05）；不主打"无广告"；引用更新；密码类型裁决为分层（UI `SecretString` → 引擎 `SecretBytes`）；P0 单流写仅 `.gz` | 接受；S-7 单类型贯穿建议未采纳，理由见 REVISION §3 D-B-S-7 |
+| B v2 证据核对 | 认可 | B 证据表 E39/E43/E52（bzip2）、E07（7-Zip License）、E44（tar）与设计复核一致；对"UnRAR 字面 vs 保守"的区分被采纳 | — |
+| 结论 | — | B v2 证据与建议基本准确、可操作；反驳点仅在"SecretBytes 单一类型贯穿"（保持分层，已在 02 §5 说明） | — |
+
+## 8. 对设计自身评审的回应状态
+
+评审员设计评审 D-P1-1…7、D-P2-1…12 的处理逐条见 [REVISION.md](./REVISION.md) §2；截至本文件更新时 P1 全部关闭、P2 全部处理。复审待评审员进行；分析员 A 对主设计的交叉评审待其追加后在本节追记。

@@ -1,7 +1,7 @@
 # 00 · PRD：跨平台桌面压缩工具（内部代号 Kestrel）
 
 - 版本：v1.1（2026-12-30，按 v1 评审 D-P1-1/6/7 与 P2 修订）　状态：设计 v1.1，待复审
-- 上游输入：用户需求与澄清（Rust + CPUI、替代 Bandizip、纯 Rust 优先、先研究不实现）；分析员 A v2（`docs/analysis-a`）；分析员 B v1（`docs/analysis-b`）；预研 [tech-research.md](./tech-research.md)。评审意见见 [analysis-review.md](./analysis-review.md)。
+- 上游输入：用户需求与澄清（Rust + CPUI、替代 Bandizip、纯 Rust 优先、先研究不实现）；分析员 A v2（`docs/analysis-a`）；分析员 B v2（`docs/analysis-b`）；预研 [tech-research.md](./tech-research.md)。评审意见见 [analysis-review.md](./analysis-review.md)。
 - 相关文档：[01-mvp.md](./01-mvp.md)（范围与验收）｜[02-architecture.md](./02-architecture.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[05-roadmap-and-testing.md](./05-roadmap-and-testing.md)｜[REVISION.md](./REVISION.md)
 - 证据标记：**[A]** 一手/已核（含本轮复抓，含访问日期 2026-12-29/30）；**[B]** 官方仓库元数据或分析员二级核验；**[假设]** 待验证，写明验证方式；**[待验证]** 已知缺口。
 
@@ -98,7 +98,7 @@
 
 - **P0（MVP，M0–M2）**：三平台桌面 GUI；ZIP 读/写（含 AES-256 写、AES/ZipCrypto 读）；TAR + tar.gz 读/写；tar.xz/tar.bz2/tar.zst 与单流 gz/bz2/xz/zst 读（写仅 .gz）；7z 读/写（LZMA2、AES-256、固实缺省；**P0 承诺以 S-9 实测通过为条件，未过则降为 P1/已知限制**）；浏览/解压/创建/测试；拖入；原生文件对话框；任务队列、进度、取消、密码提示、冲突策略；安全默认；中文/英文；打包（Windows NSIS 安装包、macOS dmg、Linux deb/AppImage）。
 - **P1**：RAR 只读（rars，过 S-10 四门槛；未过转路径 2 opt-in unrar 组件）；预览（文本/图片/hex，限额）；完整性校验/哈希；文件拖出；批量增强；Windows 右键/文件关联、macOS Quick Actions/关联、Linux 脚本；MOTW；ZIP 分卷读；7z 增强（加密头/多卷，依 S-9）；密码本（可选，OS keychain）；单流 bz2/xz/zst 写与 tar.zst/xz/bz2 写；lz4 读。
-- **P2**：包内 add/mv/rm（ZIP/TAR 子集）；CLI 产品化 + 可选 MCP；包内搜索/差异；RAR 写（仅研究）；外部后端（7-Zip C++ 可选/`unrar` 可选）；ZIP 分卷创建；修复/恢复；更多格式。
+- **P2**：包内 add/mv/rm（ZIP/TAR 子集）；CLI 产品化 + 可选 MCP；包内搜索/差异；RAR 写（仅研究）；外部后端（7-Zip C++ 可选/`unrar` 可选）；ZIP 分卷创建；**完整性测试（CRC/哈希校验 + 损坏条目定位报告）**；更多格式。**真正的压缩包修复与密码恢复不做**（非目标，见 §3.3）。
 - **不做**：见 §3.3。
 
 ---

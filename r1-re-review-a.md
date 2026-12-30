@@ -47,7 +47,7 @@ A v2 可以作为设计与对外引用的分析基线；N1 是一句事实口径
 
 ### 信息项（不要求 A 改，供设计/后续对齐）
 
-- §8.1/§8.2-6 仍把「bzip2 默认后端」「sevenz-rust2 默认 bzip2 后端」列为待验证；架构师 tech-research §2.1/§2.2 已用 crates.io 源码包 `Cargo.toml` 证明：`zip 9.10.1` 的 `bzip2` 特性启用 `bzip2/default`、`bzip2-rs` 实际启用 `bzip2/bzip2-sys`（C），`zstd` 默认 C；`bzip2 0.6.1` feature 仅 `bzip2-sys/default/static`。A v3 若更新可引用。
+- §8.1/§8.2-6 仍把「bzip2 默认后端」「sevenz-rust2 默认 bzip2 后端」列为待验证——**保持待验证即可，A 的判断方向正确**。2026-12-30 更正：评审员与架构师 v1.1 此前称「bzip2 默认走 C」有误；经 analyst-a 指出并由评审员用 crates.io API 复核：zip 9.10.1 `bzip2 = ["dep:bzip2","bzip2/default","_bzip2_any"]`、`bzip2-rs = ["bzip2/bzip2-sys",…]`；bzip2 0.6.1 `default = ["dep:libbz2-rs-sys"]`（libbz2-rs-sys 0.2.8，纯 Rust，许可 bzip2-1.0.6）。即 zip 默认 `bzip2` 特性为纯 Rust，`bzip2-rs` 才是 C。A v3 可据此回填「实测确认」；zstd 默认仍为 C。已通知架构师翻转 tech-research v1.1。
 
 ## 5. 复审结论
 

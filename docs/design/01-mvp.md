@@ -46,13 +46,13 @@
 - 语言/构建：MSRV Rust 1.93；默认构建（**C 后端仅 zstd；bzip2 为纯 Rust `libbz2-rs-sys`**）与 `pure-rust` 档（仅关闭/替换 zstd，见 04 §3）；两档均禁 `bzip2-rs`（C）与 `legacy-zip`。
 
 **明确不在 P0**
-- RAR 读（P1；P0 打开 RAR 显示"该格式将在 P1 支持"或"未启用"）；预览；拖出；右键菜单/文件关联/Quick Actions；批量增强（并发批量、批量重命名）；分卷；7z 加密头/多卷；包内编辑；CLI 产品化/MCP；密码本；修复/恢复；MOTW；单流 bz2/xz/zst 写与 tar.zst/xz/bz2 写。
+- RAR 读（P1；P0 打开 RAR 显示"该格式将在 P1 支持"或"未启用"）；预览；拖出；右键菜单/文件关联/Quick Actions；批量增强（并发批量、批量重命名）；分卷；7z 加密头/多卷；包内编辑；CLI 产品化/MCP；密码本；真正的修复/密码恢复（非目标；P2 仅完整性测试报告）；MOTW；单流 bz2/xz/zst 写与 tar.zst/xz/bz2 写。
 
 ### 2.2 P1（M3）
 
 | 能力 | 说明 | 进入条件 |
 |---|---|---|
-| RAR/RAR5 只读 | `rars`（自述纯 Rust，Apache-2.0；**依赖 `default-features=false` 且不含 `write`**）为默认候选；feature `format-rar-rars`；未通过 S-10 四门槛 → 转**路径 2**：`unrar` crate/独立组件作为安装器可选组件（不进默认二进制、随附 UnRAR 许可与 restriction 声明、法务签字）；不得静默砍掉 RAR；通过前不得称"纯 Rust RAR 读取" | S-10 四门槛全过（兼容性 ≥99% 归档零静默错误/无 panic；LICENSE 一致与非 UnRAR 派生；`cargo tree` 无 C/C++ 且不含 `write`；法务书面签署） |
+| RAR/RAR5 只读 | `rars`（自述纯 Rust，Apache-2.0；**依赖 `default-features=false` 且不含 `write`**）为默认候选；feature `format-rar-rars`；未通过 S-10 四门槛 → 转**路径 2**：`unrar` crate/独立组件作可选组件——**默认分发（默认构建二进制+默认安装流程）不含**；若随安装器提供须默认不勾选、用户显式勾选、随附 UnRAR 许可与 restriction 文本、SBOM 分项、法务签字；法务否决路径 2 → 回产品层重议"替代 Bandizip"目标；不得静默砍掉 RAR；通过前不得称"纯 Rust RAR 读取" | S-10 四门槛全过（兼容性 ≥99% 归档零静默错误/无 panic；LICENSE 一致与非 UnRAR 派生；`cargo tree` 无 C/C++ 且不含 `write`；法务书面签署） |
 | 预览 | 文本（编码探测、限额）、图片（尺寸/像素限额）、hex；worker 读取，限额；不随包执行任何内容 | S-8 安全；CPUI 渲染能力（可先用图片解码到 RGBA 纹理） |
 | 完整性校验 / 哈希 | CRC 校验（ZIP/TAR/7z）；SHA-256 清单（可选）；结果报告 | 随引擎完成 |
 | 文件拖出（拖到资源管理器/Finder/文件管理器） | 预解压到缓存目录，`DragOut::files/files_later` 只传路径；**prepare 内不做长任务**（0.4.3 同步执行）；清理策略（退出/定时） | S-4 三平台通过 |

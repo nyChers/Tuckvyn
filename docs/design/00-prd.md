@@ -1,7 +1,7 @@
 # 00 · PRD：跨平台桌面压缩工具（内部代号 Kestrel）
 
 - 版本：v1.1（2026-12-30，按 v1 评审 D-P1-1/6/7 与 P2 修订）　状态：设计 v1.1，待复审
-- 上游输入：用户需求与澄清（Rust + CPUI、替代 Bandizip、纯 Rust 优先、先研究不实现）；分析员 A v2（`docs/analysis-a`）；分析员 B v2（`docs/analysis-b`）；预研 [tech-research.md](./tech-research.md)。评审意见见 [analysis-review.md](./analysis-review.md)。
+- 上游输入：用户需求与澄清（Rust + CPUI、替代 Bandizip、纯 Rust 优先、先研究不实现）；分析员 A v3（`docs/analysis-a`）；分析员 B v2.1（`docs/analysis-b`）；预研 [tech-research.md](./tech-research.md)。评审意见见 [analysis-review.md](./analysis-review.md)。
 - 相关文档：[01-mvp.md](./01-mvp.md)（范围与验收）｜[02-architecture.md](./02-architecture.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[05-roadmap-and-testing.md](./05-roadmap-and-testing.md)｜[REVISION.md](./REVISION.md)
 - 证据标记：**[A]** 一手/已核（含本轮复抓，含访问日期 2026-12-29/30）；**[B]** 官方仓库元数据或分析员二级核验；**[假设]** 待验证，写明验证方式；**[待验证]** 已知缺口。
 
@@ -49,7 +49,7 @@
 ### 3.2 我们的差异点（按可信度排序）
 1. **安全默认 + 可验证**：所有格式走同一安全写回器；拒绝路径穿越/链接/ADS/炸弹；完整性测试与校验报告；安全公告与 SBOM 随发布。**[A]**（`zip` 2025–2026 共 9 条 RustSec，其中多条涉及解压路径；Bandizip 2025–2026 多次 CVE；说明这是真实痛点）
 2. **跨平台一致 + 原生轻量**：Rust + CPUI（纯 CPU 立即模式，无 WebView）[A]；三平台同一交互。
-3. **中文与 i18n 一等公民**：CPUI 内置 zh-CN/zh-TW，编码探测与 GBK/UTF-8 文件名处理（ZIP 文件名编码需专门处理，见 03 §4）。
+3. **中文与 i18n 一等公民**：CPUI 内置 zh-CN/zh-TW，编码探测与 GBK/UTF-8 文件名处理（ZIP 文件名编码需专门处理，见 03 §4；**P0 已知限制**：无 UTF-8 标志的 GBK 名 ZIP 默认按 CP437 解码显示为乱码，需用户在编码菜单手动切换 GBK/GB18030；默认不自动猜测）。
 4. **免费无广告**（作为信任基线，而非已验证的卖点）：**[假设 H1]** 用户是否因此迁移未证实，需立项前用 12–15 人深访 + 分层抽样评价验证（分析 A §7.3 已给方法）。H1 不成立时仍保持无广告，但不把它当首要增长故事。
 5. **可编程接口**（P2）：CLI `--json`、稳定退出码、MCP 只读工具（写需显式授权）。
 
@@ -88,7 +88,7 @@
 | H1 | 用户对 Bandizip 广告/付费墙敏感、愿迁移 | 仅轶事 + 论坛帖，弱[A/C] | 立项前深访 + 抽样（分析 A §7.3） |
 | H2 | CPUI 可承载 100k 行列表、三平台拖入/拖出、文件对话框、中文 IME | CPUI 0.4.3 API 与修复记录[A]；无实测 | S-1..S-6（M0） |
 | H3 | `sevenz-rust2` 0.30 读写与 7-Zip 26.06/Bandizip 8.03 互读满足 P0 条件目标（LZMA2 + AES-256，含固实；加密头/多卷/恢复记录不承诺） | 文档/README[B]，未实测 | S-9（M0）；**S-9 未通过则 7z 写入相关 P0 场景降为 P1/已知限制** |
-| H4 | `rars` 0.13.6 读取可进入 P1 默认构建：①与 UnRAR 对照 ≥99% 归档零静默错误/无 panic（语料 N≥300，05 §4）②crate 与仓库 LICENSE 文本一致、依赖树无 UnRAR 派生、`default-features=false` 不含 `write` ③`cargo tree` 无 C/C++ 构建依赖 ④法务对 RAR 专有算法与分发书面签署意见；通过前不得称"纯 Rust RAR 读取" | 自述[B]，未实测；四门槛为设计裁决 | S-10（M1 前）；任一未过转路径 2（opt-in `unrar` 独立组件，法务签字），不得静默砍掉 RAR 读取 |
+| H4 | `rars` 0.13.6 读取可进入 P1 默认构建：①与 UnRAR 对照 ≥99% 归档零静默错误/无 panic（语料 N≥300，05 §4）②crate 与仓库 LICENSE 文本一致、依赖树无 UnRAR 派生、`default-features=false` 不含 `write` ③`cargo tree` 无 C/C++ 构建依赖 ④法务对 RAR 专有算法与分发书面签署意见；通过前不得称"纯 Rust RAR 读取" | 自述[B]，未实测；四门槛为设计裁决 | S-10（M1 前）；任一未过转路径 2（`unrar` opt-in 独立组件；**默认分发 = 默认构建二进制 + 默认安装流程，默认不安装任何 UnRAR 派生组件**；若随安装器提供须默认不勾选、用户显式选择、随附 UnRAR 许可/restriction 文本与 SBOM 分项、法务签字；法务否决路径 2 → 回产品层重议"替代 Bandizip"目标），不得静默砍掉 RAR 读取 |
 | H5 | 纯 Rust / C 后端性能均达 05 §4 目标 | 未实测 | S-8/S-12（M0/M2） |
 | H6 | cargo-packager + 签名/公证三平台可交付（Win11 右键需 Sparse MSIX，另验证） | 文档[A]；未实测 | S-13、S-5（M0/M3） |
 | H7 | 默认构建的 C 后端仅为 zstd（`zstd-sys`，BSD-3-Clause）；**bzip2 为纯 Rust（`bzip2`→`libbz2-rs-sys`，许可 bzip2-1.0.6，需随包 NOTICE 与法务确认许可文本）**；该组合的许可与交叉编译成本可接受 | 许可宽松[A]；`bzip2` 后端已由 crates.io 源码核对[A]；libbz2-rs-sys 许可文本与交叉编译未实测 | S-11（依赖审计：cargo tree 白名单 + 许可法务确认） |

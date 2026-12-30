@@ -132,7 +132,7 @@ pub enum AppEvent {
     TaskStarted { task: TaskId, total_entries: Option<u64>, total_bytes: Option<u64> },
     RowsChunk { task: TaskId, rows: Vec<EntryRow>, more: bool },            // 列表分批
     Progress { task: TaskId, phase: Phase, entries_done: u64, entries_total: Option<u64>,
-               bytes_done: u64, bytes_total: Option<u64>, current: Option<String>, /// 仅显示名，日志勿记全路径
+               bytes_done: u64, bytes_total: Option<u64>, current: Option<String>, /// 仅 UI 显示名；不写入日志、不落盘
                rate_bps: Option<u64> },                                     // 节流 ~10 Hz
     PasswordRequired { task: TaskId, hint: Option<String>, for_write: bool },
     SecretProvided { task: TaskId, accepted: bool },                          // 密码回执（不携带密码）

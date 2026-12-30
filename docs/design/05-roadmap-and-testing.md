@@ -54,8 +54,8 @@ M0 Spike + 骨架（1.5 周） → M1 引擎与安全管道 ∥ UI 壳（4 周�
 | **S-6** | 无障碍 | NVDA/VoiceOver/Orca 读 Table 行与选中态；键盘全流程 | 主要任务可仅键盘完成；行名称/选中态可读 | T5：评估补丁；仍不行切 Iced |
 | **S-7** | 单实例/跨进程锁/托盘 | `cpui-desktop` 0.4.3 的 SingleInstance/托盘在三平台；GNOME 无托盘扩展；**SingleInstance 在同目标根并发解压时是否可用** | 可选托盘缺失时降级不崩；单实例能阻止两实例同时写同一目标根（或跨进程锁文件方案可行，03 §3.6） | **跨进程文件锁提前到 P0**（AC-S-08）；托盘降级 |
 | **S-8** | 解压安全管道与编码器后端 | 恶意样本（路径穿越/链接/ADS/保留名/炸弹/AES 篡改/提前 EOF）；`flate2` rust_backend vs `zlib-rs`、`zstd` C vs `zstd/rust-backend` vs 独立 `zstd-rs` 0.1.0、`bzip2` 纯 Rust（libbz2-rs-sys）的正确性与性能；`cargo tree -e features` 两档 | 恶意样本 100% 拦截；两档构建可跑；后端选定并写入 `Cargo.toml`；基准数据（MB/s、RSS）入 S-12 | `pure-rust` 档关闭 zstd；性能不达标则标准版评估宽松 C 后端（保持默认纯 Rust 优先） |
-| **S-9** | 7z 互通与能力 | 与 7-Zip 26.06/Bandizip 8.03 生成的 LZMA2/AES/solid/多卷/加密头包互测；我们创建后由两者打开；读方法 BZIP2/PPMd/DEFLATE/LZ4/ZSTD 逐项；性能 | **P0 必需场景（LZMA2/固实/多卷单卷、AES-256 单卷包、读方法见 03 §1.2）100% 互通**；每个 P0 方法样本通过；失败率 >0 或数据损坏→记录 | 7z 写入/高级能力降 P1 或已知限制；仅满足 04 §4 触发条件才引 7-Zip C++ opt-in 后端 |
-| **S-10** | RAR 读取入门槛（四项，缺一不进默认） | ①兼容性：`rars` vs `unrar` 对照（RAR3/4/5/7、固实、加密、分卷、损坏包；**语料 N≥300 归档**；定义见 §4.4）校验和/字节级一致；②许可与来源：crate LICENSE 与仓库 LICENSE 一致、贡献者/代码来源可追溯、非 UnRAR 派生；③纯 Rust：`cargo tree` 无 C/C++ 构建依赖且 `default-features=false` 不含 `write`；④法务/专利书面签署 | 四项全过：兼容性 ≥99% 归档零静默错误且无 panic/越界；许可来源核对通过；纯 Rust 验证通过；法务签署 | 转路径 2（`unrar` opt-in 独立组件，不进默认二进制，随附 restriction 文本与声明、法务签字）；或法务否决路径 2→回到产品层重议"替代 Bandizip"目标，不得静默砍掉；通过前不得称"纯 Rust RAR 读取" |
+| **S-9** | 7z 互通与能力 | 与 7-Zip 26.06/Bandizip 8.03 生成的 LZMA2/AES/solid/多卷/加密头包互测；我们创建后由两者打开；读方法 BZIP2/PPMd/DEFLATE/LZ4/ZSTD 逐项；性能 | **P0 必需场景（LZMA2/固实/单卷、AES-256 单卷包、读方法见 03 §1.2）100% 互通**（多卷、加密头属 P1）；每个 P0 方法样本通过；失败率 >0 或数据损坏→记录 | 7z 写入/高级能力降 P1 或已知限制；仅满足 04 §4 触发条件才引 7-Zip C++ opt-in 后端 |
+| **S-10** | RAR 读取入门槛（四项，缺一不进默认） | ①兼容性：`rars` vs `unrar` 对照（RAR3/4/5/7、固实、加密、分卷、损坏包；**语料 N≥300 归档**；定义见 §4.4）校验和/字节级一致；②许可与来源：crate LICENSE 与仓库 LICENSE 一致、贡献者/代码来源可追溯、非 UnRAR 派生；③纯 Rust：`cargo tree` 无 C/C++ 构建依赖且 `default-features=false` 不含 `write`；④法务/专利书面签署 | 四项全过：兼容性 ≥99% 归档零静默错误且无 panic/越界；许可来源核对通过；纯 Rust 验证通过；法务签署 | 转路径 2：`unrar` opt-in 独立组件，**默认分发（默认构建二进制+默认安装流程）不含**；若随安装器提供须默认不勾选、用户显式选择、随附 UnRAR 许可/restriction 文本与 SBOM 分项、法务签字；或法务否决路径 2→回到产品层重议"替代 Bandizip"目标，不得静默砍掉；通过前不得称"纯 Rust RAR 读取" |
 | **S-11** | 依赖安全审计 | `cargo-audit`/`cargo-deny` 对锁文件跑；核对 zip 全部 2026 公告修复版本（0545/0548 等）；许可核对（libbz2-rs-sys 的 bzip2-1.0.6 文本、zstd BSD-3、CPUI NOTICE）；`cargo tree -e features` 白名单断言；SBOM 工具 | 0 个 unpatched high/critical；许可白名单通过；`unrar` 不在默认树；SBOM 生成 | 阻断发布，降级/替换依赖；补丁版本升级 |
 | **S-12** | 性能基线（相对竞品） | ZIP/7z 压缩与解压吞吐、CPU、RSS、取消延迟（1 GiB 数据集）对比 7-Zip 26.06（主门槛）/Bandizip 8.03（参考）/NanaZip（可选）；协议见 §4.3 | 解压 ≥ 7-Zip 的 70%，压缩 ≥60%；取消 ≤200 ms（目标，实测校准）；峰值 RSS 可控；100k 列表 ≤1.5 s | 性能不达标项书面豁免入风险表；必要时优化或调整纯 Rust 后端 |
 | **S-13** | 打包与签名/公证 | `cargo-packager` 产物在干净虚拟机安装/启动；macOS 公证；Windows 签名/SmartScreen；Linux glibc 2.28 构建（Debian 10/AlmaLinux 8 容器） | 三平台安装包可启动并完成"打开+解压+创建 ZIP"冒烟；卸载干净；Linux 在 glibc 2.28 运行 | 改用各平台原生打包脚本；不阻塞架构，但阻塞 GA |
@@ -147,7 +147,8 @@ steps:
   - cargo fmt --check; cargo clippy --all-targets -- -D warnings
   - cargo build --locked   # 标准版
   - cargo build --locked --no-default-features --features pure-rust   # 纯 Rust 档
-  - cargo tree -e features | assert-no: [bzip2-sys, unrar, libunrar, legacy-zip]  # 白名单脚本
+  - cargo tree -e features | assert-no: [bzip2-sys, unrar, libunrar, legacy-zip]  # 白名单脚本（默认构建/默认 feature）
+  - 默认安装包与 SBOM 断言：不含 unrar/libunrar/UnRAR 派生组件  # D-R3-P1-2
   - cargo audit; cargo deny check; cargo about generate (许可清单)
   - cargo test --locked   # 单元/集成/恶意样本
   - 夜间/标签: bench、兼容矩阵（参考环境）、SBOM

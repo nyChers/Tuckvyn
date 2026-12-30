@@ -130,7 +130,7 @@
 | RAR 读（opt-in） | `unrar` | 0.5.8 | 包装 MIT OR Apache-2.0；内嵌 UnRAR restriction | ❌ C++ | 不进默认分发；见 §5 |
 | 已停更/不选 | `sevenz-rust` 0.6.1、`lzma-rs` 0.3.0、`xz2` 0.1.7、`lz4`（C）、`unar` 0.1.2、`liblzma` 默认 | — | — | — | 见 tech-research §2.1 |
 
-**ZIP 安全基线（必须写进 `Cargo.toml` 与 CI）**：`zip =9.10.1`（`>=9.0.5` 是 0548 最严下限；锁定最新 patch）；**产品代码禁止调用** `ZipArchive::extract`、`extract_file`、`extract_unwrapped`、`ZipStreamReader::extract` 等直接落盘 API（CI `grep`/clippy 规则 + 代码评审）；只读 entry 流并写入自研安全管道（03 §3.5）。RustSec 2026 年涉及 `zip` 的 9 条公告（0367/0368/0369/0429/0545/0546/0547/0548 及 2025-0168 背景）见 tech-research §2.5；`cargo-audit`/`cargo-deny` 进 CI，目标**零未修复 high/critical**。
+**ZIP 安全基线（必须写进 `Cargo.toml` 与 CI）**：`zip =9.10.1`（`>=9.0.5` 是 0548 最严下限；锁定最新 patch）；**产品代码禁止调用** `ZipArchive::extract`、`extract_file`、`extract_unwrapped`、`ZipStreamReader::extract` 等直接落盘 API（CI `grep`/clippy 规则 + 代码评审）；只读 entry 流并写入自研安全管道（03 §3.5）。`zip` 相关 9 条 RustSec 公告（2025 年 1 条 0168 + 2026 年 8 条 0367/0368/0369/0429/0545/0546/0547/0548）见 tech-research §2.5；`cargo-audit`/`cargo-deny` 进 CI，目标**零未修复 high/critical**。
 
 **Ziplyn 同名消歧（评议提醒）**：设计文档中 "Ziplyn" 指参考产品 `Astral-Yang/ziplyn`（Rust+CPUI+7z FFI，GPL-3.0，v1.0.0-rc.2，仅 Windows 构建[B]）；**不是**任何名为 `zip`/`zip-rs`/`ziplyn` 的依赖。本设计**不依赖、不拷贝 Ziplyn 代码**（仅作为 CPUI 能力与交互的旁证）；若未来参考其实现，注意 GPL-3.0 传染性，不得混入 Apache/MIT 代码树。同理 `ziplark` 仅作产品参考。
 
@@ -158,8 +158,10 @@
 | 路径 | 组件 | 许可（包装 vs 底层） | 分发 | 触发/条件 |
 |---|---|---|---|---|
 | 路径 1（默认候选，P1） | `rars` 0.13.6，**`default-features=false`**（不含 `write`） | crate Apache-2.0；**仓库 LICENSE 文本与贡献者来源须法务核对** | 仅当 S-10 四门槛通过后进 P1 默认构建 | 见下 |
-| 路径 2（opt-in） | `unrar` 0.5.8 + 内嵌 UnRAR C++；独立 feature/crate `format-rar-unrar` | 包装 MIT OR Apache-2.0；**底层 UnRAR restriction**（非 OSI 自由许可；不得用于重建 RAR 压缩算法；分发须在文档与源码注释声明） | **不进默认二进制/安装器**；安装器可选组件，用户显式勾选 | 路径 1 未过时启用；需法务签字、随附 UnRAR 许可文本与 restriction、README/源码注释声明 |
+| 路径 2（opt-in） | `unrar` 0.5.8 + 内嵌 UnRAR C++；独立 feature/crate `format-rar-unrar` | 包装 MIT OR Apache-2.0；**底层 UnRAR restriction**（非 OSI 自由许可；不得用于重建 RAR 压缩算法；分发须在文档与源码注释声明） | **默认分发不含**（定义见本表下方）；可经用户显式勾选安装（若随安装器提供：默认不勾选、须法务签字、独立 UnRAR 许可/restriction 文本与 SBOM 分项）或作独立可选组件下载；CI 断言默认安装包/SBOM 不含 `unrar`/`libunrar` | 路径 1 未过时启用；需法务签字、随附 UnRAR 许可文本与 restriction、README/源码注释声明；法务否决路径 2 → 回产品层重议"替代 Bandizip"目标 |
 | RAR 写入 | — | — | 不做 | 不进入 P0/P1/P2（成熟度 + 专有算法/法务） |
+
+> **"默认分发"唯一定义（五处一致）**：默认分发 = **默认构建二进制 + 默认安装流程**（默认不安装任何 UnRAR 派生组件）。路径 2 组件若随安装器提供，必须**默认不勾选、用户显式选择**、独立 UnRAR 许可/restriction 文本与 SBOM 分项，且 CI 校验默认产物与默认安装包/SBOM 不含 `unrar`/`libunrar`；不随默认安装包提供亦可。**路径 1 未过时不得静默砍掉 RAR**：转路径 2，或法务否决路径 2 时回到产品层重议"替代 Bandizip"目标。
 
 **S-10 四门槛（任一未过 → 路径 1 不进默认；转路径 2，或法务否决路径 2 时回到产品层重议"替代 Bandizip"目标，不得静默砍掉 RAR 读取）**：
 1. **兼容性**：RAR3/4/5/7、固实、加密、分卷、损坏包；与 WinRAR 7.30 / UnRAR 对照，语料 N≥300，**正确率 ≥99% 且零静默错误/无 panic**（判据细节见 05 §2 S-10）。

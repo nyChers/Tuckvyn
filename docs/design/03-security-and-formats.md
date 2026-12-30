@@ -96,15 +96,15 @@
 - `unrar` / `unrar-sys` 0.5.8 封装 RARLAB UnRAR C++；crate 封装代码 MIT OR Apache-2.0，但内嵌 UnRAR 源码受 **UnRAR restriction**（禁止用其开发 RAR 兼容压缩器；可再分发但须保留限制声明；不得称原版）。需 C++ 工具链；能力限于 list/extract/test/memory，不支持创建/随机访问。
 - UnRAR restriction 的**间接取得**：7-Zip、NanaZip、ZipLark、Ziplyn 的 RAR 支持来自 UnRAR 派生代码。RARLAB restriction 字面针对"修改过的 UnRAR 源码"的分发，对未修改源码/纯二进制的义务范围无官方解释；**本项目的合规政策按保守/最坏情况假设**（待法务确认）：默认分发不引入任何 UnRAR 派生的源码或目标码。义务来源拆两栏：**字面义务** = 不分发修改过的 UnRAR 源码（不得用其构建兼容 RAR 的压缩器）；**保守范围** = 默认产物不含任何 UnRAR 派生源码/目标码（含 7-Zip/NanaZip/ZipLark/Ziplyn 的 RAR 组件）。因此默认依赖树不得包含 UnRAR 派生件（CI 检查，04 §6）；"用别人的二进制"不隔离风险。
 - crates.io `unar` 0.1.2 是 unix `ar` 归档工具（2021 年停更），**与 RAR 无关**，不选；The Unarchiver 的 `unar` CLI 是另一项目，许可/分发条款待法务，不进 P0/P1。
-- WinRAR EULA 禁止用 RAR/WinRAR/UnRAR 源码或二进制重建 RAR 压缩器；这是对**UnRAR 派生路径**的约束，不是对所有独立实现的数学不可能声明。
+- WinRAR EULA 禁止用 RAR/WinRAR/UnRAR 源码或二进制重建 RAR 压缩器（来源：WinRAR EULA 原文，见 tech-research §4/§5 许可表，访问日期 2026-12-29；**待法务确认条款解释**）；这是对**UnRAR 派生路径**的约束，不是对所有独立实现的数学不可能声明。
 
 **产品决定**（本项目）：
 1. **RAR 写入不进入 P0/P1/P2 承诺**。理由：① `rars` 写入成熟度/测试量不足（自述），② RAR 算法为专有技术，商业分发前的法务评估未完成 **[待验证]**。这是产品/法务决定，而非"绝不能"；未来若要做，必须重新评估（不在本设计范围）。
 2. **默认分发 RAR 只读，候选 `rars`**：
    - feature `format-rar-rars`（Apache-2.0 元数据；自述纯 Rust）。**在 S-10 四项门槛全部通过后进入 P1 默认构建**；P0 阶段可先以 feature 形式随 P1 开发，不进 P0 验收。
    - **S-10 四项门槛（缺一不进默认构建）**：①**兼容性**：对参考集（RAR4/RAR5、普通/固实、ZipCrypto/AES 加密头、分卷、Unicode 名、链接）与 UnRAR 对照，解压结果 ≥99% 无静默错误（字节级一致）；任何 panic/越界为阻断项。②**许可与来源**：crate LICENSE 与仓库 LICENSE 一致、提交者/代码来源可追溯、确认非 UnRAR 派生（源码比对/声明）。③**纯 Rust 验证**：`cargo tree -e features` 无 C/C++ 构建依赖，可复现构建。④**法务/专利**：RAR 算法为专有；取得法务对"rars 独立实现可分发、RAR 只读边界、不提供 RAR 写入"的签署意见。**纯 Rust 兼容性通过 ≠ 法务通过**。
-   - 若任一未过：默认构建**不含 RAR 读取**（GUI 对 RAR 显示"此格式需可选组件，未随附"），不静默降级、不把 RAR 计入已支持格式；不自动用 `unrar` 顶替。
-3. **`unrar` 仅作可选 feature `format-rar-unrar`**：不进默认分发；启用时须：随附 UnRAR 许可文本与 restriction 声明；源码注释与 README 醒目声明"含 UnRAR 派生代码"；法务确认；发布产物/SBOM 标明。若法务不通过，此 feature 也不发布。
+   - 若任一未过：**默认构建不含 RAR 读取**（GUI 对 RAR 显示"此格式需可选组件，未随附"），按**路径 2** 转 `unrar` opt-in 独立组件（用户显式勾选、法务签字、随附 UnRAR 许可与 restriction 文本、SBOM 分项，见决定 3 与 04 §5 的"默认分发"定义）；"不自动顶替"仅指**不把 unrar 静态编入默认构建、不静默替换后端**；不静默降级、不把 RAR 计入已支持格式、不得静默砍掉 RAR。
+3. **`unrar` 仅作可选 feature `format-rar-unrar`（路径 2）**：不进默认分发（定义：**默认分发 = 默认构建二进制 + 默认安装流程，默认不安装任何 UnRAR 派生组件**；五处同一定义见 00 H4 / 01 §2.2 / 03 §2.2 / 04 §5 / 05 S-10）；可经用户显式勾选安装（随安装器提供时默认不勾选、须法务签字），或由独立下载的可选组件提供。启用时须：随附 UnRAR 许可文本与 restriction 声明；源码注释与 README 醒目声明"含 UnRAR 派生代码"；法务确认；发布产物/SBOM 分项标明；CI 断言默认安装包/SBOM 不含 `unrar`/`libunrar`。**若法务否决路径 2 → 回产品层重议"替代 Bandizip"目标（与 04 §5 一致），不得静默降级为不做 RAR。**
 4. **`no-rar` 构建**：同时关闭两种 feature，完全不含 RAR 相关代码；`cargo tree -e features` 检查通过。
 5. 间接路径隔离：`backend-7z-cpp`（若未来启用）同样不得进默认分发；默认依赖树 CI 断言无 `unrar`/`libunrar`/`p7zip`/`7z-sys` 等。
 

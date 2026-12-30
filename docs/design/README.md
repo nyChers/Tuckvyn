@@ -16,7 +16,7 @@
 | 5 | [03-security-and-formats.md](./03-security-and-formats.md) | 格式与编解码策略（读写矩阵/回退）、安全模型（Zip Slip/链接/炸弹/权限/临时文件/原子写/密码）、跨平台抽象、打包分发 | v1.1 |
 | 6 | [04-tech-selection.md](./04-tech-selection.md) | 综合技术选型：CPUI 主选与退路决策表、GUI 对比、纯 Rust 与 C/C++/系统库边界、MSRV、7z/RAR 决定、许可合规与 SBOM | v1.0 |
 | 7 | [05-roadmap-and-testing.md](./05-roadmap-and-testing.md) | 里程碑（进入/退出标准）、Spike 计划、测试策略、性能目标与基准方法、风险登记表、任务拆分 | v1.0 |
-| 8 | [REVISION.md](./REVISION.md) | 设计文档各轮修订记录（含对评审员/分析员意见的逐条回应） | v1.1 |
+| 8 | [REVISION.md](./REVISION.md) | 设计文档各轮修订记录（含对评审员/分析员意见的逐条回应） | v1.2（第 2 轮修订） |
 
 ## 一页结论（TL;DR）
 

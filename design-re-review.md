@@ -128,3 +128,35 @@ P2（D-P2-1…12）：按 REVISION §2.2 与 B v2.1 §2.4 核对，抽查 03 §3
 - 设计对关键事实的口径经评审员独立抽查一致：bzip2 0.6.1 默认纯 Rust（libbz2-rs-sys，bzip2-1.0.6 待法务）；zip 锁 9.10.1（>=9.0.5 + enforce_header_consistency(true) + 禁 extract）；liblzma 为 C 绑定不默认；sevenz-rust2 0.30 唯一默认 7z 实现、7-Zip C++ 仅 S-9 触发 opt-in；rars 四门槛（default-features=false 禁 write）→ 路径 2 opt-in unrar；CPUI 锁 0.4.3 仅 UI 壳 + 退路 egui。
 - 遗留（非设计缺陷，属 M0 预研/法务执行，已在设计中列为条件与门槛）：S-1…S-13 Spike 未实测；rars 源码/许可/法务书面签署；libbz2-rs-sys 许可文本/NOTICE；WinRAR EULA 条款解释；WinZip 价格未取得；S-9 未过则 7z 写入/高级能力降 P1；S-10 未过转路径 2；S-8 未过 pure-rust 档关 zstd；签名/公证证书未定；估时为人日占位。**定稿通过不等于实现验收**——实现阶段（如启动）按 S/AC 逐项验证。
 - 分析文档状态：B v2/v2.1 通过；A v3 核心通过，A-R3-P1-1（§6.2(b) UnRAR 间接义务措辞）修订中（A 工作区已改为「修改版源码」口径，待提交）；A-R3-P2-2（对 04/05 的交叉评审）A 仍在编辑 review-notes。task-10 合入前复核 A 提交。
+
+## 第 5 轮复审（定稿）— design@86ed94d（v1.3 / tech-research v1.4；A v3.1 §7 交叉评审 + B v2.2 §2.5，2026-12-30）
+
+**范围**：Lead m00751/m00771 委托对 A v3.1 §7 四条 P1 逐条裁决；architect v1.3 `37128ff`（+`e475c56`、`65b4771` 收尾、`86ed94d` 审计轨迹更正）；B v2.2（`7ec8025`）两条新 P1（D-B-R3-1/2）并入本轮。基线：`docs/design@86ed94d`，工作区 clean，diffs 只改 `docs/design/` 文档，无实现代码。
+
+### 5.1 逐条裁决与关闭依据（对照 @86ed94d）
+
+| 编号 | 级别 | 评审员裁决 | 关闭依据（@86ed94d 核实） | 状态 |
+|---|---|---|---|---|
+| A-D-P1-1 AC-Q-02/S-12 比较对象与优先级歧义 | P1 | **成立** | 01 L165 与 05 L60 统一：主门槛对象 = 同机 7-Zip 26.06 CLI 单线程 `-mmt=1`（a/x 显式）；多线程默认与 Bandizip 官方帮助行为仅作对照、不计入门槛；绝对下限与相对门槛须同时满足；口径（解压后字节/墙钟、输入字节/墙钟）及每项数据集子集（2 GiB 混合集含 0.5 GiB 已压缩媒体）标注；05 §4.3 L112 冻结版本/参数/级别；Bandizip 多核压缩/并行解压与 P0 单线程流式的叙事边界已记入 REVISION §8.1 | **已关闭** |
+| A-D-P1-2 zopfli/deflate 矛盾、lzma 双版本、REVISION 不实引用 | P1 | **成立** | 04 L100/L107/L109/L133：zopfli 与 flate2/zlib-rs 为 `deflate` 特性预期传递依赖（纯 Rust，S-8 复核），P0 只走 flate2 默认档、不用 zopfli 最高档；禁句 L104 只列 bzip2-rs/bzip2-sys/legacy-zip；L138 注 lzma-rust2 0.26（zip）与 0.27（sevenz-rust2）并存→`cargo tree -d` 期望输出 + S-11；REVISION 的「04 §3.1 锁单版本」不实引用已更正；05 §4.6 检出一分为 crate/feature 两组断言（允许 zopfli 与 flate2/zlib-rs） | **已关闭** |
+| A-D-P1-3 编码默认口径、语料与 AC | P1 | **成立**（最小修订） | 保留 P0 默认 CP437 不猜 + 手动切换；00 L52 §3.2-3 限定 P0 编码边界（UTF-8/CP437 默认可读、GBK 手动切换后正确、不静默替换并标 EncodingIssue、自动探测 P1）；05 L54 S-6、L107 编码语料 `tests/fixtures/encoding/`、L118 §4.3 P0 必跑、L130 §4.4 编码行；GBK 无标志自动识别=P1、不计 P0 | **已关闭** |
+| A-D-P1-4 T2 拖出触发、T4 过宽、egui 退路缺 GPU/VDI | P1 | **成立** | 04 L66/L67 拆 T2a（拖入/对话框/菜单/100k Table→评估 egui）与 T2b（仅 DragOut→K-4 降级不换框架）；L88 K-4 互引；L69 T4 三条件（30 天无提交且无 release 且我方 issue 无回应，或许可/安全事件未响应）；L51/L90 egui 退路 GPU/VDI 代价与「不通过则退路不成立（转 Iced）」 | **已关闭** |
+| A §7.2 P2 × 8 | P2 | 全部采纳 | README L24 ≥9.0.5、Q4/Q5、版本 v1.4；05 L227 R-5 改 rars（six 已非其依赖）；K-2 帧率 P99≤16.7 ms 与 02/01/05 统一；05 L57 S-9 分层判据（必需方法失败才阻断 7z 写 P0，其他方法降 P1，损坏/静默错误一律阻断）；04 L88/L108 网络盘 SMB/NFS 入 §4.3/§4.4 测试与 03 已知限制；05 §4.6 L169-170 crate/feature 断言；01 L159 AC-P-07 RAR 路径 2 可发现性；01 L96 §3.5 Bandizip 行为对照表 | **已关闭/登记** |
+| D-B-R3-1 Ziplyn 事实（B v2.2 §2.5） | P1 | **成立** | 04 L43/L44/L142/L223/L231、00 L44、tech-research v1.4 统一 Ziplyn = **MIT**、v1.1.1（2026-12-26）、Rust + CPUI 壳 + ziplark-core、Win/macOS/Linux 均有发布物（B 2026-12-30 release 资产；可用性/质量未本机实测，S-1…S-6 为准）、RAR 只读经官方 UnRAR C++（unrar_sys）；「不复制竞品代码」理由改为独立实现/来源卫生；ZipLark 已核 MIT、RAR 直连 libunrar C API | **已关闭** |
+| D-B-R3-2 rars 默认特性口径 | P1（待验证口径） | **成立** | 04 L26/L134/L179/L260、05 S-10（P-0 + 四项）、tech-research v1.4 不再以 `default-features=false` 为最终配置；规定**显式读取子集**（候选 parallel/recovery/encryption/cjk-names，不含 write）+ S-10 P-0 以 `cargo metadata`/源码核实冻结；必验 ①AES/加密头/分卷/CJK 名语料 ②write 未启用（`cargo tree -e features`/编译断言）③必要能力仅 write 可得→不静默削能力，升级设计变更。**注**：本机 crates.io/GitHub API 亦超时不可达，rars 特性定义采信 B E38/E49（crates.io feature 字段，2026-12-30）并保留为 S-10 P-0 验证项——是**待验证门槛**，不是定稿缺陷；B 的其余 P2 已在 b22/b23 关闭 | **已关闭** |
+| D-B-R3-3…10（B v2.2 其余项） | P2/P3 | 采纳/登记 | zstd→zstd-safe 8.5.0→zstd-sys 2.2.1+zstd.1.6.0（BSD-3-Clause AND BSD-2-Clause）；CPUI 热度统一 ~3.1k；05 L103-105 参考环境 Win11 24H2 主 / Win10 22H2 冒烟 / macOS 14 主 / macOS 13 冒烟 / AlmaLinux 8 基线（L19 M0 约 2 周 11–14 人日）；RAR 语料 RAR4/RAR5（含 WinRAR 7.x RAR5）；zstd-sys 许可字段 | **已关闭/登记** |
+
+### 5.2 评审员新增 P2（审计轨迹）— 已关闭
+
+- **P2-审计轨迹**：`REVISION.md` 文首/§4 末/§8 引「分析员 A v4 交叉评审 @4b8bd9e §7」——A 分支 HEAD 为 **3c1d6a8**（v3.1），`git cat-file -t 4b8bd9e` 无效对象；且 §8.1 将 A-D-P1-1 转述为「-mx=9 与 7-Zip 默认」、将 A-D-P1-2 中 `legacy-zip` 误称为「第三方 legacy ZIP 产品式攻击载荷表述而非 crate 名」（实为 zip crate feature 名，A 原文如此），与 A `review-notes.md` L165–217 原文不符。
+- **关闭**：architect `86ed94d`（2026-12-30 10:14）全包 `@4b8bd9e → @3c1d6a8`、「A v4」→「A v3.1（§7 交叉评审）」（含 analysis-review §9），§8.1 A-D-P1-1/P1-2 行改按 A 原文准确转述并删除错误解释。评审员复核：`git log` 头 `86ed94d`、docs/design 内 grep 无 `4b8bd9e`/`A v4` 残留、工作区 clean。
+
+### 5.3 定稿结论
+
+**设计定稿通过。基线：`docs/design@86ed94d`（设计 v1.3，tech-research v1.4，2026-12-30）。**
+
+- 累计：评审员设计轮 D-P1×7、D-P2×12；tech-research 轮 TR-P1×4、TR-P2×7；B 设计轮 D-B-P1×8、D-B-S/P2×8、D-B-R2×4；A 交叉评审 A-D-P1×4 + A §7.2 P2×8；B v2.2 D-B-R3-1/2 + P2/P3×8；评审员新增 P2 审计轨迹 ×1。**全部 P0/P1 已关闭（P0=0 自始）**，无未关闭阻断项。
+- 文档一致性复核通过：`review/` 的 `r1-re-review-a.md §7–§8`、`r2-re-review-b.md`、`v1-review-design.md`、`tech-research-review.md`、本文件共同构成评审记录；本文件第 4 轮 L128 对 rars 的「default-features=false 禁 write」表述已被 v1.3 的「default-features=false + 显式读取子集 + S-10 P-0 冻结」取代。
+- 未验证/门槛（非设计缺陷，设计中已列为 M0/法务条件）：S-1…S-13 未本机实测；rars 0.13.6 特性源码级定义 → S-10 P-0；`libbz2-rs-sys` 许可文本与 NOTICE 法务确认；rars/UnRAR 法务签署；WinRAR EULA 来源解释；三平台签名/公证证书；**「替代 Bandizip 日常」达成时点与商业模型/个人版定价策略 = 待用户验证假设**（不写入许可承诺）。
+- **定稿通过 ≠ 实现验收**：当前无实现代码；若启动实现，按 05 的 S/AC 逐项验证，S-9 未过则 7z 写入/高级能力降 P1，S-10 未过转路径 2，S-8 未过 pure-rust 档关 zstd。
+- 分析文档状态：A v3.1 `3c1d6a8` 通过（见 `r1-re-review-a.md` §7/§8）；B v2.2 `7ec8025` 通过（见 `r2-re-review-b.md`）。三支文档分支与 dev 基线 `125cd2f` 只改各自 `docs/` 子目录，互不冲突。

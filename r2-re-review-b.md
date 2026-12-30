@@ -41,3 +41,23 @@
 ## 4. 结论
 
 **B v2/v2.1：通过。** 首轮 P1×6、P2×4 全部关闭；v2.1 新增的 D-B-R2-1（P1）已由 design@74172a0 关闭；D-B-R2-2/3 为 P2 说明项，不阻断设计定稿，已转 architect 作为备注建议；B 文档自身尚有 3 处 P3 级表述精度（`rar` 版本下载数、`rars` 累计下载口径、sevenz-rust2 默认 bzip2 断言标「待验证」），请 B 在下次修订顺手处理，不影响本阶段结论。
+
+## 5. v2.2（7ec8025）核对与最终结论（2026-12-30）
+
+**提交**：`7ec8025 docs(analysis-b): v2.2 精度修订（评审员 P3 三项）并追加对设计 04/05 的扫描（D-B-R2 核销与 D-B-R3-1..10）`，改动仅 `docs/analysis-b/`（REVISION/competitor-analysis/evidence/review-notes），基线 `4f0396a`。
+
+| 项 | 评审员核对（`git show 7ec8025`） | 状态 |
+|---|---|---|
+| `rar` 0.6.2 下载数 | 改为「0.6.2 版本下载 19、crate 累计 11,974」（E50），注明评审员 2026-12-30 crates.io 复核 | 关闭 |
+| `rars` 下载口径 | 表述改为 crate 累计约 311k、0.13.6 版本 9,423（E38/E49） | 关闭 |
+| `sevenz-rust2` 默认 bzip2 后端 | J5/E37 改为「bzip2 crate 默认后端按映射为纯 Rust——**sevenz-rust2 侧依赖树/默认特性待 cargo tree 验证**」 | 关闭（已标待验证） |
+| D-B-R2-1/2/3 | 已在 review-notes 核销；design@74172a0/86ed94d 已关闭（02 §4.2 图引 S-11、03 §2.2 RAR 路径 2、TR-4 三平台参考环境） | 关闭 |
+| D-B-R3-1（P1）Ziplyn 事实 | B 指出 04/05 仍写 GPL-3.0/v1.0.0-rc.2/仅 Windows/7z FFI，与 00 及 B 一手证据（MIT、v1.1.1 2026-12-26、Win/macOS/Linux 发布物、Rust+CPUI+ziplark-core、RAR 经官方 UnRAR C++ 只读）矛盾 → **成立**；design@86ed94d 04 L43/L44/L142/L223/L231、00 L44、tech-research v1.4 已统一并改「独立实现/来源卫生」 | 关闭（设计侧） |
+| D-B-R3-2（P1）rars 默认特性 | B 指出 rars 默认特性 `["write","parallel","recovery","encryption","cjk-names"]`（E38/E49），`default-features=false` 会一并关掉 encryption/cjk-names/recovery/parallel，与 S-10 覆盖「加密/加密头/分卷/CJK 名」冲突 → **成立为待验证口径**；design@86ed94d 04 §5/§6 附录 A、05 S-10、tech-research v1.4 改为 `default-features=false` + **显式读取子集**（候选 parallel/recovery/encryption/cjk-names，不含 write）+ S-10 P-0 以 cargo metadata/源码核实冻结，必验 ①AES/加密头/分卷/CJK 名语料 ②write 未启用 ③必要能力仅 write 可得→升级设计变更不静默削能力 | 关闭（验证项登记） |
+| D-B-R3-3…10（P2/P3） | zstd→zstd-safe→zstd-sys 链与 zstd.1.6.0、CPUI ~3.1k、参考环境分层、RAR4/RAR5 语料、zstd-sys 许可字段等已落盘或登记于 REVISION §8 | 关闭/登记 |
+
+**评审员独立验证说明**：本机对 crates.io API、GitHub API 的访问（curl 与 web_fetch）均超时不可达，rars 0.13.6 特性定义与 `rar`/`rars` 下载数采信 B 的 crates.io 字段证据（E38/E49/E50，2026-12-30），rars 特性源码级核实列为设计 S-10 P-0。B 其余 P2/P3 不阻断设计定稿（已登记 REVISION §8/§8.3）。
+
+## 6. 最终结论
+
+**B `docs/analysis-b@7ec8025`（v2.2）：评审通过，P0=0、P1 未关闭=0、A 侧无待办。** 与 `docs/design@86ed94d`、`docs/analysis-a@3c1d6a8` 口径一致；无进一步修订要求。

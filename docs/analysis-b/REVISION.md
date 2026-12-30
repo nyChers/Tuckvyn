@@ -49,6 +49,13 @@
 - 待验证项表更新：#2 liblzma 已关闭；#6 BreeZip 构建日期 2026-12-04 已得（逐版本日志仍缺）。
 - `evidence.md`：E44 tar 备注笔误修正；tar 引用统一为 E44（E47 为 Bandizip 版本对比页重复条目，保留同 E53/E54）。
 
+## v2.2 精度修订（2026-12-30，评审员 P3 三项 + 04/05 扫描）
+
+- `rar` 下载数：§6.4 表与待验证 #10b 的「下载量约 19」更正为「**0.6.2 版本下载 19、crate 累计 11,974**」（评审员 crates.io 复核，2026-12-30）；E50 同步。
+- `rars` 下载数：§6.4 行补「crate 累计约 311k、0.13.6 版本 9,423」（评审员复核，2026-12-30）；E38 同步；结论不变（不把 311k 当作 0.13.6 单版本热度）。
+- `sevenz-rust2` 默认 bzip2：J5 与 §6.4 行改为「bzip2→bzip2 crate，默认后端按 bzip2 0.6.1 默认特性映射为纯 Rust；**sevenz-rust2 侧依赖树/默认特性映射待 `cargo tree` 验证（待验证）**」，不再写成已核实事实；E37 同步。
+- `review-notes.md` 新增 **§2.5 对 `docs/design@74172a0` 的 `04-tech-selection.md`/`05-roadmap-and-testing.md` 扫描**：D-B-R2-1 关闭、D-B-R2-3 关闭、D-B-R2-2/D-B-R2-4 部分关闭；新意见 D-B-R3-1..10（Ziplyn 事实更正、rars `default-features=false` 特性子集、zstd-sys 版本、CPUI stars 数字、编码/RAR 语料引用、README 下限、编号锚点、M0 人日、参考环境、RAR 版本写法）。
+
 ## 未关闭事项（v2 结束时点）
 
 - 外部验证：WinZip/WinRAR 现行价格、Keka 许可/价格、rars 0.13.6 成熟度与法务（S-10）、zstd `rust-backend` 成熟度（S-8）、ZipLark 官网版本口径（`ziplark.com` 本机 404，官网内容依赖转述）。

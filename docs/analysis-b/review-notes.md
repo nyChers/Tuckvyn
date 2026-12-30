@@ -105,6 +105,38 @@
 
 ---
 
+## 2.5 对 04-tech-selection / 05-roadmap-and-testing 的扫描（docs/design@74172a0，2026-12-30）
+
+**扫描方法**：在 `D:\Code\ZIP\.worktrees\design`（`git log` 头 `74172a0`）阅读 04（267 行）/05（249 行）全文及 00/01/02/03/README/REVISION/analysis-review 的交叉引用；用 GitHub API、raw `LICENSE`/`README.md`（2026-12-30）复核 Ziplyn/ZipLark 的许可、版本、发布物与架构；crates.io API 复核 `zstd` 0.14.6 依赖与 `zstd-sys` 版本；关键字检索 `9.0.0/9.0.5`、`GPL-3.0`、`870 stars`、`编码样本`、`D-B-R2` 等。04/05 在 `REVISION.md` 中未点名回应 D-B-R2-1..4，本节按当前快照直接核对。
+
+### 2.5.1 D-B-R2-1..4 状态
+
+| 编号 | 状态 | 依据（当前快照） |
+|---|---|---|
+| D-B-R2-1 | **已关闭**（原 P1 断链已消） | 04/05 已提交；02 头部与 README 索引已含 04/05 链接，目标文件存在；版本/索引基本同步（仅余编号锚点小问题，见 D-B-R3-7）。 |
+| D-B-R2-2 | **部分关闭（P2 保留）** | 03 §4 保留「bit11→UTF-8；否则严格 UTF-8；否则 CP437；中文环境预置可切换 GB18030/GBK，不改写包内名」（手动切换，无自动检测）；但 REVISION D-P2-10 写「见 05 编码样本」，05 §4.4/§4.5 **没有** GBK/Big5/Shift_JIS/CP949 或 Windows 资源管理器生成 ZIP 的样本（见 D-B-R3-5）。 |
+| D-B-R2-3 | **已关闭** | 05 S-12 以 7-Zip 26.06 为主门槛（解压 ≥70%、压缩 ≥60%），Bandizip 8.03 仅参考不计入门槛；00/01 未见「快于 Bandizip」承诺；04 §0/§2 与 02 worker 池口径一致。 |
+| D-B-R2-4 | **部分关闭（P3）** | README 已列 04/05 与版本；但 README TL;DR 仍写「zip 9.10.1，>=9.0.0 下限」而 04 写「>=9.0.5」（D-B-R3-6）；REVISION/analysis-review 引用「04 §5.2/§5.3」「04 §4.1」在 04 中无对应编号子节（D-B-R3-7）。03 §5 `FileSystem` 的 MoveFileEx/ReplaceFile 表述本轮未逐字复核，以设计当前快照/评审员核销为准。 |
+
+### 2.5.2 04/05 新意见
+
+| 编号 | 级别 | 位置 | 意见 | 证据/依据 |
+|---|---|---|---|---|
+| D-B-R3-1 | **P1（事实，合入前改）** | 04 §1.1(5)、§5 消歧段、§7 Ziplyn/ZipLark 参考边界 | **Ziplyn 的许可/版本/平台/架构四处与 2026-12-30 仓库一手证据不符**：①许可：04 写 GPL-3.0；GitHub API `license.spdx_id = MIT`、README 徽章 MIT、LICENSE 为 MIT；②版本：04 写 v1.0.0-rc.2；最新 release 为 **v1.1.1（2026-12-26）**，仓库 pushed 2026-12-29；③平台：04 写「仅 Windows 构建 / 不能作为 macOS/Linux 可用的证据」；v1.1.1 release 资产含 `ziplyn-1.1.1-linux-x86_64.tar.gz`、`Ziplyn-1.1.1-macos-arm64.dmg`、`Ziplyn-1.1.1-macos-x64.dmg`、`ziplyn_1.1.1_amd64.deb`、Linux/macOS CLI 包，以及 Windows NSIS/MSI/MSIX/portable；README 第 23–25 行列 Win（Microsoft Store/GitHub）、macOS（.dmg）与 Linux（.deb/AppImage）下载；④架构：不是「7z FFI」；README 自述「基于纯 Rust 构建…底层采用 Ziplark 多格式引擎（ziplark-core），界面使用 CPUI」；RAR 走官方 UnRAR C++（`unrar_sys`）只读。**影响**：CPUI 跨平台证据被 04 低估（至少三平台发布物存在；质量/实测仍归 S-1/S-2）；「Ziplyn GPL-3.0 所以不得复制」的理由不成立（MIT），但「不复制竞品代码」的政策仍可保留（避免来源污染）。另 ZipLark 仓库 API 亦为 MIT（E12），04 §7「ZipLark 许可…需核实」可更新为已核 MIT；其 RAR 直连 libunrar C API（README 自述）。 | GitHub API `/repos/Astral-Yang/ziplyn`、`/releases?per_page=1`；raw `LICENSE`、`README.md`（2026-12-30 抓取）；`/repos/zhitongblog/ziplark`、raw `README.md` |
+| D-B-R3-2 | **P1（待验证，合入前确认口径）** | 04 §5 路径1、§6 附录 A；05 §2 S-10 | **`rars` 用 `default-features = false` 关闭 `write` 的同时也会关闭 `parallel, recovery, encryption, cjk-names`**（E38/E49 特性字段：`default=["write","parallel","recovery","encryption","cjk-names"]`）。而 S-10 门槛①要求覆盖「加密、分卷、损坏包、Unicode 名」等场景；若 AES 加密/加密头、CJK 名解码、恢复记录读取依赖这四个特性中的任一个，`default-features=false` 的默认构建将先天不满足 S-10 或功能回退。**建议**：①在 04 §5/附录 A 与 05 S-10 写明各特性作用（以 `cargo metadata`/源码核实，当前标待验证）；②若需启用，不应只写「default-features=false 且不含 write」，而应写**显式子集**（如 `default-features=false, features=["encryption","cjk-names", ...]`，按核实结果），并用编译断言 + `cargo tree` 证明 `write`（及其独有依赖 `getrandom`/`libc` 路径）未启用；③S-10 语料按启用特性后的能力对表打勾。B 未实测，仅为特性表层面的风险提示（本轮 crates.io/raw 抓取超时，未取得各 feature 的源码级定义）。 | E38/E49（crates.io 特性字段，2026-12-30 复核）；04 §5、05 §2 S-10 |
+| D-B-R3-3 | P2 | 04 §3 zstd 行 | 「默认 C（`zstd-sys` 8.5.0）」版本写错对象：**8.5.0 是 `zstd-safe` 的版本**（`zstd` 0.14.6 normal 依赖 `zstd-safe ^8.5.0`）；`zstd-sys` 2026-12-30 crates.io 最新为 **2.2.1+zstd.1.6.0**（许可 BSD-3-Clause AND BSD-2-Clause）。建议改为「zstd 0.14.6 → zstd-safe 8.5.0 → zstd-sys 2.x」；「默认 C 后端」结论不变。 | crates.io API `/crates/zstd/0.14.6/dependencies`、`/crates/zstd-sys`（2026-12-30） |
+| D-B-R3-4 | P2 | 04 §1.1 | 「仓库约 870 stars」与 `tech-research.md` §1 的「约 3.1k stars」（同仓库）不一致；2026-12-30 GitHub API `stargazers_count = 3073`。建议统一为同一日期与口径（如「~3.1k，2026-12-29/30」），避免同一设计包内两个热度数字。 | GitHub API `/repos/DEEIX-AI/cpui`（2026-12-30）；tech-research §1 |
+| D-B-R3-5 | P2 | 05 §4.4；REVISION D-P2-10；05 §2 S-10 | ①REVISION D-P2-10 称「（短 GBK 序列的启发式边界）见 05 编码样本」，但 05 §4.4/§4.5 **没有编码类样本**（现有为路径/名称/链接/目标侧/炸弹/加密/权限/损坏/并发，无 GBK/Big5/Shift_JIS/CP949 或 Windows 资源管理器生成 ZIP）→ 悬空引用，且 D-B-R2-2 的验收样本建议未落地。②05 S-10 写「语料 N≥300 归档；定义见 §4.4」，但 §4.4 是安全样本集，未定义 RAR 语料（版本/加密/分卷/损坏的构成与抽样方法）→ 引用错位。建议补「ZIP 文件名编码样本表」（至少 GBK、Big5、Shift_JIS、CP949 各 1 与 Explorer 压缩的 ZIP）与「RAR 语料构成表」。 | 05 §4.4/§4.5/§2 S-10 全文；REVISION D-P2-10 |
+| D-B-R3-6 | P2 | README TL;DR 第 2 条 | README 写「zip 9.10.1，>=9.0.0 下限」，04 §0/§3 写「>=9.0.5 最严下限（0548）」。索引页应统一为 **>=9.0.5**（9.10.1 锁定不变）。 | README 第 24 行 vs 04 第 18/133 行 |
+| D-B-R3-7 | P3 | REVISION §3/§4；analysis-review | 多处引用「04 §5.2/§5.3」「04 §4.1」「tech-research §4.3」等在对应文档不存在编号子节（04 §4/§5 无子节编号；tech-research §4 无 4.3 子节）。建议改为「04 §5（S-10 四门槛/许可边界）」等方式或引用段落标题，便于合入后审计。 | 04 与 tech-research 目录结构 |
+| D-B-R3-8 | P2 | 05 §1 vs §1.1；§6 R-5/R-8 | ①§1 写 M0「约 1.5 周（7–8 人日）」，§1.1 列「预研 Spike 与骨架 8–10 人日」+ T-0.2 骨架 3–4 人日（合计 11–14 人日）→ 口径需统一（说明并行人员×日历周，或把 M0 人日改为 11–14）。②R-5 写「`six`/`rars`」疑为「`sevenz-rust2`/`rars`」笔误。③R-8「标准版可评估宽松 C 后端」与 04 §2 冻结的「标准版唯一 C 后端 zstd」有张力，建议加「须经 04 §2 修订与评审」。 | 05 §1/§1.1/§6 |
+| D-B-R3-9 | P2 | 05 §4.2；S-13 | 产品声明 Windows 10/11、macOS 13+，但参考环境仅 Win11 23H2 与 macOS 14：缺 **Win10 22H2** 与 **macOS 13（最低支持版）** 的冒烟/手工清单；Win11 23H2 已非当前支持基线，建议更新为 24H2/25H2 并保留 23H2 作兼容项。Linux 构建容器 Debian 10 已 EOL/ELTS，建议以 **AlmaLinux 8**（支持至 2029）为稳定基线容器，Debian 10 仅作 glibc 2.28 兼容验证并注明镜像归档来源。 | 05 §4.2；01/04 平台声明；发行版支持周期（公开信息，部分为 [推断]） |
+| D-B-R3-10 | P3 | 05 §2 S-10；04 §5 | S-10 与 04 §5 对 RAR 版本写作「RAR3/4/5/7」；RAR 7.x 归档仍为 RAR5 格式，「RAR7」易与 WinRAR 程序版本混淆。建议写「RAR4/RAR5 格式（含 WinRAR 7.x 生成的 RAR5）」。 | 04 §5；05 §2 S-10；RAR 格式公开资料（常识级） |
+
+**结论（2026-12-30，B）**：`04-tech-selection.md` 与 `05-roadmap-and-testing.md` 结构完整、决策链（CPUI 主选与退路、纯 Rust 两档、7z 唯一默认 sevenz-rust2、RAR 四门槛、S-1..S-13 与 AC 追踪）可追溯，**总体可合入**；无新 P0。建议合入前处理 **D-B-R3-1（Ziplyn 事实更正）** 与 **D-B-R3-2（rars 特性子集口径，至少标注待验证与核实方法）**；其余 P2/P3 可在合入后的小修订一并处理。D-B-R2-1、D-B-R2-3 已关闭；D-B-R2-2、D-B-R2-4 部分关闭（对应 D-B-R3-5、D-B-R3-6/7）。
+
+---
+
 ## 3. 待验证项（B 视角，与 A/设计共同跟踪）
 
 | # | 项 | 现状 | 建议验证方式 |
@@ -121,4 +153,4 @@
 
 ---
 
-*评审人：竞品分析员 B。本文件随 B v2 交付（2026-12-30），含 §2.4 对设计 v1.1/v1.2 的补充复核（04/05 落地后如有新快照，将在 REVISION.md 追加记录）。*
+*评审人：竞品分析员 B。本文件随 B v2.2 交付（2026-12-30），含 §2.4 对设计 v1.1/v1.2 的补充复核与 §2.5 对 04/05（docs/design@74172a0）的扫描；后续新快照在 REVISION.md 追加记录。*

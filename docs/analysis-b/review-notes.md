@@ -77,20 +77,48 @@
 
 ---
 
+## 2.4 对设计 v1.1/v1.2 的复核（2026-12-30，c83df27 / 3a38ccc / 76855e4 之后追加）
+
+快照：`02-architecture.md` v1.1、`03-security-and-formats.md` v1.2、`tech-research.md` v1.3、`01-mvp.md` v1.1、`00-prd.md`；**`04-tech-selection.md`、`05-roadmap-and-testing.md` 此时尚未出现在 `docs/design`**。B 只读复核，不改设计文档。
+
+### 2.4.1 上一轮 D-B 意见核销
+
+| 编号 | 状态 | 依据（当前快照） |
+|---|---|---|
+| D-B-P1-1 | **已修** | `02` §1 原则 5「默认构建只用宽松许可的纯 Rust + 1 个 C 后端（标准版 zstd；bzip2 已确认为纯 Rust `libbz2-rs-sys`）」；`02` §2.1 feature 表；`03` §1/§1.1 两档均用纯 Rust bzip2、禁用 `bzip2-rs`（C）；00/01/02/03/tech-research 关键字检索未再检出旧「bzip2 C 后端」表述 |
+| D-B-P1-2 | **已修** | `tech-research` v1.3 未再检出「bzip2（C）/zstd、bzip2 C 后端」残留（§5/§6 已随 v1.3 同步） |
+| D-B-P1-8 | **已修** | `03` §1 TAR 行「`tar` 0.4.47（MIT OR Apache-2.0）」 |
+| D-B-P1-6 | **已修** | `03` §1 表：Zstd「pure-rust 档视 S-8…关闭 zstd → 明确提示『本构建不支持』，不静默失败」；§1.2 总表 ZSTD 同口径 |
+| D-B-P1-7 | **已修** | `03` §3.3/§3.5：提交前失败→删暂存根、旧文件不受影响；提交阶段失败或强杀→已提交条目保留并逐条报告、不称「已全部解压」 |
+| D-B-P1-5 | **已收敛** | `01-mvp` 不做/后置清单含修复/恢复，P0/P1 不含；若 00/01 仍有 P2 提及，以 `01-mvp` 最新口径为准（合入前扫一遍） |
+| D-B-P1-3 | **措辞仍未改（保留）** | `03` §2.2 仍写「与直接链接 `unrar` 承担相同的分发义务——『用别人的二进制』不隔离义务」。工程方向（默认树不含 UnRAR 派生件、opt-in 独立组件、法务签字）B 完全同意；但该句把无官方解释的延伸写成法律定论，建议改「按最严格解读作保守合规假设（待法务确认）」——与 B-R2-3 一致 |
+| D-B-P1-4 | **部分修** | §3.5 已改用 `ReplaceFileW`/`RENAME_NOREPLACE`；但 §5 `FileSystem` trait 说明仍写「Windows `MoveFileEx/ReplaceFile`」→ 建议删除 `MoveFileEx` 或注明「仅重命名，不作原子替换保证」 |
+
+### 2.4.2 新增意见（v1.2 快照）
+
+| 编号 | 级别 | 位置 | 意见 | 证据/依据 |
+|---|---|---|---|---|
+| D-B-R2-1 | P1（合入前） | `02` 头部链接的 `04-tech-selection.md`、`05-roadmap-and-testing.md`；`03` §1.2「05 §4.2」、§5/§6 引用 04 的编号 | docs/design 当前只有 00/01/02/03/README/analysis-review/tech-research，**04/05 不存在 → 断链**。须等 04/05 落地后核对交叉引用（尤其 04 §3/§5/§6 的编号与 03 一致）再合入；若 04/05 延期，先把链接改为待建占位 | 文档现状 |
+| D-B-R2-2 | P2（产品对等） | `03` §4 ZIP 文件名 | 设计默认 CP437、不自动猜 GBK、用户手动切换。Bandizip 帮助列有代码页自动检测（E04）；中文 Windows 用户常见的 GBK/无 UTF-8 标志 ZIP 会在默认路径显示乱码。建议 P1 提供「自动检测（候选编码 + 解码预览确认）」或解压/预览时的快速编码切换；验收样本加 GBK/Big5/Shift_JIS/CP949 各 1 + Windows 资源管理器生成 ZIP。这决定 B §7.1 O2「中文文件名正确」的卖点能否成立 | E04；03 §4 |
+| D-B-R2-3 | P2（对外口径） | `02` §3 worker 池 `min(4, cores-1)`、P0 默认单线程流式 | Bandizip Pro 宣称多核解压最多 64 线程、标准 16（E54），以及 NanaZip/7-Zip 的成熟单线程实现。P0 的「快速」定位不应写成「快于 Bandizip」；S-12 基准分两组：大 ZIP（多小文件）与 7z 固实块/大条目；P1 再评估 ZIP 条目级并行（须保持冲突与安全计划顺序） | E54；02 §3 |
+| D-B-R2-4 | P3（一致性） | 02 头部 v1.1 / 03 头部 v1.2 / tech-research v1.3；README 索引 | 版本号与索引需同步一次；`03` §5 写 `atomic_replace`「Windows MoveFileEx/ReplaceFile」同 D-B-P1-4 | 文档 |
+
+---
+
 ## 3. 待验证项（B 视角，与 A/设计共同跟踪）
 
 | # | 项 | 现状 | 建议验证方式 |
 |---|---|---|---|
 | 1 | `zstd` `rust-backend` 成熟度/许可 | A 待验证；设计以 S-8 决策 | Spike：正确性对照 + 性能/RSS 基准 + 许可复核 |
-| 2 | `liblzma` 0.4.9 是否纯 Rust | 双方均未核依赖树 | `cargo tree`/源码包核对；产品主路径用 lzma-rust2 规避 |
+| 2 | `liblzma` 0.4.9 是否纯 Rust | **已关闭（2026-12-30）**：C 绑定（crates.io 描述「Rust bindings to liblzma … forked from xz2」，features 为 `liblzma-sys/*`）；主路径用 `lzma-rust2` | 无需再验；B 已修改 J5/§6.4（E35/E53③） |
 | 3 | `rars` 0.13.6 兼容性、来源/法务 | 自述；S-10 四门槛 | 兼容样本集 ≥99% 无静默错误；法务签署 |
 | 4 | WinZip/WinRAR 现行价格 | 抓取失败/动态页面 | 浏览器渲染或结账页快照，标注地区与日期 |
 | 5 | Keka 许可与 App Store 价格 | 仓库无 LICENSE；价格地区化 | 联系作者/查 App Store 条款；文献仅引「需购买/捐赠」 |
-| 6 | BreeZip 版本更新记录 | Store 构建日期 2026-12-04 可得，逐版本日志未得 | Store 页面「版本历史」/官网更新页（若存在） |
+| 6 | BreeZip 版本更新记录 | **部分关闭**：Store 页面元数据构建日期 2026-12-04（E21，2026-12-30 复核）；逐版本日志未得，官网是 JS 壳 | Store 页面「版本历史」/官网更新页（若存在） |
 | 7 | H1 免费/无广告/付费墙敏感 → 迁移意愿 | 仅轶事 | 12–15 人深访 + 分层抽样评价编码（A §7.3） |
 | 8 | `zip` 9.10.1 `legacy-zip` 关闭时 RUSTSEC-2026-0547 影响面 | 公告指向 legacy-zip 特性 | PoC 中测试 + 跟踪 RustSec |
 | 9 | Windows ReplaceFileW/MoveFileEx 在目标文件系统上的实际语义 | 文档核对 | 三平台存储类型（NTFS/exFAT/FAT32/SMB）冒烟 |
 
 ---
 
-*评审人：竞品分析员 B。本文件随 B v2 交付（2026-12-30）；后续如有新快照（A v4、设计 v2）将在 REVISION.md 追加复核记录。*
+*评审人：竞品分析员 B。本文件随 B v2 交付（2026-12-30），含 §2.4 对设计 v1.1/v1.2 的补充复核（04/05 落地后如有新快照，将在 REVISION.md 追加记录）。*

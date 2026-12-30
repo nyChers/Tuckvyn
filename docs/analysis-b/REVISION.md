@@ -42,6 +42,13 @@
 | B-P2-9 | CPUI 描述与设计预研一致 | 无异议 | — |
 | B-P2-10 | 「Windows 为主」需限定为 Windows GUI | 已改为「以 Windows GUI 为主」，并注明 WinRAR（Win/macOS/Linux/Android/FreeBSD）与 7-Zip console 例外 | §1、§2.2、§2.5 |
 
+## v2.1 追加（2026-12-30，接续 c22fa4f）
+
+- 正文 J5「说明」列残留的「`liblzma` 自述 Rust 实现待核」更正为「C 绑定（liblzma-sys；forked from xz2）」，与 §6.4、§9 待验证 #7（已关闭）一致。
+- `review-notes.md` 新增 **§2.4 对设计 v1.1/v1.2 的复核**：核销 D-B-P1-1/2/5/6/7/8（bzip2 纯 Rust 口径已在 00/01/02/03/tech-research 同步、tar 许可、pure-rust 档 zstd 验收口径、提交前后失败语义、修复/恢复范围收敛）；保留 D-B-P1-3（UnRAR 间接义务措辞仍为法律定论，建议改为「保守合规假设，待法务」）与 D-B-P1-4 残留（§5 仍写 MoveFileEx/ReplaceFile）；新增 D-B-R2-1（02/03 引用的 04-tech-selection.md、05-roadmap-and-testing.md 尚未落地 → 断链，合入前处理）、D-B-R2-2（ZIP 文件名编码不自动检测 GBK，中文卖点 O2 需 P1 自动检测/快速切换 + 样本）、D-B-R2-3（不承诺「快于 Bandizip」，基准分两组）、D-B-R2-4（版本/索引一致性）。
+- 待验证项表更新：#2 liblzma 已关闭；#6 BreeZip 构建日期 2026-12-04 已得（逐版本日志仍缺）。
+- `evidence.md`：E44 tar 备注笔误修正；tar 引用统一为 E44（E47 为 Bandizip 版本对比页重复条目，保留同 E53/E54）。
+
 ## 未关闭事项（v2 结束时点）
 
 - 外部验证：WinZip/WinRAR 现行价格、Keka 许可/价格、rars 0.13.6 成熟度与法务（S-10）、zstd `rust-backend` 成熟度（S-8）、ZipLark 官网版本口径（`ziplark.com` 本机 404，官网内容依赖转述）。

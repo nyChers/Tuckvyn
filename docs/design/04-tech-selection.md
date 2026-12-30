@@ -275,4 +275,5 @@ thiserror = "2"
 
 ## 附录 B：修订记录（本文档）
 
-- v1.0（2026-12-30）：初版。综合 tech-research v1.3；CPUI 主选与 0.4.x 锁定/退路触发；纯 Rust 两档显式特性；bzip2 事实更正（默认 `libbz2-rs-sys` 纯 Rust，`bzip2-rs` 为 C 禁用）；`sevenz-rust2` 0.30 唯一默认 7z 写入与 MSRV 1.93；`rars` 0.13.6 `default-features=false` + S-10 四门槛；包装器许可≠底层许可与 UnRAR 隔离；Ziplyn 同名消歧。待评审。
+- v1.0（2026-12-30）：初版。综合 tech-research v1.3；CPUI 主选与 0.4.x 锁定/退路触发；纯 Rust 两档显式特性；bzip2 事实更正（默认 `libbz2-rs-sys` 纯 Rust，`bzip2-rs` 为 C 禁用）；`sevenz-rust2` 0.30 唯一默认 7z 写入与 MSRV 1.93；`rars` 0.13.6 `default-features=false` + S-10 四门槛（**v1.3 已改为显式读取子集待 P-0 核实**）；包装器许可≠底层许可与 UnRAR 隔离；Ziplyn 同名消歧。待评审。
+- v1.3（2026-12-30）：Ziplyn 口径统一 MIT/v1.1.1/三平台发布物/CPUI+ziplark-core/RAR 经官方 UnRAR C++ 只读（D-B-R3-1）；rars `default-features=false` 同时关闭读向特性 → 显式读取子集 S-10 P-0 核实、不得启用 `write`（D-B-R3-2）；`deflate` 特性带入 `zopfli` 与 `flate2/zlib-rs` 说明、`lzma-rust2` 0.26/0.27 预期并存；T2a/T2b、T4 三条件、egui GPU/VDI 前提；性能单线程 7-Zip 26.06 主门槛口径。

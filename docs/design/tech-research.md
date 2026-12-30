@@ -1,6 +1,6 @@
 # 技术选型预研：CPUI、Rust 压缩生态与 7z/RAR 边界
 
-- 文档版本：v1.3（2026-12-30；v1.0 于 2026-12-29 首次提交）
+- 文档版本：v1.4（2026-12-30；v1.0 于 2026-12-29 首次提交）
 - 分支：`docs/design`；范围：仅预研结论，不含产品实现代码
 - 证据访问日期：除另注外均为 **2026-12-29**
 - 证据标记：**[A]** = 官方文档/源码/注册表/Docs.rs 一手；**[B]** = 仓库自述、自报性能或评审基线（未独立复现）；**[推断]** = 本文判断；**[待验证]** = 本轮未实测，列入 §4 Spike
@@ -353,6 +353,7 @@ RAR 读取(可选)    unrar 0.5.8（C++，UnRAR restriction，不进默认分发
 | v1.0 | 2026-12-29 | 首次提交：CPUI 评估与决策表；压缩库矩阵（zip/flate2/zstd/lzma/liblzma/bzip2/lz4/sevenz-rust/sevenz-rust2/unrar/unar/rars）；7z 写入策略；RAR 边界；安全/性能 Spike；许可与分发约束；对分析员 A v1 的事实校正 | 见 §6 链接 |
 | v1.1 | 2026-12-30 | 核对 `zip` 9.10.1 源码包 `Cargo.toml`：更正 §0.4、§2.1、§2.2、§4.3-3/5 关于 `deflate64`（确认在默认特性）与 `bzip2-rs`（实际启用 `bzip2/bzip2-sys` C 后端，非纯 Rust 路径）的表述；§5 组合改为 `default-features = false` + 显式特性，区分为标准版与 `pure-rust` 档 | zip 9.10.1 crates.io 源码包 Cargo.toml（2026-12-30 下载核对） |
 | v1.3 | 2026-12-30 | 吸收分析员 A `docs/analysis-a/review-notes.md`（D-P1-3/4 等）与评审员 0545 原文核实：①0545 修复版本 `>=9.0.0`、影响 AES 读取路径（aes-crypto）已填实；②0548 行补 opt-in 要求 `enforce_header_consistency(true)`、日期 10-17、别名 CVE-2026-115905；③`rars` 依赖必须 `default-features=false` 且不含 `write`（默认特性含 write）；④RAR 读取是替代硬门槛：rars 不过 S-10 时转路径 2（opt-in unrar 独立组件、法务签字），不得静默砍掉；S-10 语料 N≥300 等可测口径；⑤Z-26 证据改仓库相对路径 | A `review-notes.md` @ 4c3a8df；RustSec-0545/0548 原文 |
+| v1.4 | 2026-12-30 | 按 B v2.2 一手证据统一 Ziplyn 口径（MIT；v1.1.1 2026-12-26；Win/macOS/Linux 发布物，未本机实测；Rust+CPUI+ziplark-core；RAR 只读经官方 UnRAR C++/`unrar_sys`）；依据 B crates.io 字段 E38/E49 记 rars 默认特性含 `write, parallel, recovery, encryption, cjk-names`，特性子集改由 S-10 P-0 核实（本机 crates.io/raw 超时，源码未复核）；与 00/04/05 口径一致（D-B-R3-1/2） | `docs/analysis-b/review-notes.md` @7ec8025 §2.5；`docs/design/REVISION.md` §8 |
 | v1.2 | 2026-12-30 | 吸收评审员 `review/tech-research-review.md` 与 2026-12-30 更正：①zip 安全下限改 **>=9.0.5**（RUSTSEC-2026-0548），锁 `=9.10.1`，§2.5 表 9 条逐条填修复版本/日期（0369=2026-10-10；0545 仍待核实）；②bzip2 后端最终口径：默认 `bzip2`→`libbz2-rs-sys` 纯 Rust，`bzip2-rs`=C 禁用，标准版/`pure-rust` 档均用纯 Rust bzip2，仅 zstd 为档位差异；③符号链接口径统一为「不创建任何链接条目，全阶段默认拒绝」（§0.3）；④`rars` S-10 增四项门槛（兼容性/许可来源/纯 Rust 验证/法务签署）；⑤补齐 `tar`、`ppmd-rust`、`deflate64`、`zopfli`、`libbz2-rs-sys` 版本与许可；⑥许可表区分包装器许可与底层许可 | 评审员 review/tech-research-review.md（8e0110f）；bzip2 0.6.1 源码 Cargo.toml（2026-12-30 下载核对）；crates.io API（2026-12-30） |
 
 ---

@@ -207,7 +207,7 @@ steps:
 | | T-6.2 | 恶意样本集与安全回归（§4.4 全类） | P0 | T-1.2 | AC-S-01..08 | 4–5 |
 | | T-6.3 | bench 协议落地、S-12 基线、性能回归门槛 | P0 | T-0.1 | AC-Q-01..03 | 3–4 |
 | | T-6.4 | 三平台手工清单与 RC 验收、缺陷收敛 | P0 | T-3.x/T-5.x | AC-P-02 | 4–5 |
-| **E7 P1** | T-7.1 | RAR 读取：S-10 四门槛 → `rars`（`default-features=false`）或路径 2 opt-in `unrar` `[评审]` | P1 | S-10 | P1 AC | 6–9 |
+| **E7 P1** | T-7.1 | RAR 读取：S-10 四门槛 → `rars`（S-10 P-0 冻结的显式读取子集，不含 `write`）或路径 2 opt-in `unrar` `[评审]` | P1 | S-10 | P1 AC | 6–9 |
 | | T-7.2 | 预览（文本/图片/hex，限额）、哈希/完整性增强 | P1 | T-1.1 | P1 AC | 5–7 |
 | | T-7.3 | 壳集成（Windows 右键/关联/MSIX、macOS 关联/Quick Actions、Linux .desktop）、MOTW | P1 | T-4.2 | P1 AC | 6–8 |
 | | T-7.4 | 批量增强（批量解压/添加/转换格式）、单流与 tar 扩展写、lz4 读、ZIP 分卷读、7z 增强 | P1 | T-1.x | P1 AC | 8–10 |

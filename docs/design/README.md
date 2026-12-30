@@ -8,7 +8,7 @@
 
 | 顺序 | 文件 | 内容 | 状态 |
 |---|---|---|---|
-| 0 | [tech-research.md](./tech-research.md) | 技术预研 v1.3：CPUI 评估与证据、Rust 压缩库矩阵、7z 写入策略、RAR 边界、许可/打包约束、Spike S-1..S-13 | 已提交（3a38ccc，v1.3） |
+| 0 | [tech-research.md](./tech-research.md) | 技术预研 v1.4：CPUI 评估与证据、Rust 压缩库矩阵、7z 写入策略、RAR 边界、许可/打包约束、Spike S-1..S-13 | 已提交（v1.4，2026-12-30） |
 | 1 | [analysis-review.md](./analysis-review.md) | 对分析员 A v1–v3、B v1–v2 的书面评审意见（P0/P1/P2、逐条依据、设计采纳映射、事实更正） | v2 |
 | 2 | [00-prd.md](./00-prd.md) | 目标用户、场景/JTBD、竞品取舍、PRD 需求、非目标、假设与验证 | v1.3 |
 | 3 | [01-mvp.md](./01-mvp.md) | MVP 范围与 P0/P1/P2 优先级、不做清单、验收标准（Given/When/Then + 指标） | v1.3 |

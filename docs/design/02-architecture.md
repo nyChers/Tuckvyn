@@ -1,6 +1,6 @@
 # 02 · 总体架构、数据流与接口模型
 
-- 版本：v1.0（2026-12-30）　相关：[00-prd.md](./00-prd.md)｜[01-mvp.md](./01-mvp.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[05-roadmap-and-testing.md](./05-roadmap-and-testing.md)
+- 版本：v1.1（2026-12-30，按设计评审 D-P1-2/3 与 P2 修订）　相关：[00-prd.md](./00-prd.md)｜[01-mvp.md](./01-mvp.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[05-roadmap-and-testing.md](./05-roadmap-and-testing.md)
 - 本文所有 `trait`/`struct` 为**设计契约与签名级说明，不是实现**；具体字段以任务实现时的 PR 评审为准，但语义不得改变。
 
 ---
@@ -114,14 +114,14 @@ pub struct TaskSpec {
     pub id: TaskId,
     pub kind: TaskKind,
     pub priority: Priority,        // Interactive / Normal / Background(预览/哈希)
-    pub password: Option<SecretString>, // 仅在任务内；不序列化、不进日志
+    pub password: Option<Zeroizing<Vec<u8>>>, // 仅存在于 worker 任务内；不序列化、不进日志（UI 层用 SecretString，入队边界立即转为 Zeroizing，二者不跨层混用）
 }
 
 pub enum TaskState { Queued, Running, Cancelling, Done(TaskOutcome), Failed(TaskError), Cancelled }
 ```
 
 - 任务 ID 单调递增；UI 持 `TaskId → 显示模型`。
-- 密码：UI 在 `PasswordRequired` 事件后经 `AppService::resume_with_password(task_id, secret)` 提供；worker 用 `zeroize::Zeroizing<Vec<u8>>` 持有，任务结束/失败即清零；可选"记住在本次会话"仅存内存。
+- 密码：UI 在 `PasswordRequired`（文案含 `for_write`/`hint`）后经 `AppService::resume_with_password(task_id, secret: SecretString)` 提供；入队即转 `Zeroizing<Vec<u8>>`（`TaskSpec.password`），UI 层用 `secrecy::SecretString`、worker 只用 `Zeroizing`，类型不跨层混用；任务结束/失败即清零；可选"记住在本次会话"仅存内存（`SecretString`）。
 - 队列调度：交互任务（解压/创建）优先；预览/哈希最低；同目标目录的任务串行（按规范化目标路径加互斥，见 AC-S-08）。
 
 ### 4.2 事件流（`AppEvent`）
@@ -135,6 +135,9 @@ pub enum AppEvent {
                bytes_done: u64, bytes_total: Option<u64>, current: Option<String>, /// 仅显示名，日志勿记全路径
                rate_bps: Option<u64> },                                     // 节流 ~10 Hz
     PasswordRequired { task: TaskId, hint: Option<String>, for_write: bool },
+    SecretProvided { task: TaskId, accepted: bool },                          // 密码回执（不携带密码）
+    ConflictDetected { task: TaskId, entry: EntryLocator, kind: ConflictKind, op: ConflictOp }, // 目标冲突，等待 UI 回复
+    ConflictResolved { task: TaskId, entry: EntryLocator, decision: ConflictDecision },
     EntryWarn { task: TaskId, entry: EntryLocator /* 索引+名称 */, code: ErrorCode, message: String },
     TaskFinished { task: TaskId, outcome: TaskOutcome },                   // 成功/部分成功(含跳过与警告)
     TaskFailed { task: TaskId, error: ArchiveError },
@@ -143,6 +146,9 @@ pub enum AppEvent {
 }
 
 pub enum Phase { Probing, Listing, Planning, Extracting, Reading, Writing, Verifying, Hashing, Finalizing }
+pub enum ConflictKind { ExistingFile, ExistingDir, CaseCollision, NameCollision }
+pub enum ConflictOp { Write, Rename, Skip, Overwrite, MergeDir }
+pub enum ConflictDecision { Overwrite, Rename, Skip, ApplyToAll(Box<ConflictDecision>) }
 ```
 
 - 每条 `AppEvent` 带 `task`；UI 只根据当前视图过滤。
@@ -160,20 +166,20 @@ pub enum Phase { Probing, Listing, Planning, Extracting, Reading, Writing, Verif
 
 #### 4.3.2 解压
 1. UI 收集请求（选中条目或全部、目标目录、冲突策略、是否校验）→ `ExtractRequest` → 任务。
-2. Worker：重新读取（或复用已解析的）归档元数据 → `archive-security::build_extract_plan(entries, target_root, policy)` → `ExtractPlan { accepted: Vec<PlannedEntry>, rejected: Vec<RejectedEntry{index, name, reason}>, totals: Totals }`。
-3. 若 `rejected` 非空且策略 `Strict`（默认）：仍继续对 accepted 解压，但最终结果为 `PartialSuccess` 或 `Failed` 取决于策略（P0 默认：被拒条目记警告，任务继续，结果 `CompletedWithWarnings`；若全部被拒/安全事件致命则 Failed）。**P0 不提供"忽略安全"开关**。
-4. 创建临时根 `target_root/.kestrel-partial-<taskid>/`（同盘；或 `target_root` 不可写时用同父目录临时名）；逐条目：
-   - 流式读取（`Read::read` 按块）→ 解码头/校验（CRC/AEAD）→ 计数（条目字节、总字节、比率）→ 写临时文件（权限先 0o600，完成后设去特殊位的最终权限）。
-   - 每块检查取消与配额；超配额 → `LimitExceeded`，中止任务并删除临时根；**不截断**。
-   - 校验失败（CRC/认证）→ 该条目失败，删除该条目临时文件；按策略继续或中止。
-5. 全部条目完成后：提交阶段——对每个 accepted 条目做目标冲突处理（询问需 UI 往返：worker 发 `ConflictDetected`，等待 UI 回复；或 UI 提前给出 `ConflictPolicy` 并在"全部应用"后无需往返）。P0 实现：默认并行/逐条：先 `Ask` 由 UI 回复 `PerEntry{Overwrite/Rename/Skip}` 或 `ApplyToAll`。
-6. 原子移动：同盘 `rename` 临时文件到目标；跨设备不会发生（临时在同盘）；若目标存在且选择覆盖：Windows 用 `ReplaceFileW`/`MoveFileEx(REPLACE_EXISTING)`，Unix 用 `rename`（原子替换）；失败则保留临时文件并报告。
-7. 结果：`TaskFinished(Completed{extracted, skipped, rejected, warnings})`；清理临时根；UI 显示摘要与"打开目录"。
+2. Worker：重新读取（或复用已解析的）归档元数据 → `archive-security::build_extract_plan(entries, target_root_fd, policy)` → `ExtractPlan { accepted: Vec<PlannedEntry>, rejected: Vec<RejectedEntry{index, name, reason}>, totals: Totals }`。名称/链接/路径规则见 03 §3.1，**拒绝即不改写**。
+3. 冻结规则（P0，无 `Strict` 开关）：`rejected` 非空时**拒绝这些条目、记录 `EntryWarn`/`RejectedEntry`，继续处理 accepted 条目**；结果 `CompletedWithWarnings`（全部被拒或致命错误则 `Failed`）。没有"忽略安全"或"自动改名"模式。
+4. 写入按 03 §3.5：从可信锚点逐级 no-follow 打开目标根句柄；私有暂存根 `mkdirat(root_fd, ".kestrel-partial-<task_id>", 0700)` + `.kestrel-owner` 标记；逐条目在暂存根内以 `openat(O_CREAT|O_EXCL|O_NOFOLLOW)`（Windows 句柄相对 + 校验 reparse tag==0）物化；**路径预检不提供 TOCTOU 保护**。
+   - 流式读取 → 解码头/校验（CRC/HMAC）→ 计数 → 写暂存文件（权限先 0o600，完成后设去特殊位的最终权限）。
+   - 每块检查取消与配额；超配额 → `LimitExceeded` 任务级中止，删除暂存根；**不截断**。
+   - 校验失败（CRC/认证）→ 该条目失败，删除该条目暂存文件、不进入提交；继续其余。
+5. 全部条目完成且校验通过后进入**提交段**：对每个 accepted 条目做目标冲突处理（worker 发 `ConflictDetected`，等待 UI 以 `ConflictResolved` 回复，或 UI 提前给出 `ConflictPolicy` 并对已知冲突应用）；从 `root_fd` 重新 no-follow 打开/创建目标父句柄，再到单条目 rename（03 §3.5 第 4 条）。
+6. 失败语义（**不是回滚**）：提交前任何失败 → 删除暂存根，目标旧文件不变、无半成品；提交阶段失败/取消/强杀 → **已提交条目保留**并逐条报告，未提交条目留暂存根待清扫，任务 `CompletedWithWarnings`/`Interrupted`；结果摘要列出已提交/未提交/被拒/Skipped 清单。
+7. 正常完成：`TaskFinished(Completed{extracted, skipped, rejected, warnings})`，清扫暂存根（仅匹配 `.kestrel-partial-*` 且 `.kestrel-owner` 合法），UI 显示摘要与"打开目录"。
 
 #### 4.3.3 压缩
 1. UI：拖入/选择来源（文件、文件夹递归、已选归档条目? P0 不做包内条目作来源）→ `CreateSpec { format, level, encrypt: Option<Aes256>, solid: bool(7z), … }`。
-2. Worker：目标文件同目录创建临时 `<dest>.kestrel-partial-<id>`；构造 Writer；递归遍历来源（不跟随符号链接，默认跳过或报错——见 03 §3.6）；每文件流式写入、节流进度；`Finish` 关闭并写中央目录/尾。
-3. 可选自检（P0 默认开：创建完成后用自身 Reader 测试一遍？成本；设计：默认开 `verify_after_create` 仅针对 ≤256 MiB 或可配置；大归档由用户"测试"）→ 通过则原子改名到最终目标；失败则删除临时包。
+2. Worker：在目标目录以句柄相对 no-follow 创建私有临时 `<dest_dir>/.<dest_name>.kestrel-partial-<task_id>`（同盘，03 §3.5 第 6 条）；构造 Writer；递归遍历来源（**不跟随符号链接；遇到链接跳过该条目并警告、继续其余，见 03 §3.6**）；每文件流式写入、节流进度；`Finish` 关闭并写中央目录/尾。
+3. 自检（`verify_after_create`）：P0 默认对 ≤256 MiB 的归档开启（可配置；大归档由用户"测试"）→ 通过则原子 rename 到最终目标（`RENAME_NOREPLACE` / `ReplaceFileW`）；失败则删除临时包，目标旧文件不变。
 4. 冲突：目标已存在 → 询问（覆盖/重命名/取消）；绝不静默覆盖。
 5. 结果摘要（条目数、字节、耗时、输出路径）。
 
@@ -358,11 +364,11 @@ pub enum SecurityError { PathTraversal, AbsolutePath, WindowsDeviceName, Alterna
 | 事件通道 | 有界 1024 条 / 4 MiB 估算 | 背压阻塞生产者 |
 | 进度节流 | ≤10 Hz/任务 | 避免事件洪泛 |
 | 列表批次 | 2000 条/批 或 50ms | UI 每帧有 drain 上限 |
-| 并发任务 | worker = min(4, cores-1) | 预览/哈希低优先级 |
+| 并发任务 | worker = min(4, max(1, cores-1)) | 预览/哈希低优先级 |
 
 ## 8. 可观测性与诊断
 
-- **日志**：`tracing`（结构化、本地、默认写滚动文件 `logs/`）；级别 `error/warn/info/debug/trace`，默认 `info`；**红线**：不记密码、不记归档内容、不记完整用户路径（仅显示名或哈希/相对名；调试级别可由用户显式开启完整路径）。日志字段：`task_id`、`phase`、`format`、`bytes_done`、`entries_done`、`error_code`。
+- **日志**：`tracing`（结构化、本地、默认写滚动文件 `logs/`）；级别 `error/warn/info/debug/trace`，默认 `info`（AC-P-03）；**红线**：不记密码、不记归档内容；**默认 `info` 不记任何文件名/路径（含显示名/basename）**，只记 `task_id`/`error_code`/计数与哈希；仅当用户显式开启 `debug` 诊断时允许记 basename（仍不记完整路径，不记密码内容）。日志字段：`task_id`、`phase`、`format`、`bytes_done`、`entries_done`、`error_code`。
 - **指标（本地）**：任务耗时、吞吐、事件队列深度、帧时间（调试覆盖层，F3）；不采集、不上传。
 - **诊断包**：用户主动导出（设置→导出诊断）：版本、OS、日志（已脱敏）、最近任务摘要、设置（不含密码/路径可选）；不上传。
 - **崩溃**：默认不自动上传；可选本地 dump（平台原生），不收集内容。

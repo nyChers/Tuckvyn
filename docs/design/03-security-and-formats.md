@@ -1,6 +1,6 @@
 # 03 · 格式与编解码策略、安全模型、跨平台抽象
 
-- 版本：v1.1（2026-12-30，吸收评审员 tech-research 评审与 bzip2 更正）　相关：[tech-research.md](./tech-research.md)｜[02-architecture.md](./02-architecture.md)｜[04-tech-selection.md](./04-tech-selection.md)
+- 版本：v1.2（2026-12-30，按设计评审 D-P1-2/3/4 与 P2 修订：no-follow 句柄相对写入、名称规则冻结、方法总表）　相关：[tech-research.md](./tech-research.md)｜[02-architecture.md](./02-architecture.md)｜[04-tech-selection.md](./04-tech-selection.md)
 - 证据：库版本/许可的逐条来源见 [tech-research.md](./tech-research.md) §2、§6（访问日期 2026-12-29/30）；本文只引用结论与设计影响。未实测项以 **[待验证]** 标注。
 
 ---
@@ -27,16 +27,42 @@
 | | tar.lz4 | P1 读 | P2 | `lz4_flex`（纯 Rust） | P0 不支持时明确报错 |
 | **单流** | gz / bz2 / xz / zst | P0 读（解压） | P0 仅 gz；bz2/xz/zst 写 P1 | `flate2`（纯 Rust）/ `bzip2`→`libbz2-rs-sys`（纯 Rust）/ `lzma-rust2`（纯 Rust）/ `zstd`（标准版 C） | pure-rust 档 zst 写降级；其余同上 |
 | **7z** | LZMA / LZMA2 / COPY | P0 | P0（写 LZMA2；COPY 可） | `sevenz-rust2` 0.30 | 若 S-9 发现互通缺陷→按 7z 回退策略（§2.2） |
-| | BZIP2 / PPMd / DEFLATE / LZ4 / ZSTD | 读：按 crate 特性（默认含 bzip2/ppmd/compress） | 不承诺 | 同上 | 未启用/失败→逐条错误 |
-| | BCJ / DELTA | 读 P0（按 crate 支持）；BCJ2 仅解压 | 不承诺 | 同上 | — |
-| | 固实（solid） | P0 | P0（默认 true） | 同上 | — |
-| | AES-256（数据） | P0 | P0 | `sevenz-rust2` `aes256` | 实际互通以 S-9 为准 |
-| | 加密头 | P1 | P1（若 crate 支持；否则 P2/不做） | 同上 [待验证] | 不支持→明确提示 |
+| | BZIP2 / PPMd / DEFLATE | **P0 读**（`sevenz-rust2` 的 bzip2/ppmd/compress 特性；每条方法 1 个 7-Zip 26.06 生成样本 + 1 个损坏样本，AC-F-04）；**条件：S-9 验证** | 不承诺 | 同上 | 若 S-9 证明某方法不可用→该行降 P1 并在 03 同步 |
+| | LZ4 / ZSTD | P1 读（仅 S-9 证实 crate 支持；zstd 纯 Rust 档视 S-8） | 不承诺 | 同上 | P0 遇到→逐条错误"方法暂不支持" |
+| | BCJ / DELTA | P0 读（过滤器；随 LZMA2 样本覆盖）；BCJ2 仅解压 | 不承诺 | 同上 | S-9 验证 |
+| | 固实（solid） | P0 | P0（默认 true） | 同上 | S-9 验证 |
+| | AES-256（数据） | P0 | P0（**条件 S-9**） | `sevenz-rust2` `aes256` | 实际互通以 S-9 为准；未过→降 P1/已知限制 |
+| | 加密头 | P1 | P1（若 S-9 证实 crate 支持；否则 P2/不做） | 同上 [待验证] | 不支持→明确提示 |
 | | 多卷 / 恢复记录 | P1/P2 | 不做（P0/P1 不承诺） | [待验证] | — |
-| **RAR / RAR5** | 读（含分卷、加密头） | **P1**（P0 不含） | **不做**（任何阶段不承诺） | 默认候选 `rars` 0.13.6（自述纯 Rust，Apache-2.0）**须过 S-10 四门槛**；备选 `unrar` 仅 opt-in feature | 见 §2.2；S-10 未过→默认构建不含 RAR 读取 |
+| **RAR / RAR5** | 读（普通/固实/加密头/分卷） | **P1**（P0 不含） | **不做**（任何阶段不承诺） | 默认候选 `rars` 0.13.6（自述纯 Rust，Apache-2.0；**`default-features=false`，不含 `write`**）**须过 S-10 四门槛**；未过→路径 2 opt-in `unrar` 独立组件（法务签字） | 见 §2.2；通过前不得称"纯 Rust RAR 读取" |
 | **其他** | ISO/CAB/LZH/WIM/ALZ/EGG… | 不做（P2 评估） | 不做 | — | 明确"不支持此格式" |
 
 > 注：ZIP 写入的方法集合 P0 固定为 Store/Deflate/AES-256；其余写方法（bzip2/zstd/lzma/xz/ppmd）一律"解析到但不在 UI 提供写入"，避免跨工具兼容风险。ZIP 写入参数：Deflate 级别映射 `flate2::Compression` 0–9；`large_file` 触发 ZIP64；UTF-8 文件名标志位设置，见 §4。
+
+### 1.2 格式×方法×加密×P 级×AC 编号总表（验收对照的唯一来源）
+
+> 每条 P0 读方法：**1 个外部参考工具（7-Zip 26.06 / GNU tar 1.35+ / xz / bzip2 / zstd）生成的样本 + 1 个损坏样本**；样例来源与版本见 05 §4.2。加密列只列 P0 范围。
+
+| 格式 | 方法/加密 | P 级（读/写） | 样本来源 | 对应 AC | 条件/回退 |
+|---|---|---|---|---|---|
+| ZIP | Store / Deflate | P0 / P0 | 自研 + 7-Zip 26.06 | AC-F-01/02 | — |
+| ZIP | Deflate64 / BZIP2 / ZSTD / LZMA / XZ / PPMd | P0 读 / 不写 | 7-Zip 26.06 | AC-F-02 | ZSTD 在 `pure-rust` 档视 S-8 |
+| ZIP | ZipCrypto | P0 读 / 不写 | 7-Zip 26.06（`-p` 传统加密） | AC-F-02/12 | — |
+| ZIP | AES-256 (AE-2) | P0 读 / P0 写 | 7-Zip 26.06 | AC-F-01/02 | 写为 AE-2；`zip` `aes-crypto` |
+| ZIP | AES-128 (AE-1/AE-2) | P0 读 / 不写 | 7-Zip 26.06（AES-128 选项） | AC-F-02 | **依 S-8 实测**：`zip` 能否读 AE-1 待验证；不支持则 AC-F-02 该子项降 P1 并在 03/01 同步 |
+| ZIP | CRC/认证篡改、提前 EOF、空 AES 条目、头名不一致 | 安全用例（P0） | 自研生成 | AC-S-05 | 0545/0548 |
+| TAR | ustar / PAX / GNU 长名 | P0 / P0 | GNU tar 1.35+ | AC-F-03 | — |
+| TAR | gzip | P0 / P0 | GNU tar + gzip | AC-F-03 | — |
+| TAR | xz / bzip2 / zstd | P0 读 / P1 写 | GNU tar + xz 5.4+ / bzip2 1.0.8+ / zstd 1.5+ | AC-F-03（读） | bz2 两档可用；zst 纯 Rust 档视 S-8 |
+| 单流 | .gz / .bz2 / .xz / .zst | P0 读；写仅 .gz P0（bz2/xz/zst 写 P1） | gzip / bzip2 / xz / zstd | AC-F-03 | 同上 |
+| 7z | LZMA / LZMA2 / COPY | P0 读 / P0 写（LZMA2/COPY） | 7-Zip 26.06 | AC-F-04 | S-9 条件 |
+| 7z | BZIP2 / PPMd / DEFLATE | P0 读 / 不写 | 7-Zip 26.06 | AC-F-04 | S-9 条件；未证则降 P1 |
+| 7z | BCJ / DELTA（过滤器） | P0 读 / 不写 | 7-Zip 26.06 | AC-F-04 | S-9 条件 |
+| 7z | LZ4 / ZSTD | P1 读 / 不写 | 7-Zip 26.06 | —（P1） | S-9 证实支持才列 P1 |
+| 7z | Solid / AES-256 | P0 | 7-Zip 26.06 | AC-F-04 | **条件 S-9**；未过→降 P1/已知限制 |
+| 7z | 加密头 | P1 | 7-Zip 26.06 | — | S-9 证实才列 P1 |
+| RAR/RAR5 | 普通/固实/加密头/分卷 | P1 读 / 不写 | WinRAR 7.30 / rar CLI | —（P1） | S-10 四门槛；未过转路径 2 |
+| ZIPX / 40+ 长尾 | — | 不做（P2 评估） | — | AC-F-10 | 明确报错 |
 
 ### 1.1 编码/解码后端边界
 
@@ -92,55 +118,66 @@
 1. 统一分隔符：`\` → `/`（仅用于解析；写入时按 OS 规则）；拒绝空组件（除尾随 `/` 表示目录）。
 2. 拒绝绝对路径：以 `/`、`\`、`~`（仅作为首组件时按字面处理，不展开）、Windows 盘符 `X:`、UNC `\\server\share` 开头的条目 → `Rejected(AbsolutePath)`。
 3. 词法归一化：逐组件处理 `.`（跳过）与 `..`（弹出；若弹出越过根 → 拒绝 `PathTraversal`）。**仅词法，不解析符号链接**（因为不跟随链接）。
-4. 根包含校验：以 `target_root` 的规范化绝对路径 + 归一化相对路径拼接后，校验结果仍在 `target_root` 之下（逐组件比较，不依赖 `canonicalize` 对不存在路径的失败）；最终写入路径必须 `starts_with(root)` 且**没有任何路径组件是符号链接**（`symlink_metadata` 检查父目录链；若发现已存在的链接组件 → 拒绝 `TargetOutsideRoot`/`LinkInTarget`）。
+4. 根包含校验（**词法前置检查，不构成 TOCTOU 安全保证**）：以 `target_root` 的规范化绝对路径 + 归一化相对路径拼接后，校验结果仍在 `target_root` 之下（逐组件比较，不依赖 `canonicalize` 对不存在路径的失败）。**真正的安全保证来自写入器的 no-follow 句柄相对语义（§3.2）：预检中的 `symlink_metadata` 只用于尽早拒绝，明确声明"路径校验不提供 TOCTOU 保护"。**
 5. 名称清洗（Windows 及三平台统一策略，默认开）：
-   - 拒绝/改写 Windows 保留设备名（`CON, PRN, AUX, NUL, COM1..9, LPT1..9`，含带扩展名与大小写变体）→ 拒绝并报告（不自动改写以免语义混淆）；尾随点/空格 → 拒绝或安全改名（设计：拒绝并报告 `WindowsNameInvalid`）。
-   - 拒绝 ADS：含 `:` 的组件（除 TAR 的 `./` 前缀语义外）→ 拒绝 `AlternateDataStream`（Unix 上 `:` 合法，但为跨平台一致与防 NTFS ADS 欺骗，默认拒绝；可在高级设置放开，P2）。
-   - 控制字符（< 0x20）、保留字符（`<>:"|?*`）在 Windows 目标上拒绝/按策略；Unix 上对 `/` 与 NUL 外的字符允许但记录警告。
-   - 每个组件长度/全路径长度：超过平台限制（Windows 260 需长路径支持或拒绝；组件 ≤255 字节）→ 拒绝 `NameTooLong` 或按策略截断并加哈希后缀（设计：默认拒绝并报告，避免静默改名冲突）。
+   - **规则冻结（AC-S-03）**：Windows 保留设备名（`CON, PRN, AUX, NUL, COM1..9, LPT1..9`，含带扩展名与大小写变体）、尾随点/空格、超长组件/路径、非法字符 → **一律拒绝该条目并报告（RejectedName/WindowsNameInvalid），不改写、不自动安全改名**。三平台同一规则（在 Unix 上也执行 Windows 规则，保证跨平台一致与可移植）。
+   - 拒绝 ADS：含 `:` 的组件 → 拒绝 `AlternateDataStream`（Unix 上 `:` 合法，但为跨平台一致与防 NTFS ADS 欺骗，默认拒绝；**路径/链接/名称规则 P0 不可关闭**；P2 也不放开）。
+   - 控制字符（< 0x20）、保留字符（`<>:"|?*`）：三平台统一拒绝并报告（`IllegalChar`）；Unix 上也不放行，保持跨平台一致。
+   - 每个组件长度/全路径长度：组件 > 255 字节或整路径超平台限制（Windows 用长路径 API 后仍 > 32767，或未启用长路径时 > 260；Unix PATH_MAX-1）→ 拒绝 `NameTooLong`，不截断、不改名。
 6. 最大路径深度（组件数）默认 16（与 `max_depth` 一致；另设嵌套归档深度单独限额，P1 嵌套预览）。
-7. 路径比较/大小写：Windows/macOS 默认大小写不敏感，两个条目解析到同一目标（`A.txt`/`a.txt`）→ 检测冲突并报告 `CaseCollision`（按策略：后者拒绝或重命名），避免覆盖攻击。
+7. 路径碰撞（大小写/Unicode 归一化）：**按目标文件系统实测**——Windows NTFS 与默认 macOS APFS 大小写不敏感，但 macOS APFS 可格式化为大小写敏感，须探测（Windows 固定不敏感；Unix 按 per-directory case 语义：默认敏感，若目标挂载为 casefold/不敏感则按不敏感处理；探测失败保守按不敏感处理）。两个条目解析到同一目标（`A.txt`/`a.txt`）→ 检测并报告 `CaseCollision`；macOS 上额外将名称按 HFS+/APFS 规则做 NFD 归一化后比较（NFC 的 `é` 与 NFD 的 `e`+U+0301 是同一文件）：碰到的后者**拒绝并报告**，不静默改名。碰撞检测在规划阶段完成，写入器仍以 `O_EXCL`/`CREATE_NEW` 兜底。
 
 **实现位置**：`archive-security::validate_entry_path`；任何写盘路径必须来自 `SafeRelPath`（不透明类型，无法从外部构造绕过）。
 
 ### 3.2 符号链接 / 硬链接 / 特殊条目
 
 - **全阶段（P0/P1/P2）唯一策略：拒绝所有符号链接、硬链接、设备/块/字符/FIFO 条目**——不创建入磁盘，写入 `rejected` 列表（`EntryKind` 来自元数据，判断在规划阶段）。**不再规划 `SafeRelativeOnly`**；`LinkPolicy` 只保留 `RejectAll`（枚举保留为将来扩展位的类型，但不存在第二个可用取值）。**理由**：与 A v2「整体拒绝」口径统一（评审 TR-P1-2 二选一）；链接链/TOCTOU/绝对链接/跨根链接的检查复杂，压缩工具核心场景不需要创建链接；创建归档时也跳过链接条目并警告。若未来要支持链接保留，属于产品范围变更，需重新安全评审，不在本设计内。
-- **重解析点/Junction/挂载点**（Windows）：目标目录已存在链接组件 → 拒绝；不在根内创建。
+- **重解析点/Junction/挂载点**（Windows）：目标目录已存在链接组件 → 拒绝；不在根内创建。所有文件系统操作以 no-follow 句柄相对语义执行（§3.2 写入器保证），预检的 `symlink_metadata` 不是安全依据。
 - **文件属性**：P0 不恢复 xattr/ACL/Windows ADS/资源叉；POSIX mode 仅保留 `0o777`，清除 SUID/SGID/sticky（AC-S-07）；mtime 恢复（默认开；失败警告不致命）；只读属性按需。
 
 ### 3.3 压缩炸弹与配额（不信任声明）
 
 - **不信任声明大小**：所有读取经流式计数（每 read 累加）；不为条目预分配 `Vec::with_capacity(declared_size)`（`zip` 9 条 RustSec 中多条与预分配相关——禁止 `extract()` 与按声明预分配）。
-- 默认配额（`ExtractPolicy`，可配置，含"关闭"但需显式）：
-  - `max_entries = 1_000_000`（总数，含目录；超出→拒绝剩余并报 `LimitExceeded`，已有产物回滚）。
+- 默认配额（`ExtractPolicy`）：**路径/名称/链接规则属于安全底线，P0 不可关闭**；字节/条目/深度配额可配置，"关闭配额"必须显式设置并在 UI 与任务报告里警示（不允许静默忽略安全阈值）。
+  - `max_entries = 1_000_000`（总数，含目录；超出→任务级中止报 `LimitExceeded`，删临时根，已提交条目保留并报告）。
   - `max_entry_bytes = 64 GiB`（单条目解压后；可配至无上限但不建议）。
   - `max_total_bytes = min(可用空间 − 1 GiB 预留, 500 GiB)`（默认；可配）；目标盘可用空间在开始时检查并在写入中持续检查 `ENOSPC`。
   - **比率策略（已裁决）**：字节配额是硬边界（硬拒）；比率触发的是"确认/拒绝"动作。压缩比 > 1000:1 且解压总量 > 1 GiB 时，任务达到警告阈值即以 `ConfirmRequired` 事件暂停等待用户确认（不静默继续）；默认 `Ask`，可配置为 `Reject`（继承企业/批量策略）或 `Allow`（仍受字节配额约束）。理由：硬拒比率会误伤零填充、日志等合法高压缩数据。任何情况下不得超过 `max_total_bytes`。
-- 超限语义：**中止并回滚**（不是截断）；删除临时根；状态 `Failed(LimitExceeded)` 或 `CompletedWithWarnings` 若在开始前已判定的部分条目拒绝（如全为链接）——区分"安全规划阶段拒绝的条目（可继续其他条目）"与"运行时配额超限（任务级中止）"。README/Docs 写明。
+- 超限语义：**任务级中止，不截断**；**提交前失败→删除临时根，目标中旧文件不受影响、无半成品；提交后失败→已提交条目保留并逐条报告，任务 `CompletedWithWarnings`/`Interrupted`**（不存在跨条目的整任务回滚）。区分"安全规划阶段拒绝的条目（可继续其他条目，`CompletedWithWarnings`）"与"运行时配额超限（任务级中止）"。README/Docs 写明。
 - 内存：解码器的中间缓冲有界（由 crate 决定；如 PPMd 内存模型、7z 固实块字典——7z 字典大小可声明极大，需在打开时校验字典/内存预算并拒绝超预算归档，`MaxMemory` 策略）+ 单任务缓冲 ≤4 MiB。
 - 嵌套归档：P0 不递归自动解压（用户手动），避免嵌套炸弹；P1 预览嵌套时同样限额与深度 ≤2。
 
 ### 3.4 完整性与认证
 
-- ZIP：CRC32 在写入完成后校验；AES 条目需校验认证码（HMAC；RUSTSEC-2026-0545 修复版本**待核实**，实现前以 RustSec 一手页确认；此外必须确认读取路径实际校验认证码，测试篡改样本）；错误 → 条目失败并回滚该条目，不提交。
+- ZIP：CRC32 在写入完成后校验；AES 条目需校验认证码（HMAC）。RUSTSEC-2026-0545（2026-10-22，修复 `zip >= 9.0.0`）场景为 **AES 条目在数据提前结束或为空时返回而未校验认证码**；影响 AES 读取路径（`by_name_decrypt` 等，`aes-crypto`），**不只是 `extract()`**。锁定 9.10.1 只是前提，实现层还必须确认/保证读取路径校验认证码，并把篡改、截断、提前 EOF、空 AES 条目样本纳入回归（AC-S-05）；错误 → 该条目失败、不提交明文、删临时文件。
 - 7z：每个文件 CRC；固实块错误可能导致后续条目不可读（报告）。
 - TAR/GZ：CRC/校验和（gzip trailer）校验；不通过则失败。
-- 设计：`EntryStream` 在 EOF 暴露校验结果（或包装器读完后调用 `verify()`），安全写入器在**提交前**确认校验通过；不通过→删除临时文件、记录 `EntryIssue`。
+- 设计：`EntryStream` 在 EOF 暴露校验结果（或包装器读完后调用 `verify()`），安全写入器在**提交前**确认校验通过；不通过→删除该条目的暂存文件、记录 `EntryIssue`，不进入提交阶段。
 - 测试归档 = 全量流式读取并校验，不落盘（`TestSink` 丢弃数据并计数）。
 
-### 3.5 临时文件、原子写入与并发
+### 3.5 临时文件、原子写入与并发（D-P1-2 方案）
 
-- 临时目录：`<target_root>/.kestrel-partial-<task_id>/`（同盘保证 `rename` 原子）；若 target_root 不可写则失败早返回（不静默换盘）；任务结束/失败/取消后删除；启动时清扫遗留 `.kestrel-partial-*`（仅限自身命名模式且属本用户、非链接）。
-- 创建压缩包：`<dest_dir>/.<dest_name>.kestrel-partial-<task_id>` → finish 校验 → 原子 rename 到 `<dest>`（目标已存在时按冲突策略：绝不静默覆盖）。
-- 覆盖语义：Windows 用 `ReplaceFileW` 或 `MoveFileExW(MOVEFILE_REPLACE_EXISTING)`（同盘原子）；Unix `rename(2)` 原子替换；不使用先删除再写入。
-- 提交阶段可能部分成功（多文件解压）：逐条目临时文件 → 逐个 rename；若中途失败，已完成条目保留（报告 `CompletedWithWarnings`）并给出清单；未完成删除临时。**不做跨目录事务**（成本/复杂度），文档说明；UI 报告哪些已写、哪些未写。
-- 并发：同目标根互斥（进程内 registry：`Mutex<HashMap<PathBuf, TaskId>>`；若已有任务在写同根，后到任务排队或拒绝）；跨进程锁（`lockfile` 在 target_root，非阻塞或带 stale 检测）为 P1 加固。
-- 磁盘满：写失败 → `Io(ENOSPC)` → 回滚当前条目/任务，保留旧文件；提示清理空间。
+**安全不变量**：解码数据只写入**私有暂存区**；对目标目录的修改只发生在**提交段**（逐条原子改名）；目标既有组件的链接/重解析点不会被跟随；写入期保护来自**句柄相对 no-follow 语义**，不依赖路径字符串上的预检。
+
+1. **打开目标根**：从可信锚点（用户选择路径的最近存在祖先）逐组件以 no-follow 打开目录句柄；任何组件是 symlink/reparse point（非目录）→ 拒绝 `LinkInTarget`。之后的 `target_root` 即持有句柄。
+   - Unix：`openat(parent_fd, name, O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC)` 逐级；创建目录用 `mkdirat`，文件用 `openat(..., O_CREAT|O_EXCL|O_WRONLY|O_NOFOLLOW, 0600)`。
+   - Windows：`CreateFileW` 带 `FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_BACKUP_SEMANTICS` 打开父句柄并调用 `GetFileInformationByHandleEx(FileAttributeTagInfo)` 校验 `ReparseTag == 0`（IO_REPARSE_TAG_MOUNT_POINT/SYMLINK 一律拒绝）；文件/目录创建与改名用 NT 句柄相对调用（`NtCreateFile` 以 `RootDirectory` + `NtSetInformationFile(FileRenameInformation...ReplaceIfExists=FALSE)`，或 `SetFileInformationByHandle` 等价 API）；不以拼接路径字符串写文件。
+2. **建私有暂存根**：在同盘 `target_root` 下以 `mkdirat(root_fd, ".kestrel-partial-<task_id>", 0700)` 创建（O_EXCL 语义；已存在或失败即错误，不占用他人目录）；目录内写 `.kestrel-owner` 标记（安装 ID、task_id、pid、起始时间，仅这些，无路径/用户名）。若 `target_root` 不可写则在开始前失败返回，不静默换盘。
+3. **物化**：按 §3.1 校验后的相对路径在暂存根内逐组件 `mkdirat`（已存在即失败，不跟随）/ `openat(O_CREAT|O_EXCL|O_NOFOLLOW)` 写文件；写完关闭后校验（§3.4）。**预检 `symlink_metadata` 只用于尽早拒绝，不是安全依据。**
+4. **提交段**：逐条目从暂存根到目标——从 `root_fd` 重新逐组件 no-follow 打开/创建目标父目录句柄（`O_NOFOLLOW|O_DIRECTORY` / Windows 重解析点校验），再 `renameat(stage_parent_fd, name, dest_parent_fd, name)`（Linux 可加 `RENAME_NOREPLACE` 按冲突策略；Windows 用句柄相对改名；覆盖仅在用户显式选择时用原子替换 API `ReplaceFileW`/`SetFileInformationByHandle`）。**每次改名只针对单个文件/目录，无跨条目回滚。**
+5. **失败语义（非"回滚"）**：
+   - **提交前失败**（解码/校验/配额/取消/进程强杀在提交前）：删除暂存根；目标中旧文件不受影响，不出现任何半成品。
+   - **提交阶段失败或强杀**：已提交条目**保留**并逐条报告（`CompletedWithWarnings`/`Interrupted`，含已提交/未提交清单）；未提交条目留在暂存根中由清扫删除，不得出现在目标中；UI 不称"已全部解压"。
+   - 取消/磁盘满同此语义：`Io(ENOSPC)` 在提交前→删暂存根，提交中→已提交保留并报告；提示清理空间。
+6. **创建压缩包**：`<dest_dir>/.<dest_name>.kestrel-partial-<task_id>`（同盘，用 above 句柄相对创建）→ finish 校验 → 原子 rename 到 `<dest>`；目标已存在按冲突策略，以 `RENAME_NOREPLACE`/`ReplaceFileW` 实现"绝不静默覆盖"。
+7. **清扫**：启动时只清扫匹配 `.kestrel-partial-*` 且**内含合法 `.kestrel-owner` 标记（安装 ID 匹配、为本用户所有、目录非链接/重解析点）**的目录；不递归清理其他文件、不跟随链接；无法确认归属的遗弃目录仅告警不删除（记录 `orphan_staging`，不含路径，仅任务计数）。
+8. **并发**：进程内同目标根互斥（`Mutex<HashMap<RootKey, TaskId>>`，后到任务排队或显式拒绝；RootKey 为根句柄标识而非路径字符串）；跨进程：P0 依赖 S-7 通过的 SingleInstance/锁文件（`lockfile` 于暂存之外的私有锁目录）；**若 S-7 失败，跨进程文件锁提前到 P0**（AC-S-08）。提交段的逐条改名受目标父句柄 no-follow 保护，即使另一进程并发替换父目录为链接也不会写出根外。
+
+> 设计取舍：不做全量暂存根整树原子切换（要求目标目录不存在或整目录替换，会破坏"解压到已有目录/覆盖部分文件"的常见语义）；选择"私有暂存根 + 提交段逐条原子改名"，其代价是提交阶段非全有或全无，由第 5 条语义与 UI 报告如实呈现。预置符号链接父目录、并发替换父目录、提交中途强杀样本进 AC-S-06/05 §4。
 
 ### 3.6 创建归档时的安全
 
-- 源文件符号链接：**默认不跟随**（`lstat` 语义）；符号链接不加入归档（或作为链接条目存档？P0：跳过并警告；不跟随读取目标内容，防止意外打包敏感文件）。
+- 源文件符号链接：**默认不跟随**（`lstat` 语义）；**跳过该条目并警告（不加入归档、不跟随读取目标、继续其余条目）**，最终摘要列出跳过项；防止意外打包敏感文件。目录遍历中的目录符号链接同理跳过并警告。
 - 源目录遍历：不跨挂载点？P0 跟随挂载目录但检测循环（inode/设备号 + junction 重解析点）；跳过无权限文件并报告，不静默丢弃（最终摘要列出跳过项）。
 - 文件名编码：写入 UTF-8；ZIP 设置通用标志位 bit 11（UTF-8）当非 ASCII；TAR 用 PAX 扩展头存 UTF-8 长名；7z 内部 UTF-16。**读取**时文件名解码策略见 §4。
 - 不打包隐藏文件？**默认包含**（用户选择目录即全部），UI 明示；可在设置提供排除项（P2）。
@@ -160,7 +197,7 @@
 
 ## 4. 文件名编码与本地化
 
-- **ZIP 文件名**：`zip` crate 9.x 解码策略（UTF-8 标志位、或非 UTF-8 时按 CP437 或编码探测；`zip` 提供 encoding 选项）。设计：读取时检测 bit 11；否则用启发式（UTF-8 合法→UTF-8；GB18030 常用中文环境→可配置"中文编码回退"；默认 CP437 与 GB18030 均需用户可切换）。`ArchPath { raw, display, encoding }` 保留原始字节，**写回/展示**不丢信息；显示乱码时 UI 可切换编码（P1）。日文/韩文回退同理（Shift_JIS/EUC-KR 可选，P2）。
+- **ZIP 文件名（默认顺序冻结）**：读取时 ① 若通用标志位 bit 11 置位 → 按 UTF-8（非法序列→替换并标记 `EncodingIssue`，**不**回退猜测）；② 未置位且原始字节是合法 UTF-8 → 按 UTF-8（很多中文工具不设 bit11 但写 UTF-8）；③ 否则默认按 **CP437**；用户在 UI 可切换为 GB18030/GBK、Shift_JIS、EUC-KR 等预置编码重解码（不自动猜 GBK，避免误判；切换记入设置 P1）。`ArchPath { raw, display, encoding }` 保留原始字节，展示不丢信息。写入时非 ASCII 名一律 UTF-8 并置 bit 11。
 - **TAR**：GNU/PAX（UTF-8）或 ustar 字段；UTF-8/ASCII 为主，非 UTF-8 罕见；保留 raw。
 - **7z**：UTF-16LE；转 Rust String（lossy 替换 lone surrogate）。
 - **压缩输出**：始终 UTF-8（ZIP bit 11；TAR PAX）。

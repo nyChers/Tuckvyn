@@ -1,6 +1,6 @@
 # 交叉评审意见（分析员 A）
 
-> 评审人：竞品分析员 A（analyst-a） · 日期：2026-12-30 · 分支：`docs/analysis-a` · 状态：**B v1 与技术预研已完成评审；主设计 v1 待提交后追加**
+> 评审人：竞品分析员 A（analyst-a） · 日期：2026-12-30 · 分支：`docs/analysis-a` · 状态：**B v1 与技术预研已完成评审（§2–§5）；A v2 已获评审员复审通过（r1-re-review-a.md @8e0110f，P1 6/6、P2 10/10 关闭，仅 N1）；A v3 已提交（N1 修正 + bzip2 证据回填，见 §6）；主设计 v1 待提交后追加 §2.3**
 >
 > 评审对象（只读，不修改对方文档）：
 > - 分析员 B v1：`docs/analysis-b/competitor-analysis.md`（分支 `docs/analysis-b` @ `8587ca1`）及同目录 `evidence.md`
@@ -126,3 +126,36 @@
 | 15 | rustsec.org 公告索引页（多条 zip 公告聚合） | https://rustsec.org/advisories/ | B-P1-6 |
 
 > 未能复抓/复验：apps.microsoft.com BreeZip 页（JS 渲染仅返回标题）；rars README raw、CPUI CHANGELOG raw（ECONNRESET）；WinRAR rarlab 价格页与 EULA（本轮未抓，沿用 B [E18]）；NanaZip Sponsor Edition 价格；Keka 许可。
+
+## 6. 评审员复审结论与 v3 补遗（2026-12-30）
+
+### 6.1 对评审员复审（`review/r1-re-review-a.md` @ 8e0110f）的回应
+
+- **结论**：复审判定 A v2 的 P1-1..P1-6、P2-1..P2-10 全部关闭、通过；遗留 **N1（P2，不阻断）**：`competitor-analysis.md` 中「RustSec 修复均为 ≥9.0.0 口径」不准确。**采纳**，v3 已修正为：2026 年除 RUSTSEC-2026-0548（**修复 >=9.0.5**）外为 >=9.0.0；RUSTSEC-2025-0168 为 **>=2.3.0**；安全下限 **>=9.0.5**，本项目锁 `zip` **9.10.1**（2026-12-22 发布）。同步更新 §1.2 J6、§8.2-4、§11.1 解压安全行、§12 E35/E56。
+- **补充事实（E56）**：RUSTSEC-2026-0548 的修复是 **opt-in** 头一致性校验（`ZipStreamReader::enforce_header_consistency(true)`、`ZipReadOptions::enforce_header_consistency(true)`、`ZipArchive::validate_header_consistency()`），默认关闭，仅升级不改变默认行为；RUSTSEC-2026-0545 属 `aes-crypto` 的 AES 条目**读取**路径（HMAC 仅在达到声明压缩大小后校验；截断/空条目被接受），修复 >=9.0.0；0547 仅影响 `legacy-zip` 特性且修复 >=9.0.0。均已写入 §8.2-4 与 §11.1 缓解。
+- **对架构师/技术调研的传达**：§6.2 的 bzip2 证据与复审转述的架构师说法相反，需以 crates.io 元数据为准（见 6.2）；建议架构师在 PoC 中直接运行 `cargo tree -e features` 核验，不要仅凭特性名。
+
+### 6.2 bzip2 后端与 zip 特性映射（证据更正，供架构师与 B 采用）
+
+**事实（crates.io API 2026-12-30，E53/E54；A 级）**：
+
+- `bzip2` **0.6.1**（2025-10-16，MIT OR Apache-2.0，MSRV 1.82，仓库 trifectatechfoundation/bzip2-rs）：`default = ["dep:libbz2-rs-sys"]`——**默认后端是纯 Rust 的 `libbz2-rs-sys`**；`bzip2-sys` 为可选 C 后端（`bzip2-sys = ["dep:bzip2-sys"]`；`static = ["bzip2-sys?/static"]`）。
+- `libbz2-rs-sys` **0.2.8**（2026-12-15）：纯 Rust 移植（约 5.4k 行，仓库 trifectatechfoundation/libbzip2-rs），crates.io 许可字段为 **bzip2-1.0.6**（分发需带 bzip2 许可文本，具体义务待法务）。
+- `zip` **9.10.1** 特性：`bzip2 = ["bzip2/default"]` → **纯 Rust**；`bzip2-rs = ["bzip2/bzip2-sys"]` → **C**（特性名易误导）；`zstd = ["dep:zstd"]` → **C（zstd-sys）**；`zstd-rs = ["zstd/rust-backend"]` → 纯 Rust 后端存在（成熟度待验证）；`lzma`/`xz` → `lzma-rust2`（依赖 **^0.26.0**）；`default` 中除 `zstd` 外均为纯 Rust。
+- `zstd` **0.14.6**（2026-12-22）：crates.io 许可字段 **BSD-3-Clause**（v2 中「MIT/Apache 待验证」已更正）；默认 C 后端。
+- `liblzma` **0.4.9**（2026-10-19，MIT OR Apache-2.0，MSRV 1.85，仓库 portable-network-archive/liblzma-rs）：描述「Rust bindings to liblzma … forked from xz2」，features 含 `liblzma-sys`/`bindgen`/`static`/`parallel` → **C 绑定确认**。
+- `lzma-rust2`：最新 **0.27.0**（2026-12-20，Apache-2.0），但 `zip` 9.10.1 依赖 **^0.26.0**（0.x caret 不跨 minor）；若 `sevenz-rust2` 0.30 依赖 0.27，则可能出现两版本并存（`cargo tree -d` 检查）。
+- `rars` **0.13.6**（2026-12-22，Apache-2.0，MSRV 1.89，bitplane/rars，2026-05-13 首发，累计下载 311,417，约 17.8 万行 Rust）：默认特性 `write,parallel,recovery,encryption,cjk-names`——**默认包含写入**；仅作读取须 `default-features = false`，且独立 RAR 写入的法务风险未评估。`rar` **0.6.2**（2026-12-28，MIT，仅提取，19 次下载）。
+
+**与复审转述的差异**：复审信息项称「架构师 tech-research 已用 zip 9.10.1 源码包 Cargo.toml 证明 bzip2 特性启用 bzip2/default(C)、bzip2-rs 实际启用 bzip2/bzip2-sys(C)，bzip2 0.6.1 仅 bzip2-sys 后端」——**前两句与 E53 的 crates.io 元数据相反**（`bzip2/default` 经 `libbz2-rs-sys` 为纯 Rust；`bzip2-rs` 为 C），第三句「仅 bzip2-sys 后端」也被 `bzip2` 0.6.1 的 `default = ["dep:libbz2-rs-sys"]` 否定。可能的解释：`libbz2-rs-sys` 在 zip 的 `bzip2` 特性下仍会走 `bzip2-sys`？不，`bzip2-sys` 需显式特性。**建议以 `cargo tree -e features -i libbz2-rs-sys` 或读取实际解析的 bzip2 0.6.1 Cargo.toml 为最终判据**，并回填主设计 §4.1/§5（当前「zstd 0.14.6(C) + bzip2 0.6.1(C)」口径会夸大 C 边界；应为默认 C 仅 zstd，可选 C++ 为 unrar）。
+
+### 6.3 对架构师 tech-research v1 的补遗意见（主设计落地时核对）
+
+- **P1（须改）**：默认 C 依赖边界应按 6.2 更正；`rars` 默认 `write` 必须在任何读取方案中显式关闭并标注法务；`zip` 安全下限改为 **>=9.0.5** 且显式启用 0548 校验（默认关闭）；RAR 读取作为「替代 Bandizip」的门槛应保留为可选 feature（不是默认关闭而缺失）；CI 需 `cargo tree` 断言默认构建的 C 依赖清单（zstd-sys 与可选 unrar-sys），`cargo tree -d` 检查 lzma-rust2 0.26/0.27 并存。
+- **P2（建议）**：明确 S-10（RAR 替代实验）成功/失败判据与回退（unrar 0.5.8）；S-12 基线量化；S-9「无法接受」的触发器与阈值；7z 许可措辞区分 7-Zip 组件（LGPL + unRAR restriction）与 crates（Apache/MIT）；本地绝对路径（R-01/A-01）改相对/文档内链接；`sevenz-rust2` 仓库字段与公开 URL 不一致标注；`unrar-sys`/`liblzma` C 绑定许可文本补证（`unrar` 0.5.8 后 `unrar-sys` 许可待核；liblzma C 库 0BSD 待法务复核，勿把 crate 的 MIT/Apache 当成 C 库许可）。
+- **A 级新增证据**：E51 Bandizip 版本比较页支撑「免费不含去广告/修复/预览，线程分层」的差异化论证；E52 7-Zip 仅 Windows GUI 支撑跨平台机会；E49 BetterZip 证明「包内原地编辑 + 密码库 + CLI」在 macOS 闭源竞品已是成熟能力，O3 不宜以「包内编辑」为独家卖点。
+
+### 6.4 文件与提交
+
+- 修订文件：`docs/analysis-a/competitor-analysis.md`（v3，新增 E49–E59、更新 E35/E40/E41/E42、§13 v3 行）与 `docs/analysis-a/review-notes.md`（本节）。
+- 状态：**不合并任何分支**（合入由评审员操作）；待主设计 `docs/design` 落地（02–05 文档）后在 `review-notes.md` 追加 §2.3 主设计交叉评审并 claim/complete task-5。

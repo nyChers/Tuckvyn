@@ -50,8 +50,26 @@
 
 - WinRAR 价格/试用/EULA 与部分功能官方原文；WinZip 订阅具体数字与套件清单；Keka MAS 售价与许可实测；BreeZip 版本/更新/商店信息；Bandizip CLI/包内编辑/文本预览免费边界、Mac 版、EULA 全文；NanaZip CLI/修复/ZS 精确格式清单/文件管理器；ZipLark 版本差异说明、预览、发布节奏；Ziplyn 安装包实测与性能复现；`zstd` rust-backend 成熟度与许可、`bzip2` 默认后端、`tar` crate 许可、`sevenz-rust2` 7z 互通与性能、`unrar-sys` 许可文本；CPUI i18n/无障碍/拖放/高 DPI/公证/路线；用户评价的更多带链接样本与 H1 验证数据；unar 许可与格式清单、「unarak」消歧。
 
+## v3 — 2026-12-30（回应复审 N1）
+
+- **触发**：评审员复审 A v2（`review/r1-re-review-a.md` @ 8e0110f）：P1-1..P1-6、P2-1..P2-10 全部关闭，通过；遗留 N1（RustSec 修复口径）；评审员信息项称 zip `bzip2` 后端全为 C（有误，见下）。
+- **修订**：`competitor-analysis.md` — RustSec 修复口径改为「2026 年除 0548（>=9.0.5）外为 >=9.0.0；2025-0168 为 >=2.3.0；安全下限 >=9.0.5，锁 9.10.1」；0548 为 **opt-in** 头一致性校验（`enforce_header_consistency(true)`）；0545 影响 AES-1/2 **读取**（HMAC 仅在声明压缩大小到达后校验）；bzip2 0.6.1 默认 **`libbz2-rs-sys` 纯 Rust**（`bzip2-sys` 可选 C），zip `bzip2` 特性=纯 Rust、`bzip2-rs` 特性=C、`zstd`=C、`zstd-rs`=纯 Rust 后端待验证；zstd 0.14.6 许可 **BSD-3-Clause**；`liblzma` 0.4.9 为 C 绑定（描述与 features）；新增 `rars` 0.13.6（Apache-2.0，**默认含 `write`**，仅读须 `default-features=false`）与 `rar` 0.6.2（MIT，仅提取）；lzma-rust2 0.26（zip `^0.26`）与 0.27 并存注记；J4 改为「RAR 非技术只能读，仍是产品决策」；J5 默认 C 边界仅 zstd；按 Bandizip 版本比较页补：标准版免费可商用、含广告（去广告为 Pro/企业权益）、线程 16/64/32、Pro 有密码管理器/密码恢复、企业版离线注册、中文页 Pro ¥199/企业 ¥133 每台（B 已回填英文页 $30/$20）；7-Zip 仅 Windows GUI（Linux/macOS 仅 console）；BetterZip 官网补全 CLI、包内原地编辑、AES-256+密码库、30 天试用、$35 买断；`review-notes.md` §6.2 记 bzip2 后端映射与对复审信息项的更正；新增 E49–E59，更新 E35/E40/E41/E42/E53。
+- **本轮未改**：B 的分析与架构师设计文档（只在 `review-notes.md` 提意见）。
+
+## v3.1 — 2026-12-30（回应评审员 v3 复审 + 主设计交叉评审）
+
+- **触发**：评审员复审 A v3（`review/r1-re-review-a.md` §6 @ 9ac6462）：核心事实通过、N1 关闭；合入前须改 A-R3-P1-1；另 A-R3-P2-1/P2-2/P3-1。
+- **修订**：
+  - **A-R3-P1-1（P1）**：`competitor-analysis.md` §6.2(b)(c) 从「凡再分发 UnRAR 派生源码/目标码即触发文档与源码头声明义务」改为「字面义务仅针对 **modified unRAR sources**（原文）；未修改源码/目标码分发口径未获 RARLAB 官方解释；本项目采用**保守合规政策**：默认分发不引入任何 UnRAR 派生源码/目标码，opt-in 时随附 UnRAR 许可文本并在文档/源码注释声明，待法务确认」——与架构师 `docs/design/03-security-and-formats.md` §2.2 同一口径。
+  - **A-R3-P2-1**：BreeZip 改用 B 的 Store 快照（B v2 证据 E21，**B 级，A 未独立复现**）：4.7/5、51,649 条、构建日期 2026-12-04、Premium $9.99/年 或 $19.99 买断、"No Ads" 列 Premium 权益；删除「版权 2020–2022 → 维护存疑」推断，改为「以 Store 为准（维护中）」；免费版广告标为推断（待验证）；更新 §2、§5、§11、E24 并新增 §14。
+  - **A-R3-P2-2**：`review-notes.md` §7 追加对主设计 v1（`docs/design` @ 74172a0）的交叉评审：0 P0、4 P1、8 P2，覆盖格式策略、许可边界、性能目标与基准方法、安全解压、GUI 选型与退路触发、验收可测性、MVP 范围；每条含文件+章节+关闭条件+证据。
+  - **A-R3-P3-1**：`review-notes.md` §6.2 措辞更正为「第一句（bzip2/default=C）有误；第二句（bzip2-rs=C）正确；第三句（bzip2 0.6.1 仅 bzip2-sys 后端）有误」。
+  - 新增 E60–E63（Bandizip 官方帮助：多核压缩、并行解压、编码自动检测、帮助目录；A 级，2026-12-30 抓取）；§13 增 v3.1 行；`review-notes.md` §2.3 指向 §7、§6.4 状态更新。
+- **对 v3 待验证项的关闭**：bzip2 默认纯 Rust、zstd 许可 BSD-3-Clause、liblzma 为 C 绑定、rars/rar 许可与默认特性、tar crate 许可已核实；新关闭 BreeZip 评分/构建日期/Premium 定价与广告线索（B 级）。
+
 ## 交叉评审输出
 
-- 对 B 的分析：待 task-5（收到 B v1 与设计 v1 后填写于 `docs/analysis-a/review-notes.md`）。
-- 对架构师设计：待 task-5。
-- 对评审意见的回应与修订：见上文 v2 逐条回应表；待评审员复审。
+- **对 B 的分析**：`review-notes.md` §1（B v1：3 项 P1 事实错误 + 10 项 P2 建议）；§6.2 记录 bzip2 后端证据更正（B 已在 v2 采用纯 Rust 口径）。
+- **对架构师设计**：`review-notes.md` §2（对 tech-research v1 的 6 项 P1 + 6 项 P2）与 **§7（对主设计 v1 @ 74172a0：0 P0、4 P1、8 P2）**；REVISION/analysis-review 显示架构师已采纳 A v3 的 bzip2、rars、liblzma、Bandizip 证据四项（D-P1-1、D-P2-12 等）。
+- **对评审意见的回应与修订**：v1 → `review/v1-review.md`（见 v2 逐条回应表）；v2 → `review/r1-re-review-a.md`（N1 于 v3 关闭）；v3 → 同文件 §6（A-R3-P1-1/P2-1/P3-1 于 v3.1 处理，P2-2 由 §7 完成）。
+- **任务**：task-1（v1 独立交付，completed）；task-5（交叉评审，本文件 v3.1 提交后 complete）。分支不自行合入 dev/main。

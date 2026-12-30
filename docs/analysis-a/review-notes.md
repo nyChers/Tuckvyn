@@ -81,9 +81,9 @@
 | D-P2-7 | §1 CPUI 评估引用"DragOut（0.4.x 官方文档）"、"0.2 ms/帧、28 MB 空闲" | A 本轮未能复抓 CPUI docs（raw.githubusercontent 抓取失败），无法独立确认 DragOut 0.4.1/0.4.3 API 与性能数字；设计已把 0.2ms/28MB 限定为"官方自述、非验收承诺"（L237）做法正确 | 保留 [A] 标注并在细节处附 docs.rs 链接到具体 item（如 `cpui::DragOut`），以便复核；关闭标准：CPUI 能力条目有 docs.rs 链接 |
 | D-P2-8 | §1.6 退路 T1–T5 与 L?: egui 2–4 人周估算 | 触发条件 T3"≤2 人周内无法完成迁移"与估算"egui 迁移 2–4 人周"需说明估算依据（原型移植范围）；属推断 | 标注 [推断] 或给出依据（如 CPUI 控件数/代码行规模）；关闭标准：估算带假设 |
 
-### 2.3 主设计 v1 评审（待设计提交后追加）
+### 2.3 主设计 v1 评审（已完成，见本文件 §7）
 
-> 本轮 task-4 仍为 in_progress，`docs/design/` 主设计 v1 尚未提交。提交后 A 将在此追加：格式策略、许可边界、性能目标、安全与 GUI 选型的逐条意见。当前仅完成 `docs/design/tech-research.md`（@ `5e3cb09`）评审。
+> `docs/design` @ `74172a0`（00–05 + README + REVISION v1.1 + tech-research v1.3）的交叉评审已追加为 **§7**：0 P0、4 P1（性能主基线口径、zip `deflate`/zopfli/zlib-rs 与 lzma-rust2 0.26/0.27 并存、编码默认策略与"中文名正确"定位冲突及编码语料缺失、GUI 退路 T2 与拖出降级冲突及 egui 无 GPU 前提）、8 P2。原 2.3 占位文字保留于 git 历史。
 
 ## 3. 对 A 自身 v2 的连带修正（透明记录）
 
@@ -147,7 +147,7 @@
 - `lzma-rust2`：最新 **0.27.0**（2026-12-20，Apache-2.0），但 `zip` 9.10.1 依赖 **^0.26.0**（0.x caret 不跨 minor）；若 `sevenz-rust2` 0.30 依赖 0.27，则可能出现两版本并存（`cargo tree -d` 检查）。
 - `rars` **0.13.6**（2026-12-22，Apache-2.0，MSRV 1.89，bitplane/rars，2026-05-13 首发，累计下载 311,417，约 17.8 万行 Rust）：默认特性 `write,parallel,recovery,encryption,cjk-names`——**默认包含写入**；仅作读取须 `default-features = false`，且独立 RAR 写入的法务风险未评估。`rar` **0.6.2**（2026-12-28，MIT，仅提取，19 次下载）。
 
-**与复审转述的差异**：复审信息项称「架构师 tech-research 已用 zip 9.10.1 源码包 Cargo.toml 证明 bzip2 特性启用 bzip2/default(C)、bzip2-rs 实际启用 bzip2/bzip2-sys(C)，bzip2 0.6.1 仅 bzip2-sys 后端」——**前两句与 E53 的 crates.io 元数据相反**（`bzip2/default` 经 `libbz2-rs-sys` 为纯 Rust；`bzip2-rs` 为 C），第三句「仅 bzip2-sys 后端」也被 `bzip2` 0.6.1 的 `default = ["dep:libbz2-rs-sys"]` 否定。可能的解释：`libbz2-rs-sys` 在 zip 的 `bzip2` 特性下仍会走 `bzip2-sys`？不，`bzip2-sys` 需显式特性。**建议以 `cargo tree -e features -i libbz2-rs-sys` 或读取实际解析的 bzip2 0.6.1 Cargo.toml 为最终判据**，并回填主设计 §4.1/§5（当前「zstd 0.14.6(C) + bzip2 0.6.1(C)」口径会夸大 C 边界；应为默认 C 仅 zstd，可选 C++ 为 unrar）。
+**与复审转述的差异（按评审员 A-R3-P3-1 更正措辞）**：复审信息项称「架构师 tech-research 已用 zip 9.10.1 源码包 Cargo.toml 证明 bzip2 特性启用 bzip2/default(C)、bzip2-rs 实际启用 bzip2/bzip2-sys(C)，bzip2 0.6.1 仅 bzip2-sys 后端」——**第一句有误**（`bzip2/default` 经 `libbz2-rs-sys` 为纯 Rust）；**第二句正确**（`bzip2-rs` → `bzip2/bzip2-sys` → C）；第三句「仅 bzip2-sys 后端」有误（`bzip2` 0.6.1 的 `default = ["dep:libbz2-rs-sys"]`，C 后端 `bzip2-sys` 为可选）。**以 `cargo tree -e features -i libbz2-rs-sys` 或实际解析的 bzip2 0.6.1 Cargo.toml 为最终判据**；主设计 04/tech-research v1.3 已按纯 Rust 口径统一（2026-12-30 复核，见 `review-notes.md` §7.3）。
 
 ### 6.3 对架构师 tech-research v1 的补遗意见（主设计落地时核对）
 
@@ -157,5 +157,65 @@
 
 ### 6.4 文件与提交
 
-- 修订文件：`docs/analysis-a/competitor-analysis.md`（v3，新增 E49–E59、更新 E35/E40/E41/E42、§13 v3 行）与 `docs/analysis-a/review-notes.md`（本节）。
-- 状态：**不合并任何分支**（合入由评审员操作）；待主设计 `docs/design` 落地（02–05 文档）后在 `review-notes.md` 追加 §2.3 主设计交叉评审并 claim/complete task-5。
+- 修订文件：`docs/analysis-a/competitor-analysis.md`（v3 → v3.1，见 §7 与文档 §14）与 `docs/analysis-a/review-notes.md`（本节与 §7）。
+- 状态：**不合并任何分支**（合入由评审员操作）；v3.1 已追加 §7 对主设计 v1 的交叉评审并 claim/complete task-5。
+
+---
+
+## 7. 对主设计 v1（`docs/design` @ `74172a0`）的交叉评审意见（2026-12-30）
+
+> 审阅范围：`README.md`、`00-prd.md`、`01-mvp.md`、`02-architecture.md`、`03-security-and-formats.md`、`04-tech-selection.md`、`05-roadmap-and-testing.md`、`REVISION.md`（v1.1）、`tech-research.md`（v1.3）。已关闭的 D-* 条目不再重开。级别：**P0** 阻断定稿；**P1** 定稿前须改；**P2** 建议修。证据：E60–E63（A 级，2026-12-30 抓取，见 `competitor-analysis.md` §14）；zip 9.10.1 `Cargo.toml`（A 级，<https://docs.rs/crate/zip/9.10.1/source/Cargo.toml>，2026-12-30 抓取）。
+
+**总体判断：P0 = 0 项；P1 = 4 项；P2 = 8 项。** 主设计 v1 结构完整、bzip2/zstd/RAR/C 边界已按 A v3 口径统一，AC↔S 映射、参考环境、基准协议与降级路径基本可执行；下列 P1 均为"文字/表格口径"修订即可关闭，不需要新增实验（仅 P1-2 需一次 `cargo tree` 解析核对，P1-3 可二选一：补检测规则或删卖点）。
+
+### 7.1 P1（须在定稿前修）
+
+**A-D-P1-1 性能主基线未写死、绝对下限与相对门槛无优先级（`01-mvp.md` AC-Q-02 L147；`05-roadmap-and-testing.md` §2 S-12、§4.3、§3；`02-architecture.md` §3 L88）**
+- 问题：AC-Q-02 写「DEFLATE 解压 ≥150 MB/s 且 ≥同机 7-Zip 26.06 的 70%」「7z LZMA2 解压 ≥30 MB/s 且 ≥70%」「DEFLATE 压缩 ≥同机 60%」——未写明比较对象是 7-Zip 单线程还是默认多线程；压缩门槛的「≥同机 60%」省略了基准对象。05 §4.3 已承认「7z CLI 用 -mmt 默认 vs 我们默认单线程需注明（公平性）——同时给出 7-Zip 单线程/多线程两组数据并标注」，但门槛文字仍歧义 → S-12/AC-Q-02 不可判定。其次，150/30 MB/s 绝对下限与 70%/60% 相对门槛的优先级未定义（一个满足一个不满足算过否）。再次，2 GiB 混合集含 0.5 GiB 已压缩媒体，"≥150 MB/s"未指定按全文还是文本子集统计。最后，Bandizip 官方帮助确认其提供多核压缩与并行解压（E60/E61，A 级），竞品以多线程为卖点，而我方 P0 默认单线程流式（02 §3）——「替代 Bandizip」的性能叙事边界需写明。
+- 关闭条件：① AC-Q-02 与 S-12 写明主比较对象（建议 `7z a/x -mmt=1` 单线程为门槛；多线程仅作对照不设门槛，或列为 P1 目标）；② 写明优先级（建议两者均须满足才算 S-12 通过，AC-Q-02 注「任一不满足即未达」）；③ 每项指标写明数据集子集与计算口径（全文/文本/随机；解压后字节/墙钟），S-12 报告冻结；④ 05 §3/§6 增一行「P0 单线程 vs Bandizip 多核/并行：P1 评估 ZIP 条目级并行（store/deflate）或压缩分块并行」，00 §3.3 写明「替代 Bandizip」不含并行性能对等。
+- 证据：E60/E61（A）；设计内部文本（A）。
+
+**A-D-P1-2 `zip` 的 `deflate` 特性实际带入 zopfli 与 flate2/zlib-rs，与 04「禁 zopfli」「flate2 默认 miniz_oxide」冲突；lzma-rust2 单版本策略与 zip 的 `^0.26.0` 依赖冲突（`04-tech-selection.md` §2 L102、§3 L119/L128/L204、L95；`REVISION.md` §4；`05-roadmap-and-testing.md` S-11/§4.6）**
+- 事实（A 级，docs.rs zip 9.10.1 `Cargo.toml`，2026-12-30）：`deflate = ["deflate-zopfli", "deflate-flate2-zlib-rs"]`；依赖 `zopfli ^0.8.3`（optional）、`flate2 1.1`（optional, default-features=false）、`lzma-rust2 ^0.26.0`（std,encoder,optimization,xz）。因此：启用 `deflate` 必然把 zopfli 与 flate2（zlib-rs 后端，上游自述纯 Rust，需 S-8/S-11 复核）编入依赖树——04 L102「**禁 `bzip2-rs`、`bzip2-sys`、`legacy-zip`、`zopfli`（P0 不开最高档）**」若被理解为"不在依赖树"则不可能成立（只能"不使用其压缩级别/编码路径"）；"flate2 默认 miniz_oxide"只适用于我方直接依赖的 flate2（单流 gz），zip 的 deflate 路径实际经 flate2/zlib-rs。其次 zip 9.10.1 依赖 `lzma-rust2 ^0.26.0`，与我方直锁 `^0.27` 不兼容，`cargo tree -d` 必然出现 0.26.x 与 0.27.x 两份；`REVISION.md` §4 称"已采纳（04 §3.1 锁单一版本策略 `cargo tree -d` 检查）"，但 04 中既无 §3.1 小节也无"单版本策略"文字（grep 无"单版本|cargo tree -d"，仅 L119 写 0.27.0）——文档与实测不符。
+- 关闭条件：① 04 L102 改为可执行表述：「`deflate` 特性会编译 zopfli 与 flate2/zlib-rs（纯 Rust，S-8 复核）；P0 不使用 zopfli 最高档；禁的是 C 后端 crate（bzip2-sys、zstd-sys[pure-rust 档]、unrar-sys、7z C++）」，L95 的 L0 列表与 L102 统一；② 04 §3 增注：「zip 9.10.1 → lzma-rust2 ^0.26.0（解析 0.26.x），我方直锁 0.27 用于 sevenz-rust2 → 预期两份并存；S-11 给出 `cargo tree -d` 期望输出并评估体积/审计成本，或将直锁版本对齐 0.26 并核对 sevenz-rust2 兼容」；③ 05 S-11/§4.6 的 CI 断言禁止对象写成 crate（bzip2-sys/zstd-sys/unrar-sys），zopfli 只断言"不在默认压缩调用路径"（代码审查/API 枚举），见 A-D-P2-8；④ REVISION §4 指向真实存在的章节并同步结论。
+- 证据：A 级 <https://docs.rs/crate/zip/9.10.1/source/Cargo.toml>（2026-12-30，HTTP 200）；`tech-research.md` v1.3 已记 `^0.26` 但 04 未落地。
+
+**A-D-P1-3 编码默认策略与「中文文件名正确」定位冲突；05 缺编码语料（`03-security-and-formats.md` §4 L200；`01-mvp.md` §3 #1、AC-F-06；`00-prd.md` §2 定位；`REVISION.md` D-P2-10）**
+- 事实：03 §4 读 ZIP：bit11→UTF-8；未置位且合法 UTF-8→UTF-8；否则默认 **CP437**，"不自动猜 GBK"；仅 UI 可切 GB18030/GBK（P1 记设置）。这意味着中文 Windows 下由资源管理器/旧工具生成、未置 bit11 的 GBK/CP936 文件名 ZIP 默认显示 CP437 乱码——与 00/04「中文文件名正确」价值主张直接冲突（用户须先手动切换编码）。Bandizip 官方帮助《如何解决无法自动检测代码页》（E62，A 级，2026-12-30，HTTP 200）：自动检测按 DOS 代码页估算，**不保证 100% 准确**，短文本或相近文本易出错；页面含 Windows 与 macOS 截图，说明自动检测+可切换是竞品已有能力与已知边界。另 REVISION D-P2-10 称"编码样本见 05"，但 05 §4.3 数据集只有混合集/10k 小文件/100k 条目/1 GiB 单文件，无编码语料。
+- 关闭条件：① 03 §4 改为"默认启发式自动检测 + 一键切换 + 显示编码来源"：顺序建议 bit11→严格 UTF-8→高置信 GB18030/GBK（仅当整名可解码且无控制符/替换符，可加 CJK 比例阈值）→CP437，阈值与规则可测；若团队仍决定不自动检测，则 00/04 定位删除"中文文件名正确"强主张并改为"可切换编码还原（P1）"，不得在对外叙事中使用该卖点；② 05 §4.3 增"编码语料"（GBK/GB18030/Shift_JIS/EUC-KR/CP437，含/不含 bit11，1–3 字符短名、中英混合、同包多编码、非法 UTF-8），并在 AC-F-06 或新 AC-F-xx 给出可判定阈值（如高置信样本默认显示正确 ≥95%，手动切换 100% 还原原始字节；阈值由产品/测试冻结）；③ 语料与样本来源在 05 §4.4 登记（保证不侵权）。
+- 证据：E62（A）；Bandizip 另有《ZIP格式的UTF-8文件名》帮助页（E01/E63 目录）。
+
+**A-D-P1-4 GUI 退路触发 T2 与拖出降级 K-4/S-4 处置冲突；egui 退路未验证"无 GPU/远程桌面"前提；T4 易误报（`04-tech-selection.md` §1.2 L48–56、§1.3 T2/T4、§1.4 K-4 注；`05-roadmap-and-testing.md` §2 S-4、§3）**
+- 问题：T2 把"拖入/拖出、文件对话框、右键菜单、100k Table 性能不达标"一律列为"启动退路评估"，退路动作"切第一退路 egui"；但 K-4 注/S-4 后果写"若拖出不可行，P1 拖出改为解压到临时目录+打开"，不触发换框架。同一事实两种处置，S-4 出结论时团队无所适从；且 egui 自身也不内建到文件管理器的虚拟文件拖出（需平台适配 crate），换 egui 未必解决 K-4，却把"纯 CPU 自绘（无 GPU 依赖）"前提改为 GPU 立即模式（VDI/RDP/软件渲染风险），04 §1.2 未写此代价。T4"仓库 30 天无提交"对 1 个月大的单人项目易误报（发布间隙也会触发），且未说明 30 天从何时起算。
+- 关闭条件：① 04 §1.3 拆 T2 为 T2a（Table/对话框/菜单/IME/渲染/拖入不可用 → 启动 egui 评估）与 T2b（仅拖出不可用 → 执行 K-4 降级并在 01 对应 P1 AC 写明降级验收；不触发换框架，除非拖入也不可用）；② T4 改为"30 天无提交 **且** 无 release **且** 我方 issue 无回应"，并写明从最后一次提交/回应起算；③ 04 §1.2/§1.3 增"egui 退路代价"一行：GPU/软件渲染（M0 迁移 Spike 在无 GPU 的 Windows VM/软件 OpenGL 上验证 egui 启动与列表性能；不通过则该退路不成立）+ 拖出仍需平台 crate；④ 05 §2 S-4 与 §3 退路表同步上述判定。
+- 证据：04/05 内部文本（A）；egui GPU 依赖属公开事实（B，待 Spike 验证）。
+
+### 7.2 P2（建议修，不阻断定稿）
+
+**A-D-P2-1 RAR 路径 2（opt-in unrar）的"可发现性"未定义（`01-mvp.md` §3 #3 L86；`00-prd.md` H4；`04-tech-selection.md` §5；`05-roadmap-and-testing.md` S-10）** — 路径 2 "不进默认二进制/安装器、用户显式勾选"；若触发，默认安装不含 RAR 读取，而 RAR 是替代 Bandizip 的核心场景。关闭条件：01 §3 #3/§4 增 AC（路径 2 时安装器/首启/打开 RAR 明确提示"RAR 由可选组件提供"，一键打开安装入口并展示 UnRAR 许可文本；不得显示"不支持此格式"误导）+ 00/05 写明该路径下 P1 仍须 RAR 可读才称"替代日常"。
+
+**A-D-P2-2 Bandizip 行为对照清单不完整（`01-mvp.md` §3 仅 10 项；`00-prd.md` §2）** — 官方帮助目录（E63，及 E60–E62 页面侧栏）中多项常见行为未映射到 P 级：智能解压（auto_dest，按包名建夹/避免嵌套）、自动展开文件夹树、回收站删除、压缩被占用文件、安全备份（backup）、设置导出/导入、主题、自定义文件名、多压缩包批量检测。关闭条件：01 §3 增"Bandizip 官方帮助能力 → P 级/不做"对照（至少覆盖上述各项并给"不做"理由）。
+
+**A-D-P2-3 README 与正文口径漂移（`README.md` 第 7–9 行、Q4/Q5 及"截至 v1"标题）** — 仍写"zip 9.10.1，>=9.0.0 下限"（04 已统一 ≥9.0.5 + 0548 opt-in）、"bzip2 是否存在纯 Rust 后端未定"（已核实默认纯 Rust）、"分析员 A 的 H1"（A v3 已降级为待验证假设）。关闭条件：同步为 v1.1 口径，Q4 删除 bzip2 项或标"已核实"。
+
+**A-D-P2-4 文档引用与书写残留（`05-roadmap-and-testing.md` §6 R-5 的 `six`；`REVISION.md` §4 的 "04 §3.1"/"04 §4.1、§5"；`04-tech-selection.md` L95 把 zopfli 列在"L0 纯 Rust 默认"而 L102 写"禁 zopfli"）** — 关闭条件：R-5 删 `six` 或改真实 crate 名（`zip`/`rars`）；REVISION 引用改真实章节（04 §2/§3/§5、tech-research §2）；L95/L102 统一（随 A-D-P1-2）。
+
+**A-D-P2-5 RSS 与帧率口径（`01-mvp.md` AC-Q-03 L148；`05-roadmap-and-testing.md` S-1；`04-tech-selection.md` K-2）** — S-1「<200 MB（100k 列表原型目标）」与 AC-Q-03「峰值 ≤300 MB（浏览/解压 1 GiB，100k 列场景）、空闲 ≤150 MB」对象不同；建议 AC-Q-03 加注"解压 1 GiB 场景峰值以 S-1 列表目标校准后冻结"，避免误读为矛盾；04 K-2「≥55 FPS」与 S-1/AC-Q-01「P99 帧 ≤16.7 ms」统一为后一口径。
+
+**A-D-P2-6 S-9 统一"失败率>0"触发过于一刀切（`05-roadmap-and-testing.md` §2 S-9；`03-security-and-formats.md` §1.2；`04-tech-selection.md` §4）** — 7z 读方法 P0 集合若某冷门方法单样本失败，现文字"失败率>0 → 记录 + 降 P1 或评估 C++"可能导致整个 7z 写入 P0 被一票否决或诱入 C++。关闭条件：S-9 写明"P0 必需方法（LZMA2/DEFLATE）任一失败 → 7z 写入 P0 条件不满足；其他方法失败 → 仅该方法降 P1 并同步 03 §1.2 与 AC-F-02/03，不触发整体 C++ 评估；数据损坏/静默错误一律阻断"。
+
+**A-D-P2-7 同盘暂存根对网络盘/同步盘的边界未列入环境矩阵（`03-security-and-formats.md` §3.5 L165/L172；`05-roadmap-and-testing.md` §4.2/§4.4）** — `.kestrel-partial-<task_id>` 出现在目标目录（云同步/版本控制目录会被同步/索引；SMB/NFS 上隐藏语义不保证）；若目标在 SMB/NFS 上 `openat/O_NOFOLLOW/renameat`/句柄相对改名不完整，安全管道可能无法工作却未测试。关闭条件：05 §4.2/§4.4 增"网络盘（SMB，至少一例）"条款：检测到网络文件系统 → 明确提示暂不支持安全解压或仅解压到本地，不得静默降级；03 §3.5 加一行"暂存根对同步盘可见性已知限制（UI 不承诺目标目录不出现该隐藏目录）"。
+
+**A-D-P2-8 CI 断言对象（crate vs feature）措辞（`05-roadmap-and-testing.md` §4.6 `assert-no: [bzip2-sys, unrar, libunrar, legacy-zip]`、AC-P-01）** — `legacy-zip`、`bzip2-rs` 是 zip 的 feature 不是 crate；`unrar` 是 crate，`unrar-sys` 才是 C 绑定。关闭条件：断言拆为"crate 断言（`cargo tree -e features -i <crate>`：bzip2-sys、zstd-sys[pure-rust 档]、unrar-sys、7z C++ 不存在）"与"feature 断言（`cargo tree -e features`/`cargo metadata`：未启用 legacy-zip、bzip2-rs；`deflate` 的 zopfli/zlib-rs 属预期，见 A-D-P1-2）"两组并附预期输出样例。
+
+### 7.3 已核对一致、无需重提
+
+- bzip2 口径（默认纯 Rust `libbz2-rs-sys`；zip `bzip2` 纯 Rust、`bzip2-rs` 为 C）在 03/04/tech-research v1.3 已统一，与 A v3 E53/E54 一致。
+- `rars` 仅读须 `default-features=false` 且不含 write（04 §5、03 §2.2、05 S-10）；UnRAR 字面义务 + 保守合规政策、默认不引入任何 UnRAR 派生代码（03 §2.2）。
+- 7z 写 P0 带 S-9 条件、RAR 读 P1 且不静默砍掉、判据与退路（egui→Iced→Tauri）及迁移隔离（archive-app 不暴露 cpui 类型）结构完整。
+- K-1..K-7 ↔ S-1..S-13 映射、05 §4.2 参考环境、§4.3 基准协议（3 次中位数/冷热缓存/固定级别/参考机/数据集）已具备可复现框架（只差门槛文字写死，见 7.1-1）。
+- 长尾格式（ISO/CAB/LZH/WIM/ALZ/EGG 等）已在 03 §1 表列"不做/P2 评估"、01 §3 #4 明确"其余明确报错"，范围边界成立。
+
+### 7.4 结论与定稿门槛
+
+- 定稿门槛建议：7.1 四条全部关闭 + README 口径同步（7.2-3）；其余 P2 登记到 `REVISION.md` §5 待验证项，不阻断定稿。对评审员 A-R3 的回应：**A-R3-P2-2 已于本节完成**（逐条列 04/05 与 02/03 的主设计意见，含 P0 范围/S-9/S-10/CPUI 锁版本）；A-R3-P1-1、P2-1、P3-1 见下一提交对 `competitor-analysis.md` v3.1 与 §6.2 的修订。

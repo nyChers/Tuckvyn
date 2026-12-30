@@ -1,0 +1,3 @@
+# 协作基础设施（worktree 与巡检缓存），不属于交付内容
+/.worktrees/
+/.cap/

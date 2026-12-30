@@ -1,6 +1,6 @@
 # 技术选型预研：CPUI、Rust 压缩生态与 7z/RAR 边界
 
-- 文档版本：v1.0（2026-12-29）
+- 文档版本：v1.2（2026-12-30；v1.0 于 2026-12-29 首次提交）
 - 分支：`docs/design`；范围：仅预研结论，不含产品实现代码
 - 证据访问日期：除另注外均为 **2026-12-29**
 - 证据标记：**[A]** = 官方文档/源码/注册表/Docs.rs 一手；**[B]** = 仓库自述、自报性能或评审基线（未独立复现）；**[推断]** = 本文判断；**[待验证]** = 本轮未实测，列入 §4 Spike
@@ -14,12 +14,12 @@
 
 1. **UI 主方案：Rust + CPUI 0.4.3，锁定版本，仅 UI 壳使用 CPUI。** CPUI 的平台声明（Windows 10、macOS 13、Linux glibc 2.28 均为 Verified）、控件覆盖（虚拟列表/Table/Tree/滚动/右键菜单/文件对话框/拖出）与 Ziplyn 的可运行样本，足以支撑压缩管理器；但它仅约 1 个月大、0.x 语义、由单一组织维护，必须按「可替换壳」设计并设退路。（§2）
 2. **架构硬约束：`archive-core`、`archive-format`、`archive-security`、`archive-platform`、`archive-app` 不依赖 CPUI 或任何具体压缩 crate 的公开类型。** CPUI 只出现在 `desktop-cpui` crate；这样退路成本被限制在 UI 层，而不是整个应用。（§2.6、主设计将细化）
-3. **解压不调用各库的 `extract()`/`decompress_file()` 直接落盘。** 统一走自研安全管道：路径规范化校验、拒绝跟随符号链接/硬链接、Windows 保留名与 ADS 过滤、解压配额、临时目录 + 原子改名。`zip` 必须 **>= 9.0.0**（RUSTSEC-2026-0369，CVSS 9.1）。（§3.1、§3.5）
-4. **ZIP：`zip` 9.10.1（`default-features = false` + 显式特性）+ `flate2` 1.2.0（纯 Rust 后端）+ `lzma-rust2` 0.27.0 + `lz4_flex` 1.0.1 + `zstd` 0.14.6（默认 C 后端，Rust 后端待验证）**；`zip` 9.10.1 的 **默认特性**（`aes-crypto, bzip2, deflate64, deflate, lzma, ppmd, time, zstd, xz`）包含 C 后端的 `bzip2` 与 `zstd`，且名为 `bzip2-rs` 的特性实际启用 `bzip2/bzip2-sys`（C）——纯 Rust 构建必须关默认特性并显式选 `deflate`（`deflate-zopfli` + `flate2/zlib-rs`）、`lzma`、`xz`、`ppmd`、`deflate64`、`aes-crypto` 等（2026-12-30 从 crates.io 下载 9.10.1 源码包核对 `Cargo.toml`，[A]）。
+3. **解压不调用各库的 `extract()`/`decompress_file()` 直接落盘。** 统一走自研安全管道：路径规范化校验、**不创建任何符号链接/硬链接条目（P0 起全阶段默认拒绝——唯一口径，见 §3.1）**、Windows 保留名与 ADS 过滤、解压配额、临时目录 + 原子改名。`zip` 安全下限 **>= 9.0.5**（RUSTSEC-2026-0548，patched `>=9.0.5`），锁定 **=9.10.1**。（§3.1、§3.5）
+4. **ZIP：`zip` 9.10.1（`default-features = false` + 显式特性）+ `flate2` 1.2.0（纯 Rust 后端）+ `lzma-rust2` 0.27.0 + `lz4_flex` 1.0.1 + `zstd` 0.14.6（默认 C 后端，Rust 后端待验证）**；`zip` 9.10.1 的 **默认特性**（`aes-crypto, bzip2, deflate64, deflate, lzma, ppmd, time, zstd, xz`）中：**`bzip2` 经 `bzip2/default` → `libbz2-rs-sys` 为纯 Rust**（评审员 2026-12-30 更正，本文件 2026-12-30 下载 `bzip2` 0.6.1 源码包核对 `Cargo.toml`：`default = ["dep:libbz2-rs-sys"]`）；名为 `bzip2-rs` 的特性反而启用 `bzip2/bzip2-sys`（C，命名有迷惑性）；`zstd` 默认仍为 C 后端。因此标准版 bzip2 可为纯 Rust（不选 `bzip2-rs` 特性）；纯 Rust 档只需关闭 `zstd`（或待验 `zstd-rs`）——`zip` 用 `default-features = false` + 显式选 `aes-crypto, bzip2, deflate64, deflate, lzma, ppmd, xz, time`（+ 标准版 `zstd` 或待验 `zstd-rs`）（2026-12-30 从 crates.io 下载源码包核对 `Cargo.toml`，[A]）。
 5. **7z 写入策略：MVP 用 `sevenz-rust2` 0.30.0（纯 Rust、Apache-2.0）作为唯一默认写入实现，覆盖 LZMA2/AES-256/固实/基础格式。** 其未覆盖或互通失败的能力（多卷、加密头、恢复记录、NTFS 安全描述符等）先通过兼容性测试判定；**不默认引入 7-Zip C++/LGPL 代码**，仅在触发条件满足时作为可选外部后端。（§3.4）
-6. **RAR：默认分发不包含 `unrar`（UnRAR C++/restriction）。** 默认 RAR 读取走 `rars` 0.13.6（Apache-2.0、纯 Rust、自述支持至 RAR 7）并通过兼容性 Spike 后才能进入 P0；`unrar` 0.5.8 仅作为独立可选特性/组件，需法务与许可声明；**RAR 写入不进入产品范围**（`rars` 虽自述可写，但属于年轻实现且 RAR 压缩算法为专有，需单独法务评估）。（§3.3）
+6. **RAR：默认分发不包含 `unrar`（UnRAR C++/restriction）。** 默认 RAR 读取主候选 `rars` 0.13.6（Apache-2.0、自述纯 Rust、自述支持至 RAR 7），**须通过 S-10 的四项门槛（兼容性 + 许可/来源核对 + 算法来源声明 + 法务签署意见）后才能进入 P1 默认构建**（评审员 TR-P1-3）；`unrar` 0.5.8 仅作为独立可选特性/组件，不进默认分发，需法务与许可声明；**RAR 写入不进入产品范围**（`rars` 虽自述可写，但属于年轻实现且 RAR 压缩算法为专有，需单独法务评估）。（§3.3）
 7. **`sevenz-rust` 0.6.1（2024-07-17）已由维护者声明不再维护，禁止选用**；必须用 `sevenz-rust2`。`lzma-rs`（2023-01）与 `xz2`（2022-06）同属停更，不选。
-8. **统一 MSRV ≥ Rust 1.93**（`sevenz-rust2` 0.30.0 要求；高于 `zip` 1.89、CPUI 1.89、`flate2` 1.67、`lzma-rust2` 1.85、`lz4_flex` 1.81、`zstd` 1.64、`bzip2` 1.82）。
+8. **统一 MSRV ≥ Rust 1.93**（`sevenz-rust2` 0.30.0 要求；高于 `zip` 1.89、CPUI 1.89、`flate2` 1.67、`lzma-rust2` 1.85、`lz4_flex` 1.81、`zstd` 1.64、`bzip2` 1.82、`libbz2-rs-sys` 待核）。
 9. **分发的硬前置**：Windows 代码签名 + SmartScreen 信誉；macOS Developer ID 签名 + 公证；Linux 在 glibc ≤2.28 的旧发行版（Debian 10/AlmaLinux 8 或容器）构建；三平台各自的第三方许可清单（`cargo-about`）与 SBOM。CPUI 只提供打包指引，不自带安装器/更新器。（§5）
 10. **未实测项集中在 §4**：CPUI 中文输入/高分屏/大列表/拖放/无障碍，7z 与 RAR 互通矩阵，性能数字。这些是立项后第一批 Spike，必须在写产品代码前拿到数据，不得把自述数字写进验收基线。
 
@@ -129,31 +129,34 @@ CPUI 不自行打包；官方 `docs/distribution.md` 使用 **cargo-packager**�
 
 | crate | 最新版本（发布日期） | 许可证 | 纯 Rust? | 维护/风险 | 本项目角色（决定） |
 |---|---|---|---|---|---|
-| `zip` | **9.10.1**（2026-12-22）MSRV 1.89 | MIT | 主逻辑纯 Rust；默认特性含 C 后端（`bzip2`→`bzip2/default`、`zstd`→`zstd` 默认）；`deflate`=`deflate-zopfli`+`flate2/zlib-rs`（纯 Rust）；`lzma`/`xz`→`lzma-rust2`；`zstd-rs`→`zstd/rust-backend`；**`bzip2-rs` 实际启用 `bzip2/bzip2-sys`（C）** | 活跃；2026 年多条 RustSec（§2.5） | **ZIP 读写主库**，锁 `>=9.0.0`；不使用其 `extract()` 落盘；纯 Rust 组合用 `default-features = false` |
+| `zip` | **9.10.1**（2026-12-22）MSRV 1.89 | MIT | 主逻辑纯 Rust；`deflate`=`deflate-zopfli`+`flate2/zlib-rs`（纯 Rust）；`lzma`/`xz`→`lzma-rust2`（纯 Rust）；`bzip2`→`bzip2/default`→`libbz2-rs-sys`（**纯 Rust**）；`bzip2-rs`→`bzip2/bzip2-sys`（**C**，命名有迷惑性）；`zstd`→`zstd` 默认（C zstd-sys）；`zstd-rs`→`zstd/rust-backend`（待验证） | 活跃；2026 年多条 RustSec（§2.5） | **ZIP 读写主库**，锁 `=9.10.1`（安全下限 **>=9.0.5**）；不使用其 `extract()` 落盘；`default-features = false` + 显式特性 |
 | `flate2` | **1.2.0**（2026-12-27）MSRV 1.67 | MIT OR Apache-2.0 | 默认 `miniz_oxide` 纯 Rust；可选 `zlib-rs`（纯 Rust）/`zlib`/`zlib-ng`（C） | 活跃 | DEFLATE/gzip 主库，默认纯 Rust 后端 |
-| `zstd` | **0.14.6**（2026-12-22）MSRV 1.64 | BSD-3-Clause；仓库 `gyscos/zstd-rs`（与 `zstd-safe` 8.5.0 同步） | **默认绑定 C zstd（zstd-sys，随源码编译）**；crate 有 `rust-backend` feature（成熟度待验证） | 活跃 | zstd 容器主库；默认 C 后端；`rust-backend` 列入 Spike 对比 |
+| `zstd` | **0.14.6**（2026-12-22）MSRV 1.64 | BSD-3-Clause；仓库 `gyscos/zstd-rs`（与 `zstd-safe` 8.5.0 同步） | **默认绑定 C zstd（zstd-sys，随源码编译）**；crate 有 `rust-backend` feature（成熟度待验证）；另一独立实现 `zstd-rs` 0.1.0（2026-09-28，MIT OR Apache-2.0，MSRV 1.85，Avarok-Cybersecurity，仍早期） | 活跃 | zstd 容器主库；默认 C 后端；`rust-backend`（zstd 0.14 与独立 `zstd-rs` 0.1.0 两条路径）列入 Spike S-8 对比 |
 | `zstd-safe` | 8.5.0（2026-12-22） | MIT OR Apache-2.0（待逐 crate 核 LICENSE） | 绑定层 | 活跃 | `zstd` 的传递依赖，边界归入 `zstd` |
 | `lzma-rs` | **0.3.0**（2023-01-04） | MIT | 纯 Rust | **停更 3 年** | **不选** |
 | `lzma-rust2` | **0.27.0**（见 crates.io）MSRV 1.85 | Apache-2.0 | 纯 Rust（LZMA/LZMA2/LZIP/XZ） | 活跃；与 sevenz-rust2 同作者 | **XZ/LZMA 主库**（替代 xz2/lzma-rs） |
 | `liblzma` | 0.4.9（2026-10-19） | MIT OR Apache-2.0 | C 绑定（liblzma） | 活跃；从 xz2 分叉 | 仅作 xz/lzma 兼容性备选，不默认 |
 | `xz2` | 0.1.7（2022-06-06） | MIT OR Apache-2.0 | C 绑定 | 停更 | 不选 |
-| `bzip2` | **0.6.1**（2025-10-16）MSRV 1.82 | MIT OR Apache-2.0 | 默认经 `bzip2-sys`（C libbz2）静态构建；crates.io feature 仅 `bzip2-sys/default/static`；zip 的 `bzip2-rs` 特性同样启用 `bzip2/bzip2-sys`（C） | 由 trifectatechfoundation 维护（仓库 `trifectatechfoundation/bzip2-rs`） | bzip2 流/BZip2 容器；**无已验证纯 Rust 后端**（Spike S-8 复核上游是否新增）；标准版作为许可宽松的 C 后端，`pure-rust` 档可关闭并降级 |
+| `bzip2` | **0.6.1**（2025-10-16）MSRV 1.82 | MIT OR Apache-2.0 | **默认 `libbz2-rs-sys` 0.2.8（纯 Rust 重实现，许可 bzip2-1.0.6，MSRV 1.82，2026-12-15）**；可选 `bzip2-sys`（C libbz2，`bzip2-sys` feature 或 `static`）；源码 Cargo.toml 核对：`default = ["dep:libbz2-rs-sys"]`、`bzip2-sys = ["dep:bzip2-sys"]`（2026-12-30 下载 0.6.1 源码包） | 由 trifectatechfoundation 维护（仓库 `trifectatechfoundation/bzip2-rs`） | bzip2 流/BZip2 容器；**默认即纯 Rust**，标准版与 `pure-rust` 档均使用；**禁止启用 `bzip2-sys` 或 zip 的 `bzip2-rs` 特性**（C，且名字有误导） |
 | `lz4` | 1.28.1（2025-01-07） | MIT | C 绑定（lz4-sys） | 活跃 | 不选（改用 lz4_flex） |
 | `lz4_flex` | **1.0.1**（2026-12-27） | MIT | 纯 Rust | 活跃 | LZ4 frame/block 主库；压缩比低于 C lz4 时用基准判断 |
 | `sevenz-rust` | 0.6.1（2024-07-17） | Apache-2.0 | 纯 Rust | **停更**（sevenz-rust2 README 称其 unmaintained） | **禁止选用** |
 | `sevenz-rust2` | **0.30.0**（2026-12-22）MSRV **1.93** | Apache-2.0 | 纯 Rust | 活跃；单一维护者 hasenbanck；与 `lzma-rust2` 同作者 | **7z 读写主库**；MSRV 上升到 1.93 |
 | `unrar` | **0.5.8**（2025-02-19） | 封装 MIT OR Apache-2.0；内嵌 UnRAR C++ 为 UnRAR restriction | **C++ 绑定**（静态构建，需 C++ 工具链） | 2025-02 后无新版本；需跟踪 RARLAB 更新 | 仅**可选受限组件** `format-rar-unrar`；不进默认分发 |
 | `unrar-sys` | 0.5.8（2025-02-19） | 同上 | C++ 绑定 | 同上 | `unrar` 的底层绑定 |
-| `rars` | **0.13.6**（2026-12-22）MSRV 1.89 | Apache-2.0 | 纯 Rust | 2026-05 创建、下载约 30 万；README 自述源自 agentic 实验、"could use more testing at volume" | **默认 RAR 读取主候选**（过 Spike 后进 P0）；RAR 写入不开放 |
+| `rars` | **0.13.6**（2026-12-22）MSRV 1.89 | Apache-2.0（crate 元数据；[待法务核对] 仓库 LICENSE 文本与贡献者来源） | 自述纯 Rust（[待验证] 以 `cargo tree` 确认依赖树无 C/C++ 绑定） | 2026-05 创建、下载约 30 万；README 自述源自 agentic 实验、"could use more testing at volume" | **默认 RAR 读取主候选**（过 S-10 四项门槛后进 P1）；RAR 写入不开放 |
 | `unar`（crates.io） | 0.1.2（2021-05-15） | MIT | 纯 Rust | 停更；**描述为 unix `ar` 工具，不是 The Unarchiver 的 unar** | **不选**；不能用于 RAR |
-| `tar` | 未在本次核查（[待验证]） | 未核查 | 纯 Rust | 待核查 | TAR 容器主库候选，进入 Spike 前补齐版本/许可核查 |
-| `ppmd-rust`、`deflate64`、`zopfli` | 未逐一核查（[待验证]） | 未核查 | 纯 Rust（zip manifest 引用） | 待核查 | 随 `zip` feature 引入；P0 只启用必要的 |
+| `tar` | **0.4.47**（2026-12-14）MSRV 1.65 | MIT OR Apache-2.0 | 纯 Rust | 活跃（composefs/tar-rs） | TAR 容器主库；只用其 header/entry 解析，落盘走自研安全管道 |
+| `ppmd-rust` | **1.6.0**（2026-12-11）MSRV 1.82 | CC0-1.0 OR MIT-0 | 纯 Rust | 活跃（hasenbanck） | 随 `zip` 的 `ppmd`（7z 的 PPMd）引入；保留许可声明 |
+| `deflate64` | **0.1.12**（2026-03-23）MSRV 未标注 | MIT | 纯 Rust | 社区维护 | 随 `zip` `deflate64` 特性引入（ZIP 解压 Deflate64 条目）；压缩不开放 |
+| `zopfli` | **0.8.4**（2026-10-11）MSRV 1.88 | Apache-2.0 | 纯 Rust | 活跃（zopfli-rs） | 仅在需要最高压缩档时经 `zip` 的 `deflate-zopfli` 使用；P0 只用默认 flate2 档 |
 | `cpui` / `cpui-desktop` | 0.4.3（2026-12-21） | Apache-2.0 | 纯 Rust | 年轻（§1） | UI 壳与桌面集成 |
 
 ### 2.2 ZIP 相关（读/写/加密/多卷）
 
 - `zip` 9.10.1：ZIP 读写；**自 crates.io 下载 9.10.1 源码包核对 `Cargo.toml`（2026-12-30）**：`default = [aes-crypto, bzip2, deflate64, deflate, lzma, ppmd, time, zstd, xz]`；`deflate = [deflate-zopfli, deflate-flate2-zlib-rs]`；`lzma`/`xz` → `lzma-rust2`；`ppmd` → `ppmd-rust`；`zstd = [dep:zstd]`，`zstd-rs = [zstd, zstd/rust-backend]`；`bzip2 = [dep:bzip2, bzip2/default]`，`bzip2-rs = [dep:bzip2, bzip2/bzip2-sys]`；`legacy-zip = [bitstream-io]`；另有 `aes-crypto`（aes/hmac/pbkdf2/sha1）、`zeroize`、`rayon`、`time`、`nt-time`、`chrono`、`jiff-*`。**分析员 A §8.1 的默认特性清单正确**；`deflate64` 不在 crates.io 版本元数据的 `features` 字段中，但源码 `Cargo.toml` 有 `[dependencies.deflate64]` 可选依赖并在 `default` 中启用（A 的"默认含 deflate64"成立）。[A] zip 9.10.1 源码包 Cargo.toml（下载核对）
-- 决定：`zip` 用 `default-features = false`，标准组合显式启用 `aes-crypto, deflate, deflate64, lzma, ppmd, xz, time` + `zstd-rs`（若 S-8 验证 rust-backend 可用，否则 `zstd` C 后端）+ `bzip2`（C 后端）；`pure-rust` 档去掉 `bzip2`，`zstd` 视 S-8 结果保留 `zstd-rs` 或关闭；**不启用** `legacy-zip`（RUSTSEC-2026-0547 面，默认关闭）；`zip` 的安全公告要求锁 `>= 9.0.0`（实际修复版本逐条以 RustSec 为准）并做篡改/恶意样本回归。
+- **bzip2 后端更正（评审员 2026-12-30，本文件下载 `bzip2` 0.6.1 源码包复核）**：`zip` 对 `bzip2` 依赖为 `^0.6, default-features = false`；`bzip2` 0.6.1 的 `default = ["dep:libbz2-rs-sys"]`（纯 Rust 重实现），`bzip2-sys = ["dep:bzip2-sys"]`（C）。因此 **`zip` 默认特性 `bzip2` → `bzip2/default` → `libbz2-rs-sys` 纯 Rust**；名为 `bzip2-rs` 的特性才启用 C 的 `bzip2/bzip2-sys`。本文件 v1.0/v1.1 的"bzip2 默认 C、`bzip2-rs` 纯 Rust"均系误判，已更正为：**bzip2 默认纯 Rust；`bzip2-rs` = C，禁止启用**。`libbz2-rs-sys` 0.2.8（2026-12-15）许可字段为 `bzip2-1.0.6`（宽松许可，非 copyleft）。[A] bzip2 0.6.1 Cargo.toml（下载核对）+ crates.io API
+- 决定：`zip` 用 `default-features = false`，**标准版**显式启用 `aes-crypto, bzip2, deflate, deflate64, lzma, ppmd, xz, time` + `zstd`（C 后端，S-8 若验证 `zstd-rs`/`rust-backend` 可用则优先切换）；**`pure-rust` 档**启用 `aes-crypto, bzip2, deflate, deflate64, lzma, ppmd, xz, time`，zstd 视 S-8 结果保留 `zstd-rs` 或关闭（关闭后 .zst 容器与 ZIP 的 ZSTD 条目不可用，GUI 显示"本构建不支持"而非静默失败）；两档都**不启用** `bzip2-rs`（C）与 `legacy-zip`（RUSTSEC-2026-0547 面）。`zip` 安全下限 **>= 9.0.5**（RUSTSEC-2026-0548），锁定 **= 9.10.1** 并做篡改/恶意样本回归。
 - 加密：ZIP 支持 AES-256 与 ZipCrypto 读取；AES 认证码校验相关公告（RUSTSEC-2026-0545，MEDIUM）要求锁到已修复版本并做篡改样本测试。密码永不落日志。
 - 多卷 ZIP：`zip` crate 对跨卷 ZIP 支持有限（**待验证**；若需要，P0 只支持"解压已合并/单卷 ZIP"，分卷读取列 P1/待验证）。
 
@@ -179,7 +182,7 @@ CPUI 不自行打包；官方 `docs/distribution.md` 使用 **cargo-packager**�
 - 分析员 A 的判断 J4「短期内 RAR 只能读不能写，且须承担 UnRAR 许可义务」：**前半句在"使用 UnRAR 派生代码"前提下成立，但非普适**——`rars`（独立纯 Rust 实现，Apache-2.0）自述可写 RAR；鉴于其成熟度与 RAR 算法专有性，**产品上仍不开放 RAR 写入**，A 的结论在产品范围上采纳，事实表述需修正。[A] rars README；[推断]
 
 **决定**
-1. **默认分发（官方二进制/安装包）**：RAR 只读；读取后端优先 `rars`（Apache-2.0），**需通过 Spike S-10 兼容性门槛**（RAR3/4/5/7、固实、加密、分卷、损坏包；与 WinRAR/7-Zip 样本比对）。若 `rars` 未通过，默认分发**不提供 RAR 读取**或仅提供"用户自装外部 unar/unrar 工具"的适配器，不静默降级。
+1. **默认分发（官方二进制/安装包）**：RAR 只读；读取后端优先 `rars`（Apache-2.0），**需通过 Spike S-10 的四项门槛**：①兼容性（RAR3/4/5/7、固实、加密、分卷、损坏包；与 WinRAR/7-Zip 样本比对，正确率 ≥99% 且无静默错误）；②许可与来源核对（crate LICENSE 与仓库 LICENSE 一致、贡献者/代码来源可追溯、非 UnRAR 派生）；③纯 Rust 声明验证（`cargo tree` 无 C/C++ 构建依赖、可复现构建）；④算法/专利与法务签署意见（RAR 算法专有；rars 自述独立实现需法务确认可分发）。**四项全部通过才进 P1 默认构建**；任一未通过，默认分发**不提供 RAR 读取**（GUI 对 RAR 显示"此格式需可选组件，未随附"）或仅提供"用户自装外部工具的适配器"，不静默降级、不把 RAR 计为已支持格式。
 2. **可选受限组件**：`unrar` 0.5.8 放在独立 crate/feature `format-rar-unrar`，**不在默认发行构建中启用**；启用构建须：随包附 UnRAR 许可文本、在 README 与源代码注释写明"不得用于开发 RAR 兼容压缩器"、法务确认；不在默认安装器/商店包内。
 3. **RAR 写入不进入 P0/P1/P2 产品范围**（rars writer 不暴露给用户；如未来考虑，需单独法务评估与兼容性测试）。
 4. `unar`（crates.io）不选用；The Unarchiver `unar` 命令行若用作外部回退，许可证与分发方式需另核 [待验证]。
@@ -188,17 +191,19 @@ CPUI 不自行打包；官方 `docs/distribution.md` 使用 **cargo-packager**�
 
 | 公告 | 级别 | 内容 | 修复版本 | 来源 |
 |---|---|---|---|---|
-| **RUSTSEC-2026-0369**（2026-10-17 发布） | **9.1 CRITICAL** | `ZipStreamReader::extract()`/`ZipArchive::extract()` 通过符号链接应用 Unix 权限，未限制目标在解压目录内（权限提升） | **>= 9.0.0** | [A] [rustsec.org](https://rustsec.org/advisories/RUSTSEC-2026-0369.html) |
-| RUSTSEC-2026-0545 | MEDIUM | AES 条目未校验认证码（A 评审基线） | 待核实 | [B] review-framework.md |
-| RUSTSEC-2026-0546 | HIGH | `extract()` 经绝对/链式符号链接写到目标外（A 评审基线） | 待核实 | [B] 同上 |
-| RUSTSEC-2026-0368 | HIGH | `extract()` 创建指向目标外的符号链接 | 待核实 | [B] 同上 |
-| RUSTSEC-2026-0367 | HIGH | `extract()` 保留 SUID/SGID 位提权 | 待核实 | [B] 同上 |
-| RUSTSEC-2026-0429 | HIGH | 大声明 size 符号链接导致 abort | 待核实 | [B] 同上 |
-| RUSTSEC-2026-0547 | — | legacy-zip Shrink/Reduce/Implode 预分配 DoS（CVE-2026-115907） | 待核实（基线记 >=9.0.0） | [B] 同上 |
-| RUSTSEC-2026-0548 | — | 本地头名与中央目录名不一致 | 待核实 | [B] 同上 |
-| RUSTSEC-2025-0168 | HIGH | 路径规范化错误导致任意文件写 | 待核实 | [B] 同上 |
+| 公告（发布日） | 级别 | 内容 | 修复版本 | 来源 |
+|---|---|---|---|---|
+| RUSTSEC-2025-0168（2025-03-16） | HIGH | `zip` 路径规范化错误导致任意文件写（unaffected `<1.3.0`） | `>= 2.3.0` | [A] RustSec advisory-db（评审员 2026-12-29 抓取）；[rustsec.org](https://rustsec.org/advisories/RUSTSEC-2025-0168.html) |
+| **RUSTSEC-2026-0369**（**2026-10-10**） | **9.1 CRITICAL** | `ZipStreamReader::extract()`/`ZipArchive::extract()` 通过符号链接应用 Unix 权限，未限制目标在解压目录内（权限提升） | `>= 9.0.0` | [A] [rustsec.org](https://rustsec.org/advisories/RUSTSEC-2026-0369.html)；本文件 v1 误记发布日期 10-17，已按评审员抓取更正 |
+| RUSTSEC-2026-0367（2026-10-09） | HIGH | `extract()` 保留 SUID/SGID 位提权 | `>= 9.0.0` | [A] RustSec advisory-db（评审员抓取） |
+| RUSTSEC-2026-0368（2026-10-09） | HIGH | `extract()` 创建指向目标外的符号链接 | `>= 9.0.0` | [A] 同上 |
+| RUSTSEC-2026-0429（2026-10-22） | HIGH | 大声明 size 符号链接导致 abort | `>= 9.0.0` | [A] 同上 |
+| RUSTSEC-2026-0546（2026-10-22） | HIGH | `extract()` 经绝对/链式符号链接写到目标外（unaffected `<7.2.0`） | `>= 9.0.0` | [A] 同上 |
+| RUSTSEC-2026-0547（2026-10-22） | HIGH | legacy-zip Shrink/Reduce/Implode 预分配 DoS（CVE-2026-115907；unaffected `<5.1.0`；由 `legacy-zip` 特性面引入，默认关闭） | `>= 9.0.0` | [A] 同上 |
+| **RUSTSEC-2026-0548**（**2026-10-17**） | HIGH | 本地头文件名与中央目录文件名不一致（解析差异） | **`>= 9.0.5`** | [A] 同上；**安全下限以本条为最严：`>= 9.0.5`** |
+| RUSTSEC-2026-0545 | MEDIUM | AES 条目未校验认证码（评审基线记 MEDIUM） | **待核实**（本次未抓到 advisory 详情） | [B] review-framework.md；[待验证]：实现前读 [RustSec 一手页](https://rustsec.org/advisories/RUSTSEC-2026-0545.html) 或本地 advisory-db 补全；锁 9.10.1 并按最新 advisory 复跑 `cargo-audit` |
 
-**结论**：即便使用修复版 `zip`，产品层**也不调用 `extract()`**，而是自己消费每个 entry 的受限读取流并写入我们自己验证过的目标路径；锁 `zip >= 9.0.0`（推荐 9.10.1）并复跑 `cargo-audit`。其余公告逐条在实现前核实（Spike S-11/CI 自动）。
+**结论**：即便使用修复版 `zip`，产品层**也不调用 `extract()`/`extract_file()`/`extract_unwrapped()`**，而是自己消费每个 entry 的受限读取流并写入我们自己验证过的目标路径；安全下限 **`zip >= 9.0.5`**、锁定 **`= 9.10.1`**，`cargo-audit`/`cargo-deny` 进 CI。上表除 0545 外的 8 条修复版本均已按评审员 2026-12-29 抓取的 RustSec advisory-db 逐条填全；0545 保留为待核实项，不得在文档中写成已核实。
 
 ### 2.6 7z 写入策略对比与决定
 
@@ -227,9 +232,9 @@ CPUI 不自行打包；官方 `docs/distribution.md` 使用 **cargo-packager**�
 | **S-5** | macOS 文件关联打开 | 检查 SingleInstance/desktop 能力边界；验证 `open -a`/Dock drop 事件方案 | 双击 `.zip`/拖 Dock 能打开目标归档；失败则登记为已知缺口并设 P1 |
 | **S-6** | 无障碍 | NVDA/VoiceOver/Orca 读 Table 行与选择状态；键盘全流程 | 主要任务可仅键盘完成；行名称/选中态可读 |
 | **S-7** | 系统托盘/单实例 | `cpui-desktop` 0.4.3 在三平台；GNOME 无扩展时 | 可选功能；托盘缺失时降级不崩溃 |
-| **S-8** | 解压安全管道与编码器后端 | Zip 炸弹/路径穿越/符号链接/ADS 样本；flate2 rust_backend 与 zlib-rs、zstd C vs rust-backend、bzip2 后端 | 恶意样本 100% 被拦截；基准数据（解压/压缩 MB/s、RSS）；后端选定 |
+| **S-8** | 解压安全管道与编码器后端 | Zip 炸弹/路径穿越/符号链接/ADS 样本；flate2 rust_backend 与 zlib-rs、zstd C vs `zstd/rust-backend` vs 独立 `zstd-rs` 0.1.0、bzip2 纯 Rust（libbz2-rs-sys）正确性与性能 | 恶意样本 100% 被拦截；基准数据（解压/压缩 MB/s、RSS）；后端选定 |
 | **S-9** | 7z 互通与能力 | 与 7-Zip 26.06/Bandizip 生成的 LZMA2/AES/solid/多卷/加密头包互测；7z 创建后由两者打开；性能对比 | P0 必需场景 100% 互通；未覆盖能力有明确降级/禁用策略 |
-| **S-10** | RAR 读取兼容性 | `rars` vs `unrar`（对照）对 RAR3/4/5/7、固实、加密、分卷、损坏包样本；校验和 | 正确率 ≥99% 且无静默错误；失败时明确报错；决定默认 RAR 读取是否上线 |
+| **S-10** | RAR 读取入门槛（四项，缺一不进默认构建） | ①兼容性：`rars` vs `unrar`（对照）对 RAR3/4/5/7、固实、加密、分卷、损坏包样本，校验和；②许可与来源：crate LICENSE 与仓库 LICENSE、提交者/代码来源、非 UnRAR 派生；③纯 Rust：`cargo tree` 无 C/C++ 构建依赖；④法务/专利：算法专有与分发意见 | 四项全过：兼容性 ≥99% 且无静默错误、许可来源核对通过、纯 Rust 验证通过、法务签署意见；任一未过 → 默认构建不含 RAR 读取（显示"未随附"），不使用 `unrar` 顶替 |
 | **S-11** | 依赖安全审计 | `cargo-audit`/`cargo-deny` 对锁文件跑一遍；核对 zip 全部 2026 公告修复版本；C 库 CVE 订阅 | 0 个 unpatched 高/危；许可白名单通过 |
 | **S-12** | 性能基线（相对竞品） | ZIP/7z 压缩与解压吞吐、CPU、RSS、取消延迟（1 GiB 数据集）对比 7-Zip/Bandizip/NanaZip（同机） | 解压吞吐 ≥ 7-Zip 的 70%；取消 ≤ 100 ms；峰值内存可控（主设计细化） |
 | **S-13** | 打包与签名 | cargo-packager 产物在干净虚拟机启动；macOS 公证；Windows 签名/SmartScreen；Linux glibc 2.28 构建 | 三平台安装包可启动并完成打开归档冒烟 |
@@ -246,10 +251,10 @@ CPUI 不自行打包；官方 `docs/distribution.md` 使用 **cargo-packager**�
 |---|---|---|
 | CPUI / cpui-desktop | Apache-2.0 + NOTICE | 随分发保留 LICENSE + NOTICE（Winc 归属）；衍生分发改名、不用 CPUI logo；"About/第三方许可"页可查 |
 | zip / flate2 / lzma-rust2 / lz4_flex / sevenz-rust2 / rars | MIT 或 Apache-2.0 | 保留版权/许可；Apache-2.0 保留 NOTICE（如上游提供）；`cargo-about` 生成清单 |
-| zstd（C）/ bzip2（C） | BSD-3-Clause / MIT OR Apache-2.0 | 静态编译进二进制时仍须附 BSD/MIT 声明；记录 C 源码版本 |
+| zstd（C，zstd-sys 内嵌）/ libbz2-rs-sys（纯 Rust） | BSD-3-Clause / MIT OR Apache-2.0（bzip2 封装）+ bzip2-1.0.6（libbz2-rs-sys 自身许可） | 包装器许可 ≠ 底层许可：zstd 随包静态编译 C 源码须附 BSD 声明并记录 zstd C 版本；**bzip2 默认路径为纯 Rust `libbz2-rs-sys`，须随包附其 `bzip2-1.0.6` 许可文本与署名**；若启用 `bzip2-sys`（C）则另附 C libbz2 声明 |
 | unrar（可选） | UnRAR restriction | 不进默认分发；文档与源码注释双声明"不得用于开发 RAR 兼容压缩器"；随包附 UnRAR 许可；法务复核 |
 | 7-Zip（仅可选外部后端） | LGPL2.1+ / BSD / unRAR restriction 片段 | 不静态链接进主二进制；动态加载或独立进程；随附许可与源码获取指引 |
-| rars | Apache-2.0 | 纯 Rust；RAR 写入不开放；若开放需另行法务评估 |
+| rars | Apache-2.0（[待法务核对] LICENSE 文本/贡献者来源） | 自述纯 Rust（S-10 验证）；RAR 写入不开放；若开放需另行法务评估；**包装器/仓库许可 ≠ 算法许可**：S-10 第④项须有法务对 RAR 专有算法与分发边界的签署意见 |
 
 ### 4.2 打包与签名
 
@@ -265,7 +270,7 @@ CPUI 不自行打包；官方 `docs/distribution.md` 使用 **cargo-packager**�
 2. **`unar` 混淆**：crates.io 的 `unar` 0.1.2 是 unix `ar` 工具（2021 停更），与 The Unarchiver 的 `unar` CLI 无关；不能用它解压 RAR。A 的 §8.1 未列 `unar`，但 §11.2 第 12 项问"The Unarchiver 的 unar 与 RAR 支持"，需在修订时明确区分。
 3. **`deflate64`**：A §8.1/§8.2 的默认特性清单正确——`deflate64` 是 `zip` 9.10.1 的默认特性（源码 `Cargo.toml` 核对，2026-12-30）。本预研 v1.0 曾误称"未见"，此处更正。
 4. **CPUI 拖放**：A §9.2 称"控件列表中没有独立 Drag & Drop 控件，Ziplyn 的拖放是自实现（DragOut）"——CPUI 0.4.x 官方已提供 `DragOut`（0.4.1 增加 `files_later`）与 dropped files 输入，不是 Ziplyn 自造；但 0.4.3 中 `files_later` 的 `prepare` 在窗口线程同步执行，仍需要按 Spike S-4 验证。A 的结论"需实测"采纳，事实表述需更新。
-5. **bzip2 后端**：crates.io `bzip2` 0.6.1 feature 仅 `bzip2-sys/default/static`，默认是 C；`zip` 9.10.1 的 `bzip2-rs` 特性实际启用 `bzip2/bzip2-sys`（C），**不是纯 Rust 路径**（源码 `Cargo.toml` 核对，2026-12-30）。本预研 v1.0 误称其为纯 Rust 路径，此处更正。设计按"标准版 C 后端 + `pure-rust` 档关闭 bzip2"处理；S-8 复核上游是否新增纯 Rust 后端。
+5. **bzip2 后端（二次更正，最终口径）**：`bzip2` 0.6.1 `default = ["dep:libbz2-rs-sys"]`，`libbz2-rs-sys` 是纯 Rust 重实现（许可 bzip2-1.0.6）；`zip` 默认特性 `bzip2` → `bzip2/default` → **纯 Rust**；名为 `bzip2-rs` 的特性才启用 `bzip2/bzip2-sys`（C）。本预研 v1.0 称"`bzip2-rs` 是纯 Rust 路径"、v1.1 称"默认是 C"均误，现按 2026-12-30 下载 `bzip2` 0.6.1 源码包核对结果更正（评审员同日独立复核一致）。设计改为：**标准版与 `pure-rust` 档均用默认 `bzip2` 特性（纯 Rust），禁止 `bzip2-rs`**；`pure-rust` 档唯一需关闭/替换的是 zstd（待 S-8）。
 6. **CPUI API/平台**：补充 `FileDialog::open_files/open_folder/save_file`、Linux portal/zenity/kdialog 回退、`cpui-desktop` 单实例/托盘、macOS 文件关联缺口、cargo-packager 全流程与许可清单要求（A 已覆盖部分，主设计补齐）。
 
 ---
@@ -276,18 +281,19 @@ CPUI 不自行打包；官方 `docs/distribution.md` 使用 **cargo-packager**�
 UI 壳            cpui = "=0.4.3"（+ cpui-desktop 0.4.3 可选）        Apache-2.0
 应用/编排        自研 archive-app（命令/任务/事件/视图模型，无 UI 类型）
 核心/容器        自研 archive-core + archive-format                 —
-ZIP              zip 9.10.1（default-features=false + 显式特性）+ flate2 1.2.0
-                 + lzma-rust2 0.27 + lz4_flex 1.0.1
-                 + zstd 0.14.6(C，待验 rust-backend) + bzip2 0.6.1(C)  MIT/Apache/BSD-3
+ZIP              zip =9.10.1（default-features=false + 显式特性）+ flate2 1.2.0（纯 Rust）
+                 + lzma-rust2 0.27（纯 Rust）+ lz4_flex 1.0.1（纯 Rust）
+                 + bzip2 0.6.1（默认纯 Rust libbz2-rs-sys）            MIT/Apache/BSD-3/bzip2-1.0.6
+                 + zstd 0.14.6（标准版 C；pure-rust 档待 S-8 换 rust-backend 或关闭）
 7z               sevenz-rust2 0.30.0（纯 Rust，MSRV 1.93）           Apache-2.0
-TAR              tar（版本/许可待核查）                              待验证
+TAR              tar 0.4.47（纯 Rust）                                MIT OR Apache-2.0
 RAR 读取(默认)    rars 0.13.6（通过 S-10 后）                         Apache-2.0
 RAR 读取(可选)    unrar 0.5.8（C++，UnRAR restriction，不进默认分发）  MIT/Apache + UnRAR
 安全/平台        自研 archive-security + archive-platform（无 CPUI、无格式库类型）
 ```
 
 - 统一 MSRV：**Rust 1.93+**（因 `sevenz-rust2` 0.30.0；若需降级 MSRV，只能降级 sevenz-rust2，需重新评估，不优先）。
-- 依赖引入规则：默认构建不启用 `unrar`；不启用 `zip` 的 `legacy-zip`；未核查许可证的 crate 不得进 `Cargo.toml`（候选 `tar`、`ppmd-rust`、`deflate64`、`zopfli` 等在下一次修订补齐）。
+- 依赖引入规则：默认构建不启用 `unrar`；不启用 `zip` 的 `legacy-zip`、`bzip2-rs`；标准版与 `pure-rust` 档的唯一后端差异是 zstd（`libbz2-rs-sys` 纯 Rust 已核实）；`tar`、`ppmd-rust`、`deflate64`、`zopfli` 已于 2026-12-30 补齐版本/许可（见 §2.1），`libbz2-rs-sys` 许可文本与 `zstd-rs` 可用性保留为待验证。
 
 ---
 
@@ -333,6 +339,9 @@ RAR 读取(可选)    unrar 0.5.8（C++，UnRAR restriction，不进默认分发
 | Z-23 | slint crates.io（1.19.1） | https://crates.io/crates/slint | A（许可待核） |
 | R-01 | 评审框架 `review/review-framework.md`（zip 多条 RustSec、unRAR 边界、AC 清单） | 本地：D:\Code\ZIP\review\review-framework.md | B |
 | A-01 | 分析员 A v1 `docs/analysis-a/competitor-analysis.md`（竞品/许可/生态/CPUI 专项） | 本地分支 docs/analysis-a（m00165 报告 HEAD c719bc8） | B |
+| Z-24 | `bzip2` 0.6.1 源码包 Cargo.toml（`default=["dep:libbz2-rs-sys"]`、`bzip2-sys` 可选）与 `libbz2-rs-sys` 0.2.8 crates.io（许可 bzip2-1.0.6、MSRV 1.82） | https://crates.io/crates/libbz2-rs-sys | A（2026-12-30 下载核对） |
+| Z-25 | `tar` 0.4.47 / `ppmd-rust` 1.6.0 / `deflate64` 0.1.12 / `zopfli` 0.8.4 crates.io 元数据 | https://crates.io/crates/tar 等 | A（2026-12-30 核） |
+| Z-26 | RustSec advisory-db 抓取（2025-0168、2026-0367/0368/0369/0429/0546/0547/0548 修复版本） | 本地 review/tech-research-review.md（评审员 2026-12-29 抓取） | B |
 
 ---
 
@@ -342,6 +351,7 @@ RAR 读取(可选)    unrar 0.5.8（C++，UnRAR restriction，不进默认分发
 |---|---|---|---|
 | v1.0 | 2026-12-29 | 首次提交：CPUI 评估与决策表；压缩库矩阵（zip/flate2/zstd/lzma/liblzma/bzip2/lz4/sevenz-rust/sevenz-rust2/unrar/unar/rars）；7z 写入策略；RAR 边界；安全/性能 Spike；许可与分发约束；对分析员 A v1 的事实校正 | 见 §6 链接 |
 | v1.1 | 2026-12-30 | 核对 `zip` 9.10.1 源码包 `Cargo.toml`：更正 §0.4、§2.1、§2.2、§4.3-3/5 关于 `deflate64`（确认在默认特性）与 `bzip2-rs`（实际启用 `bzip2/bzip2-sys` C 后端，非纯 Rust 路径）的表述；§5 组合改为 `default-features = false` + 显式特性，区分为标准版与 `pure-rust` 档 | zip 9.10.1 crates.io 源码包 Cargo.toml（2026-12-30 下载核对） |
+| v1.2 | 2026-12-30 | 吸收评审员 `review/tech-research-review.md` 与 2026-12-30 更正：①zip 安全下限改 **>=9.0.5**（RUSTSEC-2026-0548），锁 `=9.10.1`，§2.5 表 9 条逐条填修复版本/日期（0369=2026-10-10；0545 仍待核实）；②bzip2 后端最终口径：默认 `bzip2`→`libbz2-rs-sys` 纯 Rust，`bzip2-rs`=C 禁用，标准版/`pure-rust` 档均用纯 Rust bzip2，仅 zstd 为档位差异；③符号链接口径统一为「不创建任何链接条目，全阶段默认拒绝」（§0.3）；④`rars` S-10 增四项门槛（兼容性/许可来源/纯 Rust 验证/法务签署）；⑤补齐 `tar`、`ppmd-rust`、`deflate64`、`zopfli`、`libbz2-rs-sys` 版本与许可；⑥许可表区分包装器许可与底层许可 | 评审员 review/tech-research-review.md（8e0110f）；bzip2 0.6.1 源码 Cargo.toml（2026-12-30 下载核对）；crates.io API（2026-12-30） |
 
 ---
 

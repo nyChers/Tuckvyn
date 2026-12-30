@@ -1,264 +1,407 @@
-# 竞品分析（分析员 B · 独立 v1）
+# 竞品分析 v2（独立 + 交叉评审后修订）：Rust 跨平台桌面压缩工具（替代 Bandizip 方向）
 
-- 文档分支：`docs/analysis-b`（worktree：`D:\Code\ZIP\.worktrees\analysis-b`）
-- 议题：用 Rust 构建跨平台桌面压缩工具，替代 Bandizip——竞品、定价、许可、生态与机会判断
-- 访问/取证日期：**2026-12-29**（除注明外，所有链接均于该日访问）
-- 独立性声明：本文在未阅读分析员 A 草稿、架构师设计的前提下完成；证据均来自官方页面、官方仓库/发布页、crates.io API、RustSec 公告库等一手或准一手来源。全部链接、访问日期与证据强度见 [evidence.md](./evidence.md)。
-- 标注约定：**事实**=有一手证据；**推断**=基于事实的判断；**轶事**=单条用户 issue/评论/评分，不代表普遍情况；**待验证**=本轮未取得可靠一手证据。
-
----
-
-## 1. 执行摘要与可行性判断
-
-**一句话结论：用 Rust 做跨平台桌面压缩工具在技术上可行，但“替代 Bandizip”不能靠做“又一个 7-Zip 皮肤”，而要靠三件事：现代跨平台 UI/工作流、安全可审计的解压写入层、诚实可持续的商业模式。**
-
-关键发现（均为事实，链接见 evidence）：
-
-1. **Bandizip 自己就是最强对标，也是移动靶。** 免费标准版含广告，Pro ¥199（单用户 5 台 PC），企业版 ¥133/台（2 台起）；Pro 的核心卖点正是去广告、压缩包内预览/修复、密码恢复等。一个月内发布 8.0 → 8.01 → 8.02 → 8.03（2026-12-10 ~ 12-20），且近几个版本连续修复安全漏洞。产品上它已支持压缩包内直接编辑 ZIP/ZIPX、Windows 11 新右键菜单、AES-256+文件名加密、40+ 解压格式（[E01–E05]）。
-2. **“免费 + 广告”是 Bandizip 最大的可攻击面。** 官方购买页文案明示“购买许可证以移除试用版中的广告”；这给新进入者留下“核心功能永久免费、绝无广告、可选买断/赞助”的定位空间。用户对广告的厌恶程度是推断，需问卷或商店评论抽样验证。
-3. **跨平台一致体验仍是空白。** 7-Zip、NanaZip、WinRAR、BreeZip、WinZip 基本以 Windows 为主；Keka、BetterZip 仅 macOS；PeaZip 真正跨平台但技术栈为 FreePascal/Lazarus；ZipLark/Ziplyn 是仅数月大的 Rust 新秀（GitHub 分别 ~36★ 和 ~128★，诞生于 2026 年年中/年末）。尚无“成熟 + 原生感 + 三平台一致”的 Rust 产品（推断，基于矩阵）。
-4. **Rust 生态足以支撑 MVP，但“纯 Rust”只对 ZIP/TAR/7z 主路径近似成立。** `zip`/`flate2`/`sevenz-rust2` 等可用；RAR 解压只能走 UnRAR C/C++ 绑定（`unrar` crate 明确是 C 库包装），RAR 创建受 UnRAR restriction 与 RAR 许可明确禁止；`xz2` 停更于 2022，`liblzma` 为接续分支；`zstd`/`lz4` 本质是 C 库绑定。2026 年 10 月 `zip` crate 一次性披露多枚 RustSec 漏洞（符号链接/权限/路径穿越/DoS/ZipCrypto 之外的 AES 认证问题），**说明“解压安全”必须由应用自身的写入层兜底，不能只信库的 `extract()`**。
-5. **许可与商标是硬约束，不是文档尾注。** 7-Zip 主体 LGPL 且部分代码带 unRAR restriction；NanaZip 为 MIT+7-Zip 许可+CC BY-ND 资源混合；WinRAR 为专有 EULA（40 天试用、单机许可、禁止克隆/逆向/用 UnRAR 重建 RAR 压缩）；Keka 仓库根目录未见 LICENSE 文件（本轮检查，许可状态待核实）。若我们 LGPL 链接、使用 UnRAR、或重命名/兼容 RAR，需要法务级审查。
-6. **赛道拥挤但仍有清晰机会点**：广告-free 的诚实免费、跨平台一致 + 原生壳集成、压缩包内“读-改-写”与快速预览、大归档/巨量条目性能与可取消、安全透明（签名发布、SBOM、更新通道）。详见第 7 节。
-
-**对“替代 Bandizip”的可行性判断：**
-
-| 维度 | 判断 | 依据 |
-|---|---|---|
-| 功能追平（ZIP/7z/TAR/RAR 读） | 2–4 人月可到“日常可用” | Rust 生态与现有新秀已验证基本能力；但 RAR 创建、修复、密码恢复、智能解压、40+ 格式的长尾需另行投入 |
-| Windows 壳集成与打包 | 难点被低估 | Win11 新右键菜单、MSIX/签名、单实例、更新通道都需要专门工程（Bandizip 8.0x 专门修右键菜单问题；NanaZip 同类 issue 有 51 条评论） |
-| 跨平台原生体验 | 有机会但 UI 框架有风险 | Ziplyn 已用 CPUI 0.4 验证 Windows/macOS/Linux 基本可用；CPUI 仍为 0.4.x（2026-11 才 0.1.0），API 变动风险高 |
-| 安全/合规 | 高门槛，也是差异化点 | `zip` crate RustSec 公告、7-Zip/Bandizip 高频 CVE 修复、各类许可限制 |
-| 商业可持续 | 待验证 | Bandizip 广告+Pro+企业版三线；2026 年用户对订阅制/广告容忍度需要实证 |
-
-> 结论：**“可用替代品”可行；“一年内全面替代 Bandizip 且纯 Rust”不可行**。建议以“三平台一致的免费无广告内核 + 可选买断 Pro（修复/批量/密码恢复等）+ 安全透明”切入。
+> 作者：竞品分析员 B（`docs/analysis-b` 分支，worktree `D:\Code\ZIP\.worktrees\analysis-b`）
+> 日期：v1 2026-12-29；v2 2026-12-30（Asia/Hong_Kong）　**初稿独立完成，未查看分析员 A 草稿**；v2 按评审员复审意见（`review/r1-re-review-b.md`）、Lead 交叉意见与评审员 crates.io 更正（m00371）修订，不参考 A 的正文结论作为事实依据（仅核对其公开数字并在 `review-notes.md` 提出质疑）。
+> 任务：tree `tree-7bd5188818922242` / task-2（v1）；后续 task-7（交叉评审）。相关文件：[evidence.md](./evidence.md)（证据清单与访问日期）、[REVISION.md](./REVISION.md)（修订记录与逐项回应）、[review-notes.md](./review-notes.md)（对 A v2/v3 与设计 v1 的评审意见）。
+> 证据标记：**[A]** 官方一手页面/源码/发布记录/API 本轮直接抓取（访问日期见证据表）；**[B]** 单一官方自述/二级来源，未复现；**[C]** 区分社区轶事/推断/未验证。**事实与推断分栏；无法验证写「待验证」。**
 
 ---
 
-## 2. 竞品总览（11 个核心竞品 + 1 个名称待核实项）
+## 1. 执行摘要与「替代 Bandizip」的可行性判断
 
-> “unarak”按本轮检索未找到可信一手页面/仓库，可能与 `unar`（The Unarchiver 命令行）或拼写误差有关，**不纳入核心矩阵**，见 §8 待验证项。
+### 1.1 一句话结论
 
-| # | 产品 | 开源/闭源 | 平台 | 最近动态（2026-12-29 观测） | 核心格式能力 | 许可 | 定价/广告模式 |
-|---|---|---|---|---|---|---|---|
-| 1 | **Bandizip** | 闭源 | Windows 10/11 x64/ARM64（另 macOS 版） | v8.03（2026-12-20）；12 月密集发布 8.0/8.01/8.02/8.03 | 压缩 ZIP/7Z/ZIPX/EXE/TAR/TGZ/LZH/ISO/GZ/XZ；解压 40+（含 RAR/RAR5、ALZ、EGG、CAB、ZSTD、LZ4） | 专有（EULA 待取证） | 标准版免费含广告；Pro ¥199；企业版 ¥133/台（≥2 台）；买页明示去广告 |
-| 2 | **7-Zip** | 开源 | Windows 为主（官方下载页另有 Linux/macOS 包，细节待复核） | 26.06（2026-11-06） | 7z/XZ/BZIP2/GZIP/TAR/ZIP 等；解压 RAR（受 UnRAR restriction 约束，不可借此做 RAR 压缩器） | LGPL（7z.dll 部分 unRAR restriction + BSD 等） | 免费、可商用 |
-| 3 | **ZipLark** | 开源 | Windows/macOS/Linux（Rust） | GitHub v0.7.0（2026-12-04）；官网显示 0.6.0，**版本不一致需注明** | 解压 ZIP/RAR/RAR5/7z/tar/ISO 及 tar.*；创建 ZIP(AES-256)/7z/tar；ZIP/7z/tar 支持压缩包内 `add/mv/rm`；分卷 `--split .001` | MIT（RAR 用官方 UnRAR C++） | 免费；桌面 + CLI + MCP 三形态 |
-| 4 | **Ziplyn** | 开源 | Windows/macOS/Linux（Rust + CPUI 0.4 + ziplark-core） | v1.1.1（2026-12-26）；仓库 2026-12-18 创建，~128★/6 fork | 自述 22 读 / 13 创建；RAR 只读（`unrar_sys`）；嵌套浏览、包内 grep、跨格式 diff、哈希校验 | MIT（NOTICE/THIRD_PARTY_LICENSES） | 免费；微信/支付宝捐助 |
-| 5 | **NanaZip** | 开源 | Windows 10 2004+/11 x64/ARM64（另有 Classic 版） | v7.0.1935.0（2026-12-18）；7.0 起滚动发布，同步 7-Zip 26.06 主线 | 继承 7-Zip + 7-Zip ZS + NSIS 变体；新增多种只读文件系统/格式（exFAT/ZFS/WOF/GGUF 等） | 自有代码 MIT；7-Zip 衍生部分 7-Zip License（含 unRAR restriction）；资源 CC BY-ND 4.0 | 免费开源；README 提及 Sponsor Edition（付费赞助版，价格待验证） |
-| 6 | **WinRAR** | 闭源 | Windows（另有 RAR for macOS/Linux/Android/FreeBSD，官方下载页 7.30） | WinRAR 7.30 / RAR 7.30（下载页） | RAR、ZIP 等（官网首页口径“opens RAR and ZIP files”） | 专有 EULA（经 rarlab.com 取得） | 40 天试用；单机许可/批量许可；价格页 404/动态，数值待验证 |
-| 7 | **PeaZip** | 开源 | Windows/Linux/macOS/BSD（FreePascal/Lazarus） | v11.5.0；仓库推送 2026-12-23；~8,376★ | 200+ 解压格式；创建 7Z/ARC/Brotli/BZ2/GZ/PEA/TAR/WIM/Zstandard/ZIP；RAR 创建需系统已装 WinRAR；RAR/RAR5 解压内置 | LGPLv3（文档 GNU FDL） | 免费、无广告、无数据收集；可捐赠 |
-| 8 | **BreeZip** | 闭源 | Windows 10/11（Microsoft Store，应用名 “ZIP RAR & 7Z”） | 商店元数据构建 2026-12-04；评分 4.4/824 人 | 解压 RAR/ZIP/7z/ISO/Bzip2/Gzip/TAR/XZ 等；图形化创建；RAR 转 ZIP；RAR Opener | 专有 | 免费 + 内购：Premium 订阅 $9.99/年 或买断 $19.99；Premium 含修复、包内照片预览、去广告、最多 10 台设备等 |
-| 9 | **WinZip** | 闭源 | Windows（其他平台本轮未取证） | 定价页在售；版本号本轮未取证 | 压缩/解压/保护/分享（官方定价页口径）；Pro/Ultimate 的备份与安全套件 | 专有 | 订阅制：Standard/Pro/Ultimate 三档，按年计费；企业版询价；免费试用；**具体价格由页面动态加载，数值待验证** |
-| 10 | **Keka** | 开源（仓库根目录未见 LICENSE 文件） | macOS（另有 iOS） | v1.6.8；仓库推送 2026-11-09；~7,848★ | 创建 7Z/ZIP/TAR/GZIP/BZIP2/XZ/LZIP/DMG/ISO/BROTLI/ZSTD/LRZIP/AAR/WIM（官网另列 “RAR (how to?)”，是否需外部工具待核）；解压 30+ 含 RAR/ZIPX/CAB/MSI/APK/APPX 等 | 许可待验证 | 官网免费下载；App Store 购买视为支持开发，与官网版功能相同；可捐赠 |
-| 11 | **BetterZip** | 闭源 | macOS | BetterZip 6（官网 © 2006–2026） | 官网口径：Open, browse, and build archives；支持 Mac 元数据清理、Finder/Quick Look 预览（免许可证可用）；完整格式清单本轮未取 | 专有 | Buy – **$35**（一次买断/升级条款未取证） |
-| — | **unarak** | — | — | 未找到 | — | — | **待验证**：疑为 `unar`/The Unarchiver 或拼写误差 |
+**可行，但应是「在核心场景上替代 + 体验差异」，而非逐个功能复刻 Bandizip Pro。** 竞品证据显示：Bandizip 的护城河是 Windows 上的格式广度（解压 40+ 格式、ZIPX、ALZ/EGG 等）与 Pro 增值能力（修复、密码恢复、杀毒、图像预览），以及成熟的壳集成；其明确短板只有 Windows-only、闭源、广告/付费墙（购买页事实 + 版本历史多次安全修复）。本文档与 A 的独立分析共同指向：**Rust 生态已足够支撑 ZIP/TAR/GZIP/BZIP2/XZ/Zstandard/LZ4/7z 核心读写（多数为纯 Rust 实现）；C 绑定可收敛到 zstd（默认）与 opt-in 的 UnRAR/7-Zip C++**；CPUI 的可行佐证是 Ziplyn/ZipLark 等年轻项目（但**样本不能当作成熟度证明**）。真正的障碍是：CPUI 的生产成熟度（100k 行列表、拖放/拖出、IME、三平台打包）、解析器安全、RAR 法律边界与用户迁移意愿（H1）——全部需要 Spike 或用户研究关闭，本轮无法证实。
+
+### 1.2 关键判断（J1–J6）
+
+| ID | 判断 | 证据 | 强度 | 说明 |
+|---|---|---|---|---|
+| J1 | Bandizip 是「体验标杆 + 闭源商业免费增值」；中文购买页 Pro **¥199**（一次性买断，许可政策为永久许可、单用户最多 5 台 PC），英文购买页 **US$30**，企业版 **¥133/台**（2 台起）；购买页明确「Buy a license to remove the ads in the trial edition」 | E02、E03、E05 官网页面（2026-12-29） | A（页面事实）；中（「用户因广告/付费墙流失」的推断） | 价格与文案为地区/日期快照；A 网页与中文购买页口径差异需并列 |
+| J2 | 7-Zip/NanaZip 是「免费无广告 + 强格式/壳集成」，但继承的 UnRAR restriction 与（NanaZip）图标资源的 CC BY-ND 使**不能直接作为代码/品牌底座** | E06/E07（LGPL+unRAR restriction+BSD）；E10/E11（NanaZip 许可为自有 MIT + 7-Zip License + 资源 CC BY-ND 4.0） | A | 使用其代码/图标前需法律评估；作为兼容性对照最稳妥 |
+| J3 | ZipLark（zhitongblog/ziplark）是「安全默认 + 包内编辑 + CLI/MCP」的先行者；Ziplyn（Astral-Yang/ziplyn）是「Rust+CPUI+复用 ziplark-core」的可运行样本。两者都年轻、缓存/稳定性证据不足，不能证明 CPUI 生产就绪或工期 | E12/E13/E40/E41：ZipLark 36★/1 fork（2026-12-29 API），2026-06-15 创建，MIT，Tauri 2，CLI+MCP；Ziplyn 128★/6 fork，2026-12-18 创建，v1.1.1（2026-12-26），MIT，CPUI 0.4 | 强（仓库元数据/自述）；弱（成熟度与性能未复现） | 「8 天/10 天」只说明存在可运行产物与生态可组合，**不是工期证据**；ZipLark 官网 0.6.0 与 GitHub v0.7.0 不一致，见 E37 |
+| J4 | RAR 写入不进产品范围：理由不是「法律明确禁止独立实现」（WinRAR EULA 只约束其使用者；UnRAR restriction 约束 UnRAR 派生代码），而是成熟度 + 专有算法/商标/法务待评估。`rars` 0.13.6 自述纯 Rust、可读/提取/写/修复（Apache-2.0，2026-05 创建），但**默认特性含 `write`**，默认依赖即编译写入器代码，须 `default-features = false`；未达 S-10 门槛 | E29、E12/E13（ZipLark/Ziplyn 均以 UnRAR 系只读）、E07；`rars` crates.io features 字段（E38，2026-12-30 复核：`default = ["write","parallel","recovery","encryption","cjk-names"]`） | A（UnRAR 文字/features）；中（rars 自述）；推断（产品范围） | 读取候选：`rars`（纯 Rust、Apache-2.0，须关闭 write）或 opt-in `unrar`；均须过兼容/许可/来源/法务四门槛（S-10）；RAR 写入不开放 |
+| J5 | Rust 压缩生态可覆盖主流格式的纯 Rust 优先路线：**默认构建中唯一 C 依赖是 zstd（zstd-sys）**；bzip2 默认已是纯 Rust（`libbz2-rs-sys`）；XZ/LZMA 用 `lzma-rust2`；DEFLATE 用 miniz_oxide/zlib-rs；7z 用 `sevenz-rust2` 0.30（默认特性均为纯 Rust 依赖，zstd 可选为 C） | E33/E34/E35/E39/E43/E44/E52（crates.io API 2026-12-30）＋评审员更正 m00371 | A（版本/依赖特性）/中（上游实现稳定性未实测） | `liblzma`/`xz2` 均非本项目主路径：xz2 为 C 绑定；liblzma 0.4.9 自述 Rust 实现但未核依赖树 → 待核 |
+| J6 | 必须把「解压路径安全」当作一等功能：`zip` crate 2025–2026 有 9 条 RustSec 公告（多条直接针对 `extract()`；0545 影响 AES 条目读取 `by_name_decrypt`，修复 ≥9.0.0；0548 修复 ≥9.0.5 且为**默认关闭的 opt-in** `enforce_header_consistency(true)`；0547 仅 `legacy-zip`）；Bandizip 2025–2026 有多次 CVE/KVE 安全修复 | E30/E32（RustSec，B 2026-12-30 复核 0548/0545 原文）；E03（Bandizip 版本历史 [A]，具体 CVE 编号 A 文档已列，B 未逐条复核） | A（公告存在与数量）/中（Bandizip CVE 编号） | 锁定 `zip >= 9.0.5`（推荐 9.10.1）；不调用 `extract()`；若用 `ZipStreamReader`/`ZipArchive` 必须显式 `enforce_header_consistency(true)`/`validate_header_consistency()`；安全写回器 + 限额 + 拒绝链接（P0 见 §7.2） |
+
+### 1.3 可行性分解（证据→风险→含义）
+
+| 维度 | 现状（证据） | 可行性 | 主要缺口/待验证 |
+|---|---|---|---|
+| 核心格式（ZIP/7z/TAR/GZ/单流） | ZIP：`zip` 9.10.1 MIT（E31）；7z：`sevenz-rust2` 0.30.0 Apache-2.0（E37）；Rust 流式（E33/E35/E39） | 高（有能力），中（质量未实测） | 互读测试（7-Zip 26.06/Bandizip 8.03/WinRAR 7.30）、AES-256/固实块/加密头、性能基准 |
+| 跨平台 UI | CPUI 0.4.3 Apache-2.0、纯 CPU 渲染、Win/macOS/Linux 已验证（团队转述 E36）；Ziplyn 用 CPUI 实现多格式管理器（E13） | 中 | 100k 行列表、拖入/拖出（DragOut prepare 同步）、文件对话框、IME、打包/签名/公证（S-1..S-7、S-13） |
+| 免费/无广告/安全默认定位 | Bandizip 购买页去广告文案 E02；7-Zip/PeaZip/NanaZip 免费无广告 E06/E11/E14；ZipLark/Ziplyn 自述安全默认 E12/E13 | 中（差异化存在），弱（迁移意愿 H1） | 用户是否因广告/付费墙迁移未验证（仅轶事） |
+| 分发/许可 | 纯 Rust + 宽松许可为主；C 绑定仅 zstd 默认（BSD 系）；RAR 走 `rars` 可避 UnRAR restriction，但成熟度/法务未过 | 中–高 | `rars` S-10；bzip2-1.0.6/BSD 声明随包；图标/名称/商标检索 |
+| 商业模式 | 2026-12 快照：Bandizip Pro ¥199/永久 5 台；BreeZip Premium $9.99/年 或 $19.99 买断；WinRAR 40 天试用；WinZip 三档年度订阅（金额未取得）；Keka macOS 付费；7-Zip/PeaZip/NanaZip 免费 | 本阶段不定价 | 定价研究留到 H1 之后 |
+
+### 1.4 结论（边界）
+
+- **可以替代的是**：Windows 上 Bandizip 免费版用户日常的「ZIP/7z/TAR 读写、拖放、右键（P1）、密码（AES-256）、中文文件名、批处理」；并以 **三平台一致 + 安全默认 + 免费无广告** 形成跨平台差异化。
+- **不追的是**：Bandizip Pro 的修复/密码恢复/杀毒/图像预览、40+ 长尾格式、ZIPX 写、RAR 写、移动端、企业 DLP。
+- **决定成败的不是格式数量**，而是（1）CPUI 三平台体验能否达到日常可用；（2）安全写回器与格式库质量；（3）用户是否真的愿意迁移（H1）。
 
 ---
 
-## 3. 功能矩阵
+## 2. 竞品逐项分析（事实为主）
 
-图例：✅ 官方能力（有证据）；◐ 部分支持/有条件；❓ 本轮未取证（不得推断为无）；— 不适用。
+> 统一维度：开源/闭源 · 平台 · 维护活跃度 · 核心格式 · 压缩/解压 · 预览 · 右键/壳集成 · 批处理 · 包内编辑 · 密码/加密 · 修复 · 广告/付费模式。引用 E 编号见 `evidence.md`。
 
-| 能力 | Bandizip | 7-Zip | ZipLark | Ziplyn | NanaZip | WinRAR | PeaZip | BreeZip | WinZip | Keka | BetterZip |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 跨平台（≥2 桌面 OS） | ◐ Win + macOS 版 | ◐ Windows 主，Linux/macOS 包待核 | ✅ | ✅ | ❌ Windows | ◐ Win + macOS/Linux/Android/BSD 构建 | ✅ | ❌ Windows | ◐ Windows 主，其它待核 | ◐ macOS/iOS | ❌ macOS |
-| 压缩创建 | ✅ | ✅ | ✅ ZIP/7z/tar | ✅ 13 种（自述） | ✅ | ✅ RAR/ZIP | ✅ 10 类 | ✅ GUI 创建 | ✅ | ✅ 多种 | ✅ |
-| 解压 | ✅ 40+ | ✅ 多格式 | ✅ | ✅ 22 种（自述） | ✅ + 多种只读 FS/格式 | ✅ | ✅ 200+ | ✅ | ✅ | ✅ 30+ | ✅ |
-| 预览（不解压） | ✅ 包内图像预览（Pro）、ZIP/ZIPX 文档内直接编辑 | ❓（核心为文件管理器式列表） | ❓（本轮未取） | ✅ 文本/PNG/JPEG/WebP/十六进制；嵌套下钻 | ❓ | ❓ | ✅（文档/图像预览说明见官网功能） | ✅ 包内照片预览属 Premium | ❓ | ❓（官网强调拖拽） | ✅ Finder Quick Look / 预览窗格（免许可证） |
-| 包内编辑（增删改） | ✅ 直接编辑 ZIP/ZIPX 内文档并写回 | ❓ | ✅ ZIP/7z/tar `add/mv/rm` | ❓（issue 提及希望改分卷大小等） | ❓ | ❓ | ◐ 转换/搜索/书签，非通用就地编辑 | ❓ | ❓ | ❓ | ◐ browse/build（“build”不等同就地改） |
-| 右键/壳集成 | ✅ 经典 + Win11 新菜单、自定义菜单 | ✅ 资源管理器右键 | ◐ 桌面端壳集成本轮未取证 | ✅ 资源管理器右键分组、可选右键预览 | ✅ Store 安装 + Win11 菜单（历史重复 issue） | ✅ Windows 壳（未逐项取证） | ✅ 右键（官网口径） | ❓ | ❓ | ✅ Dock 拖拽/服务（官网强调） | ✅ Quick Look/预览（免许可） |
-| 批处理/CLI | ◐ 批量测试、部分批量解压能力 | ◐ 命令行 `7z` | ✅ 独立 CLI + MCP | ✅ CLI 存在（CPUI 说明提及） | ◐ 继承 7-Zip CLI | ◐ 命令行 `rar/winrar` | ✅ GUI 任务可导出 CLI 脚本 | ❓ | ❓ | ❓ | ❌（未取证有 CLI） |
-| 密码/加密 | ✅ AES-256；可加密文件名 | ✅ AES-256（7z）；ZIP 传统加密 | ✅ ZIP AES-256 | ✅ 密码本（DPAPI/Keychain/Secret Service、内存 zeroize、不落明文） | ✅ 继承 7-Zip | ✅ 加密归档（未逐项取证） | ✅ AES/Twofish/Serpent；密码+keyfile 双因素 | ✅ 可设密码 | ✅ 加密（未逐项取证） | ◐ 7z AES-256；ZIP 仅 Zip 2.0 传统加密 | ❓ |
-| 修复损坏包 | ✅ Pro | ❓ | ❓ | ❓ | ❓ | ◐ 控制台 `rar r` 修复（本轮未验证） | ❓ | ✅ Premium 修复 | ❓ | ❓ | ❓ |
-| 密码恢复 | ✅ Pro | ❌（未取证） | ❓ | ❓ | ❓ | ❓ | ❓ | ❓ | ❓ | ❓ | ❓ |
-| 广告/商业化 | 标准版广告；Pro 付费去广告 | 无 | 无（开源捐赠型） | 无（捐助） | 无（Sponsor Edition 可选） | 试用后付费 | 无广告 | 免费含内购与广告？(Premium 含“No Ads”，推断免费版有广告) | 订阅 | 免费+App Store 支持 | 付费 $35 + 免费 Quick Look 部件 |
-| 维护活跃度（观测） | 高（月内 4 版） | 中高（26.06） | 高（0.7.0 + 官网/仓库不同步） | 极高（数日连发，诞生 11 天） | 高（滚动） | 中（7.30） | 高 | 商店 2026-12 更新 | 在售 | 中高（1.6.8） | 中（6，网站 2026 版权） |
+### 2.1 Bandizip（Bandisoft，闭源）
 
-**逐项说明（事实 + 来源）：**
+- **平台/维护**：Windows 10/11 x64（8.0 起取消 32 位 Windows 支持）；最新版本历史 v8.03（2026-12-20）；2025–2026 多次修复解压/安全漏洞（E03）。**[A]**
+- **格式**：创建 ZIP/7Z/ZIPX/TAR/GZ/XZ/BZ2 等；解压 40+ 格式（含 RAR、ISO、ALZ、EGG 等）（E01/E04）**[A]**。
+- **压缩/解压**：多核、分卷、智能解压、解压前测试、编码自动检测、MOTW（E04）**[A]**。
+- **预览**：包内图像预览（帮助页 E05；购买页将图像/文档预览类功能列为 Pro 增值，具体归属以购买页为准）**[A/B]**。
+- **壳集成**：Windows 资源管理器右键菜单、Windows 11 新右键菜单（E05）**[A]**。
+- **版本对比（2026-12-30 复核，E53）**：标准版「去除广告 ❌ / 专业版 ✅ / 企业版 ✅」；多核解压最大线程 **标准 16 / 专业 64 / 企业 32**；标准版即可用于商业用途（Commercial purpose ✅）；密码管理器、压缩包图像预览、修复、密码恢复仅 Pro/企业；企业版 ¥133/台、≥2 台、可离线注册。→ 这是免费版的两条硬限制：**广告 + 16 线程**（E53）。
+- **批处理**：批量测试、多文件压缩/解压（E04）**[A]**。
+- **包内编辑**：帮助页有「在压缩包内直接编辑保存」条目（E05，通用模板页，具体可用性/版本门槛需以实际产品核实）**[B]**。Ziplyn issues 有 Bandizip 相关轶事（E15，[C]），不能外推。
+- **加密**：ZIP AES-256 + 文件名加密（E04/E05）**[A]**。
+- **修复**：Pro 修复压缩包、密码恢复、杀毒扫描（购买页/帮助页 E02/E04）**[A]**。
+- **广告/付费**：免费版含广告（版本对比页「去除广告：标准 ❌ / 专业 ✅ / 企业 ✅」，E53）；购买页「Buy a license to remove the ads in the trial edition」；Pro ¥199（中文页）/US$30（英文页），企业版 ¥133/台（≥2 台）；永久许可、1 人 5 台 PC（E02/E05/E53）**[A]**。
 
-- **Bandizip**：官方帮助/首页口径：支持解压 40+ 格式（ZIP/7Z/RAR…ALZ/EGG）、多核压缩、>4GB ZIP、分卷、智能解压（自动判断是否建文件夹）、自动检测语言环境显示乱码文件名、AES-256 且可加密文件名、解压前测试/批量测试、ZIP/ZIPX 内文档编辑保存回写、Win11 新右键菜单与自定义菜单；Pro 含去广告、密码管理器、图像预览、修复、密码恢复等（buy 页与 help 目录）。更新记录与安全修复见 §5。
-- **7-Zip**：license.txt 说明 LGPL + unRAR restriction + BSD 3/2-clause 的混合；unRAR restriction 原文禁止用其源码重建 RAR 压缩算法/开发 RAR 兼容压缩器（[E07]）。
-- **ZipLark**：README 表格显示 ZIP/7z/tar 支持完整创建、分卷、原地 add/mv/rm；RAR/RAR5 只读；ZIP 创建支持 AES-256；RAR 使用官方 UnRAR C++ 库；另支持 deb/ar、rpm/cpio、pkg/xar、cab、ISO 等解压（[E12]）。
-- **Ziplyn**：README 自述 22 读/13 创建，RAR 仅解压（`unrar_sys`）；预览 UTF-8 文本/PNG/JPEG/WebP/十六进制；包内 grep、跨格式 diff、SHA-256/SHA-1/CRC32、嵌套浏览；密码本仅内存并 zeroize，可选 DPAPI/Keychain/Secret Service；单实例、多窗口同步、通知、右键菜单分组、后台 DragOut；ziplark-core 统一 Zip Slip/符号链接/硬链接/Reparse Point/Windows 保留名与 NTFS ADS/tar 设备节点/Zip Bomb 限制（[E13]）。性能数字（10 万条目建树 ~467ms、滚动 P50 0.223ms、1GiB 取消响应 ~11ms 等）为**自述、未复现**（[E13]）。
-- **NanaZip**：README 明确为现代 Windows 体验的 7-Zip 衍生；滚动发布、与 7-Zip 26.06 主线同步；README 列出新增只读支持（ZealFS、littlefs、exFAT、ZFS、WOF、NE/LE、PRI、SafeTensors、GGUF、SxS、注册表 hive、.NET 单文件等）；要求 Win10 2004+/Server 2022+；MSIX、右键、执行别名、DPI、SFX 多语言、智能解压、解压后打开文件夹、策略、MOTW 传播、额外哈希/编解码器（[E10][E11]）。
-- **WinRAR**：EULA 40 天试用、单机/多机许可、禁止克隆/逆向/用 UnRAR 重建 RAR 压缩；下载页显示 7.30（[E18][E19]）。
-- **PeaZip**：官网：LGPLv3、200+ 格式、可创建 10 类、RAR 创建依赖已装 WinRAR、RAR/RAR5 解压内置且可选官方 unrar 插件、双因素、加密密码管理器、安全删除、哈希、GUI 任务导出 CLI、便携版、包未签名但发布 SHA256、无广告无数据收集（[E14]）。
-- **BreeZip**：Microsoft Store 公开元数据：描述、Premium 功能、订阅 $9.99/年、买断 $19.99、评分 4.4/824、发布者 BreeZip（[E21]）。**BreeZip 官网为 JS 壳，本轮 curl 未取到正文**；Premium 含 “No Ads”，可合理推断免费版含广告，但属推断。
-- **WinZip**：定价页确认三档订阅、按年计费、可购买、免费试用、企业询价；价格数值由脚本动态注入（`dynPrice_*` 占位），静态页无数字，且商店链接被 Cloudflare 拦截 → **数值待验证**（[E23]）。
-- **Keka**：官网 1.6.8；可创建/解压格式清单；7z 用 AES-256，ZIP 仅 Zip 2.0 legacy；分卷；Dock 拖拽；App Store 版与官网版相同（[E24]）。许可：GitHub 仓库根目录内容无 LICENSE 文件 → 待验证（[E25]）。
-- **BetterZip**：官网：BetterZip 6、$35、Finder Quick Look 预览免许可、Mac 元数据清理；格式/壳集成细节未逐项取证（[E26]）。
-- **ZipLark/Ziplyn 版本差异**：ZipLark GitHub latest v0.7.0（2026-12-04），官网显示 0.6.0（评审员抽查），文档与发布存在不同步；Ziplyn GitHub latest v1.1.1（2026-12-26）。
+### 2.2 7-Zip（Igor Pavlov，开源）
+
+- **许可**：GNU LGPL；部分代码 LGPL + unRAR restriction（7z.dll 的 RAR 解压）；另有 BSD 3-clause（LZFSE）；license.txt 为唯一权威文本（E07）**[A]**。
+- **平台/维护**：Windows GUI 官方；**Linux/macOS 官方仅 console 版本**（x64/x86/arm64/arm 等），无官方桌面 GUI（p7zip 为独立第三方项目）；26.06（2026-11-06）（E06/E53，2026-12-30 复核下载页）**[A]**。
+- **格式/能力**：7z/ZIP/TAR/GZ/BZ2/XZ 等创建；解压 RAR、CAB、ISO、WIM、DMG、HFS、NSIS 等大量格式；固实压缩、AES-256 加密（含文件名加密）、分卷、自解压（E06 首页/下载页；具体清单以官方帮助为准）**[A/B]**。
+- **预览/壳集成/批处理**：Windows 资源管理器右键、CLI 批处理；包内预览无原生文档预览（本轮未取得官方说明，标待验证）**[C]**。
+- **包内编辑**：7z 管理器支持添加/删除/重命名条目（官方 GUI 能力；本次未逐项抓取，[B]）。
+- **广告/付费**：免费、开源、无广告（E06）**[A]**。
+
+### 2.3 NanaZip（M2Team，开源；7-Zip 衍生）
+
+- **许可**：项目自有代码 MIT；继承 7-Zip 的 LGPL/unRAR restriction 部分；图标等资源 CC BY-ND 4.0（不可改）——混合许可（E11）**[A]**。
+- **平台/维护**：Windows 10 2004+ / Server 2022+；v7.0.1935.0（2026-12-18），7.0 起滚动发布并同步 7-Zip 26.06；~17,201★（2026-12-29 API）（E10/E11/E41）**[A]**。
+- **特色**：Windows 11 现代右键菜单（MSIX/Sparse MSIX，7-Zip 衍生中领先）、智能解压、MOTW、策略、只读文件系统支持（E11）**[A]**；文件管理器集成仍在 WIP。
+- **格式/能力**：继承 7-Zip 的格式读写能力（E11）**[A]**。
+- **预览**：本轮未取得 NanaZip 原生包内预览的官方说明（≠不支持）**[C]**。
+- **包内编辑**：继承 7-Zip 管理器（添加/删除/重命名）；本次未逐项核验 **[C]**。
+- **加密/修复**：继承 7-Zip AES-256；无修复/密码恢复官方能力说明 **[C]**。
+- **付费**：免费无广告；有 Sponsor Edition（赞助版，E11）**[A]**。
+- **用户评价（轶事，[C]）**：issues 中「Windows 11 右键菜单重复」（51 评论）、「希望关闭深色模式」（27）、「拖放解压低效」（19）——只作痛点的轶事线索，不是普遍事实（E16）。
+
+### 2.4 ZipLark（zhitongblog/ziplark，开源）
+
+- **许可/架构**：MIT；Rust；Tauri 2 桌面 + CLI（`--json`）+ MCP server（读工具 + 写工具需 `--allow-write`）（E12）**[A]**（README 自述）。
+- **平台/维护**：Windows/macOS/Linux；仓库 2026-06-15 创建、2026-12-26 推送；36★/1 fork（2026-12-29）；scoop/brew 分发；GitHub 最新 v0.7.0，官网标 0.6.0（口径不一致，E37/E40）**[A]**。
+- **格式**：读 ZIP/RAR/RAR5/7z/tar/ISO/压缩 TAR 变体/ar/deb/ipk/rpm/cpio/xar/xip/cab 等；写 ZIP（AES-256）/7z/tar；`--split .001` 分卷；原地 `add/mv/rm`（E12）**[A/B]**。注意：官网 0.6.0 功能列表仍称 7z 仅解压、ZIP 仅解压、无 add/mv/rm（E37，[B]），说明文档同步滞后。
+- **RAR**：README 声明 RAR 解压走官方 UnRAR 库（E12），**受 UnRAR 许可约束（推断，随附许可文本待核）**。
+- **预览**：README 未见包内预览说明（待验证）**[C]**。
+- **安全**：自述安全默认：不落盘 `extract`、链接拒写、配额/限额、解压报告（E12）**[A/B]**。
+- **批处理/壳集成**：CLI 脚本化强（`--json`）、MCP；桌面壳集成能力本轮未取得文档（待验证）**[C]**。
+- **密码**：ZIP AES-256 写；7z 加密依据 `sevenz-rust2` 能力（待验证）；密码本未见 **[C]**。
+- **修复/广告/付费**：未见修复能力；MIT 免费，接受捐赠（E12）**[A]**。
+
+### 2.5 Ziplyn（Astral-Yang/ziplyn，开源）
+
+- **许可/架构**：MIT；Rust 1.89+；CPUI 0.4 桌面；复用 `ziplark-core`（E13）**[A/B]**（自述）。
+- **平台/维护**：Windows/macOS/Linux；仓库 2026-12-18 创建，v1.1.1（2026-12-26）；128★/6 fork（2026-12-29 API）（E13/E41）**[A]**。注意：crates.io 同名 `ziplyn` 是另一个项目（Roblox 模型/工具），不可混淆（E40）**[A]**。
+- **格式**：自述 22 种读、13 种创建；RAR 只读经 `unrar_sys`（**UnRAR 许可**）；AES-256（E13）**[B]**。
+- **预览/检视**：快速预览、嵌套压缩包下钻、grep、diff、SHA-256/SHA-1/CRC32 清单（E13）**[B]**（README 自述，性能未复现）。
+- **壳集成**：Windows 右键（Sparse MSIX + HKCU verbs）、macOS Quick Actions、Linux 脚本；拖出 DragOut；密码本（DPAPI/Keychain/Secret Service + zeroize）；安全默认（Zip Slip/符号链接/ADS/炸弹限制）（E13）**[B]**。
+- **批处理**：未取得明确说明（待验证）**[C]**。
+- **包内编辑**：README 未见 add/mv/rm（ZipLark 上游有；Ziplyn 是否透出待验证）**[C]**。
+- **修复/付费**：未见修复；MIT 免费，接受捐助（E13）**[A]**。
+- **用户评价（轶事，[C]）**：issues 有「Bandizip 仅存储压缩的 12.5G 文件无法解压」「分卷自定义大小」「会话密码不应进 swap」「Linux（GNOME Wayland）剪贴板诉求」等（E15）——只作痛点线索，不外推。
+
+### 2.6 PeaZip（Giorgio Tani，开源）
+
+- **许可**：LGPLv3（E14）**[A]**。
+- **平台/维护**：Windows/Linux/macOS；11.5.0（2026-12 快照）；~8,376★；仓库 2010-11 创建、2026-12-23 推送（E14/E41）**[A]**。
+- **格式**：读 200+；创建 7Z/ARC/Brotli/BZ2/GZ/PEA/TAR/WIM/Zstd/ZIP；RAR 创建需已装 WinRAR；RAR/RAR5 解压内置（7-Zip/p7zip 实现）+ 可选官方 unrar 插件（E14）**[A]**。
+- **功能**：双因素；导出 CLI 脚本；便携版；未签名但提供 SHA256；无广告/无数据收集；密码/加密（ZIP/7z）；分卷；文件管理器集成（E14）**[A]**。
+- **预览/包内编辑**：内置归档浏览器/字符串/哈希/图片预览类功能（E14 官网自述，具体项未逐项核）**[B]**；ZIP 的 add/mv/rm 类操作有（PeaZip 具备归档编辑能力，本次未逐项核实）**[C]**。
+- **修复**：PeaZip 有「Repair archive」工具（ZIP）；本次未在一手页面逐字核，标待验证 **[C]**。
+- **付费**：免费无广告，接受捐赠（E14）**[A]**。
+
+### 2.7 WinRAR（win.rar GmbH / RARLAB，闭源）
+
+- **许可**：商业 EULA；40 天试用；单机/多机、家庭/商业许可差异；禁止逆向/克隆/修改；**不得用 RAR/WinRAR/UnRAR 源码或二进制重建 RAR 压缩器**（E18）**[A]**。
+- **平台/维护**：WinRAR 7.30 x64/ARM64；RAR for Linux/macOS/FreeBSD/Android 7.30（E19，2026-12-29 下载页快照）**[A]**。
+- **格式/能力**：RAR/RAR5 与 ZIP 读写，7z 等多格式解压；分卷、固实、恢复记录/恢复卷、AES-256、自解压；修复（官方能力，本次未逐项抓取，[B]）。
+- **壳集成/预览**：Windows 资源管理器集成；包内预览/查看器（官方功能，[B]）。
+- **付费**：商业许可（个人/企业）；价格本轮未取得（E20：buy.html 404、shop 为 JS）→ 待验证 **[C]**。
+
+### 2.8 WinZip（Corel，闭源）
+
+- **许可/平台**：商业闭源；Windows / macOS；定价页（E23，2026-12-29）列 Standard/Pro/Ultimate 三档、按年计费、提供免费试用、企业版询价；**金额由脚本动态注入，未取得** → 待验证 **[A/C]**。
+- **格式/能力**：ZIP/ZIPX、加密、云存储集成、文件预览、工具集（官网自述；本次仅确认定价页结构，功能细节未逐项抓取）**[B]**。
+- **壳集成/批处理**：Windows 资源管理器集成；批处理/命令行（WinZip 官方产品能力，[B]）。
+- **广告/付费**：付费订阅制；是否有免费版/广告体验待验证；A 称官网有「WinZip Ad Remover」组件（B 本轮未复核）**[C]**。
+- **修复/密码恢复**：WinZip 官方有密码恢复/文件修复类工具（未逐项核，[C]）。
+
+### 2.9 BreeZip（闭源）
+
+- **许可/平台**：闭源；Windows 10/11（Microsoft Store 分发 + 官网 breezip.com）（E21/E22）**[A]**。
+- **商业**：免费 + 应用内购买 **Premium**：**US$9.99/年订阅 或 US$19.99 买断**（美国 Store 页，2026-12-30 快照）；Premium 权益列：「Repair Corrupted Archive」「Preview Photos」「Manage Archive Passwords」「Compress Videos & Images」「Office Editor」「Free Up Space」「**No Ads**」「最多 10 台设备」（E21）**[A]**。
+- **功能**：解压 RAR/ZIP/7z/ISO/BZIP2/GZIP/TAR/XZ；RAR 转 ZIP；创建归档；密码保护归档（Store 描述，E21）**[A]**。
+- **评分/更新**：Microsoft Store **4.7/5（51,649 条）**；页面元数据构建日期 **2026-12-04**（E21，2026-12-30 复抓）**[A]**。逐版本更新日志未取得。
+- **预览/加密/修复/壳集成/批处理**：Premium 含照片预览、密码管理、修复、视频/图片压缩、Office 编辑；壳集成/批处理未见官方说明（待验证）**[C]**。
+- **推断**：Premium 权益列「No Ads」→ 免费版含广告/推广位（**推断**，非直述）**[C]**。
+
+### 2.10 Keka（aonez，闭源；不由开源许可背书）
+
+- **许可**：GitHub 仓库根目录**无 LICENSE 文件**（E25），官网/App Store 未见开源声明 → **不得称开源**；不可复用代码/图标（[A/C]）。
+- **平台/维护**：macOS（v1.6.8，官网 2026-12-29 快照）＋ iOS 版本；GitHub ~7,848★、2026-11-09 推送（E24/E25/E41）**[A]**。
+- **格式**：创建/解压 7z/ZIP/TAR/GZ/BZ2/XZ/LZ4/RAR 等；7z 支持 AES-256；ZIP 仅传统 Zip 2.0 加密；分卷；Dock 拖拽（E24）**[A]**。
+- **壳集成/预览**：Dock 拖放；Quick Look/预览能力（官网自述，[B]）。
+- **付费**：官网版免费下载、Mac App Store 版付费、接受捐助；App Store 价格随地区浮动，本轮未取得稳定数值 → 待验证 **[C]**。
+- **包内编辑/修复/批处理**：未取得官方说明（待验证）**[C]**。
+
+### 2.11 BetterZip（闭源，macOS；2026-12-30 按官网复核，E26/E53）
+
+- **许可/价格**：闭源；BetterZip 6（6.0）；官网直购 **US$35**；**30 天全功能试用，无订阅**（官网原文「Buy – $35 30-day full-featured trial · no subscription」）；独立开发自 2006（E53）**[A]**（B 2026-12-30 直抓 macitbetter.com 复核）。
+- **平台/维护**：macOS；官网 © 2006–2026（E26/E53）**[A]**。
+- **格式（创建/更新）**：ZIP、DMG、TAR、TGZ、TBZ、TXZ、TZ、Zstandard、Brotli、7-Zip、XAR、ISO；RAR 创建经外部命令行工具（官网原文，E53）**[A]**。解压格式另见官网「extract from 30+ formats」类说明（本轮未逐项抄录，标 [B]）。
+- **包内编辑**：**原地修改：add、delete、rename、edit**；「Edit a file inside an archive … will be saved back」（E53）**[A]**。
+- **加密**：AES-256；内置密码管理器（加密保管库）+ 密码生成器（E53）**[A]**。
+- **批处理/自动化**：CLI 工具 + 预设（preset）+ AppleScript/Shortcuts/Automator/工作流；预设可从菜单、工具栏、Finder、命令行触发（E53）**[A]**。
+- **预览**：不解压即可查看包内图像/文件（图像查看器，官网原文「image viewer that runs without extracting anything」）；Finder Quick Look/预览窗格/空格预览免许可（E26/E53）**[A]**。
+- **壳集成**：Finder 右键子菜单（预设直达）、Finder 工具栏按钮、分享扩展（E53）**[A]**。
+- **修复/广告**：未见修复能力说明；无广告/试用模式如上 **[C]**。
+
+### 2.12 8. 其他参考：The Unarchiver / unar（未列为独立竞品，仅作对照）
+
+- **unarak**：在 web_search（exa/bing 多查询）与本轮官网猜测中**未找到名为 `unarak` 的压缩工具一手页面**；检索只出现 `unar`/The Unarchiver 相关结果（E42，[C]）→ 本清单**不纳入该竞品**，列为术语待确认（可能是 `unar`、`unrar` 或第三方拼写）。
+- `unar`（The Unarchiver 的命令行实现）常被 Linux 用户用作「万能解压」；本轮未取得其官方页面，不引用细节（待验证）。
+
+### 2.13 竞品概览表（13 项已核实竞品，不含 unarak）
+
+| # | 工具 | 开源/闭源 | 平台 | 维护快照（2026-12） | 免费/付费/广告 | 最强项 |
+|---|---|---|---|---|---|---|
+| 1 | Bandizip | 闭源 | Windows | v8.03（2026-12-20） | 免费+广告；Pro ¥199/US$30 永久 5 台 | 格式广度、Win11 壳集成、中文体验 |
+| 2 | 7-Zip | 开源（LGPL+unRAR restriction） | Windows（CLI/GUI） | 26.06（2026-11-06） | 免费无广告 | 压缩率/格式、CLI |
+| 3 | NanaZip | 开源（MIT+LGPL/资源 CC BY-ND） | Windows 10 2004+ | v7.0.1935.0（2026-12-18） | 免费无广告（Sponsor 可选） | Win11 现代右键菜单 |
+| 4 | ZipLark | 开源 MIT | Windows/macOS/Linux | v0.7.0（2026-12-26 推送）；36★ | 免费（捐赠） | 安全默认、包内 add/mv/rm、CLI/MCP |
+| 5 | Ziplyn | 开源 MIT | Windows/macOS/Linux | v1.1.1（2026-12-26）；128★ | 免费（捐赠） | CPUI 原生、预览/grep/diff/哈希、壳集成 |
+| 6 | PeaZip | 开源 LGPLv3 | Windows/Linux/macOS | 11.5.0（2026-12） | 免费无广告 | 200+ 格式、跨平台 |
+| 7 | WinRAR | 闭源 | Windows/Linux/macOS/Android/FreeBSD | 7.30 | 40 天试用后付费 | RAR、恢复记录、修复 |
+| 8 | WinZip | 闭源 | Windows/macOS | 未取得版本 | 按年订阅三档（金额待验证） | ZIPX、企业集成 |
+| 9 | BreeZip | 闭源 | Windows（Store） | 构建 2026-12-04；评分 4.7/51,649 | 免费 + Premium $9.99/年 或 $19.99 买断 | 轻量解压、免费入口 |
+| 10 | Keka | 闭源（不可称开源） | macOS/iOS | v1.6.8（2026-12-29 官网） | 官网免费/App Store 付费、捐助 | macOS 体验 |
+| 11 | BetterZip | 闭源 | macOS | BetterZip 6 | US$35；预览免许可 | Finder 预览、Mac 元数据 |
+| 12 | The Unarchiver / unar | 未核 | macOS/Linux | 未核 | 未核 | 「万能解压」遗留工具 |
+| 13 | ezyZip/在线压缩类 | 未核 | Web | — | 未核 | 不作竞品（在线工具≠桌面替代） |
+
+> 注：第 12、13 行为对照提及，未纳入功能矩阵；`unarak` 未找到一手来源，不作为竞品。第 13 行不需要出现在矩阵中。
+
+---
+
+## 3. 功能矩阵（2026-12-29/30 快照）
+
+> 符号：✔ 官方/README 明确；△ 部分/条件性；✘ 官方明确不支持或未提供；? 本轮未取得官方证据（待验证）；— 不适用。**「包内编辑」指对压缩包内容直接添加/删除/重命名/修改后写回；「批处理」指多任务/脚本化批量操作；「修复」指损坏归档修复能力；「预览」指不解压即可在包内查看文件内容（非仅列清单）。** 单元格内不展开所有细节，细节见 §2 逐项与 evidence.md。
+
+| 工具 | 压缩 | 解压 | 预览 | 右键/壳集成 | 批处理 | 包内编辑 | 密码/加密 | 修复 | 广告/付费 |
+|---|---|---|---|---|---|---|---|---|---|
+| Bandizip | ✔ 创建 ZIP/7Z/ZIPX/TAR/GZ/XZ/BZ2 等（E01/E04） | ✔ 40+ 格式（E04） | ✔ 图像预览（Pro，E05） | ✔ Win 右键/Win11 菜单（E05） | ✔ 批量测试/多文件（E04） | ✔ 帮助页「包内编辑保存」（E05，模板页待核） | ✔ AES-256+文件名加密（E04） | ✔ Pro 修复/密码恢复/杀毒（E02） | 免费+广告；Pro ¥199 / US$30（E02） |
+| 7-Zip | ✔ 7z/ZIP/TAR/GZ/BZ2/XZ 等（E06） | ✔ 含 RAR/ISO/CAB 等（E06） | ? 无原生文档预览说明 | ✔ Win 右键（E06） | ✔ CLI/GUI 批处理（E06） | ✔ 7z 管理器增删改（官方功能，[B]） | ✔ AES-256（含文件名） | ✘（仅测试 CRC；无修复） | 免费无广告（E06） |
+| NanaZip | ✔ 继承 7-Zip（E11） | ✔ 继承 7-Zip（E11） | ? | ✔ Win11 Sparse MSIX 菜单（E11） | ✔ CLI（继承 7-Zip） | ✔ 继承 7-Zip 管理器（待核） | ✔ 继承 AES-256（E11） | ✘（继承，无修复） | 免费无广告；Sponsor Edition（E11） |
+| ZipLark | ✔ ZIP（AES-256）/7z/tar（E12） | ✔ 多格式含 RAR/ISO/CAB 等（E12） | ? 未见说明（E12） | ? 桌面壳集成未取得文档（E12） | ✔ CLI `--json`、MCP、分卷（E12） | ✔ add/mv/rm 原地写回（E12） | ✔ ZIP AES-256；7z 依据 sevenz-rust2（待验） | ✘ 未见 | 免费 MIT，捐赠（E12） |
+| Ziplyn | ✔ 13 种创建（自述，E13） | ✔ 22 种读取（自述，E13） | ✔ 预览/嵌套下钻/grep/diff/哈希（E13） | ✔ Win 右键（Sparse MSIX/HKCU）、macOS Quick Actions、Linux 脚本（E13） | ? 未取得明确说明 | ? 未见 add/mv/rm 说明 | ✔ AES-256；密码本 DPAPI/Keychain/Secret Service（E13） | ✘ 未见 | 免费 MIT，捐赠（E13） |
+| PeaZip | ✔ 7Z/ARC/Brotli/BZ2/GZ/PEA/TAR/WIM/Zstd/ZIP（E14） | ✔ 200+；RAR/RAR5 内置+unrar 插件（E14） | △ 内置归档浏览器/哈希/字符串类工具（E14，[B]） | ✔ 文件管理器集成（E14） | ✔ 导出 CLI 脚本/批处理（E14） | ✔ 归档编辑类（待逐项核，[C]） | ✔ 加密 ZIP/7z（E14） | △ 修复 ZIP 工具（待核，[C]） | 免费无广告，捐赠（E14） |
+| WinRAR | ✔ RAR/RAR5/ZIP（E18/E19） | ✔ 含 7z 等多格式（[B]） | ✔ 内置查看器（[B]） | ✔ 资源管理器集成（[B]） | ✔ CLI/批处理（[B]） | ✔ RAR/ZIP 内增删改（[B]） | ✔ AES-256（[B]） | ✔ 修复/恢复卷/恢复记录（[B]） | 40 天试用后付费；价格未取得（E18/E20） |
+| WinZip | ✔ ZIP/ZIPX 等（[B]） | ✔ 多格式（[B]） | ✔ 文件预览（[B]） | ✔ 资源管理器集成（[B]） | ✔ 批处理/CLI（[B]） | ✔ 包内编辑（[B]） | ✔ AES（[B]） | △ 修复/密码恢复工具（[C]） | 按年订阅三档，金额待验证（E23） |
+| BreeZip | ✔ 创建归档（Store 描述，E21） | ✔ RAR/ZIP/7z/ISO/BZIP2/GZIP/TAR/XZ（E21） | ✔ 照片预览（Premium，E21） | ? 未见官方说明 | ? 未见官方说明 | ? 未见官方说明 | ✔ 密码保护归档（E21） | ✔ 损坏包修复（Premium，E21） | 免费 + Premium $9.99/年 或 $19.99 买断；Premium 列 No Ads（E21） |
+| Keka | ✔ 7z/ZIP/TAR/GZ/BZ2/XZ/LZ4/RAR 等（E24） | ✔ 同类（E24） | ? 未逐项核（Quick Look 自述，[B]） | ✔ Dock 拖拽（E24） | ? | ? | ✔ 7z AES-256；ZIP 仅 Zip 2.0（E24） | ? | 官网免费/App Store 付费，捐助；价格待验证（E24） |
+| BetterZip | ✔ ZIP/DMG/TAR/TGZ/TBZ/TXZ/TZ/Zstd/Brotli/7z/XAR/ISO；RAR 经外部 CLI（E53） | ✔ 30+ 格式（官网自述，[B]） | ✔ 包内查看器免解压；Quick Look 免许可（E26/E53） | ✔ Finder 右键预设/工具栏/分享扩展（E53） | ✔ CLI + 预设 + AppleScript/Shortcuts/Automator（E53） | ✔ 原地 add/delete/rename/edit，外部编辑回写（E53） | ✔ AES-256 + 密码管理器 + 密码生成器（E53） | ? 未见修复说明 | US$35，30 天全功能试用，无订阅（E53） |
+
+**矩阵说明**：带 `[B]` 的格子为竞品官方自述但 B 本轮未逐项抓取原文；`?` 之处即待验证项（§9）。**不把「未见」写成「没有」**：7-Zip/NanaZip 的包内预览、ZipLark 的桌面壳集成等均为本轮未取证，不等于产品不存在。
 
 ---
 
 ## 4. 定价、许可与合规风险
 
-### 4.1 定价事实（2026-12-29）
+### 4.1 Bandizip（事实为主）
 
-| 产品 | 价格事实 | 备注 |
+| 项 | 内容 | 证据 | 强度 |
+|---|---|---|---|
+| 许可模式 | 商业闭源；免费版含广告；购买页「Buy a license to remove the ads in the trial edition」；Pro 单用户 1 人 5 台 PC；企业版 2 台起 | E02、E05 | A |
+| 中文价 | Pro **¥199**（一次性买断，永久许可）；企业版 **¥133/台**（≥2 台）；标准版免费但含广告、解压线程上限 16（Pro 64 / 企业 32）；标准版可商用 | E02、E53 | A（2026-12-29/30 快照） |
+| 英文价 | Pro **US$30** | E02 | A（同上） |
+| 组合包 | Bandizip + Honeycam 等组合促销（如 ¥350.40，原价 ¥438，20% off） | E02 | A（营销组合，非产品必需；20% 折扣算术 438×0.8=350.4 一致） |
+| 许可政策 | 「Permanent License」— no expiration date，可永久使用；1 人 5 台 PC；个人/商业均适用 | E05（license-policy 页面） | A（原文已核 2026-12-30） |
+| 合规关注 | 闭源 EULA 的商业使用条款、捆绑促销、许可证激活/隐私条款；商标/图标不可复用 | E02/E05 | 推断（法务复核） |
+
+### 4.2 其他竞品定价（快照）
+
+| 产品 | 价格/模式 | 证据 | 强度/备注 |
+|---|---|---|---|
+| 7-Zip | 免费（LGPL + unRAR restriction + BSD） | E06/E07 | A；再分发/修改须保留许可与声明（LGPL 动态/静态链接义务、源代码提供） |
+| NanaZip | 免费；Sponsor Edition 可选 | E11 | A；自有 MIT + 7-Zip License（LGPL + unRAR restriction）+ 资源 CC BY-ND 4.0 |
+| ZipLark | 免费（MIT）；接受捐赠（Scoop/Homebrew 分发） | E12 | A；RAR 经官方 UnRAR → 随附 UnRAR restriction 声明义务（保守路径） |
+| Ziplyn | 免费（MIT）；接受捐赠；crates.io 同名 `ziplyn` 为不同项目 | E13/E40 | A |
+| PeaZip | 免费无广告（LGPLv3）；捐赠 | E14 | A |
+| WinRAR | 40 天试用后购买；单机/多机/家庭/商业许可；价格未取得（E20） | E18/E20 | A（EULA）/待验证（价格） |
+| WinZip | Standard/Pro/Ultimate 按年订阅；免费试用；企业询价；金额未取得（动态脚本/Cloudflare） | E23 | A（结构）/待验证（金额） |
+| BreeZip | 免费 + Premium：**US$9.99/年订阅 或 US$19.99 买断**（美国 Store 页）；Premium 列「No Ads」 | E21 | A（2026-12-30 快照，区域/促销相关） |
+| Keka | 官网版免费下载、Mac App Store 版付费、捐助；App Store 价格地区化，未取得稳定口径 | E24 | A/待验证 |
+| BetterZip | US$35（官网 Buy 页） | E26 | A（2026-12-29 快照） |
+| 7-Zip 生态 | p7zip 等第三方移植遵循 LGPL | E06 | 中 |
+
+### 4.3 许可风险（事实/推断分列）
+
+| 许可/组件 | 事实 | 对我们的含义（推断） |
 |---|---|---|
-| Bandizip | 标准版免费（含广告）；Pro **¥199**；企业版 **¥133/台**（2 台起，企业版为单 PC 授权，按台购买）；Pro+Beam 组合等见买页；Pro 单用户许可可注册 5 台 PC | 永久许可；Pro 去广告；买页文案“购买许可证以移除试用版中的广告” |
-| WinRAR | 40 天试用后需许可；**具体售价本轮未取得**（buy 页 404、shop 为 JS） | 待验证；EULA 区分单机/多机 |
-| WinZip | 三档年订阅（Standard/Pro/Ultimate）；**金额待验证** | 动态价格 + 反爬 |
-| BreeZip | Premium：$9.99/年 订阅 或 $19.99 买断 | 商店元数据 |
-| BetterZip | $35（Buy 按钮） | 买断/升级政策未取证 |
-| Keka | 官网免费、App Store 版为支持开发（同功能）；捐助 $10 起 | App Store 页面本地化显示约 ¥24（区域/时点相关，待复核） |
-| PeaZip/NanaZip/ZipLark/Ziplyn | 免费（开源），无广告（NanaZip 有可选 Sponsor Edition） | 捐赠/赞助维持 |
-| 7-Zip | 免费，可商用 | 无广告 |
-
-### 4.2 许可事实与义务要点
-
-1. **7-Zip（[E07]）**：版权 1999–2025 Igor Pavlov。`7z.dll` 大部分 LGPL；部分 LGPL + **unRAR license restriction**；部分 BSD 3-clause/2-clause；其余文件 LGPL。unRAR restriction 原文要点：不得利用 UnRAR 源码重建 RAR 压缩算法或开发 RAR 兼容压缩器。
-   - **义务（事实层面）**：LGPL 要求修改部分源码可得、允许替换库、保留声明；unRAR restriction 叠加在 LGPL 之上。
-   - **推断**：若我们动态链接 LGPL 组件，须履行 LGPL 通知/重链接义务；若采用 7-Zip 代码或链接 7z.dll，法律审查不可省。
-2. **NanaZip（[E10][E11]）**：自有代码 MIT；7-Zip 衍生部分按 7-Zip License（LGPL + unRAR restriction）；资源 CC BY-ND 4.0（不可改作/须署名）。**推断**：可借鉴其代码结构与安全修复，但需按文件区分许可。
-3. **PeaZip（[E14]）**：应用 LGPLv3，文档 GNU FDL。**推断**：若参考其实现，注意 LGPLv3 反 Tivo 条款与专利条款；直接复制代码会带来传染性。
-4. **WinRAR（[E18]）**：专有；作者 Alexander L. Roshal，授权方/签发方 win.rar GmbH；试用 40 天；单机许可（家庭用户可在自己名下所有电脑使用；商业用户每台电脑/移动设备需一份许可）；多机许可按客户端数购买；禁止出租/出借、禁止克隆/修改/逆向；不得用 RAR/WinRAR/UnRAR 二进制或源码重建 RAR 兼容压缩器；不得以未经授权方式分发试用版。
-   - **推断**：我们不能内置 RAR 压缩（法律上不可行）；RAR 解压若用 UnRAR，需保留声明、不得改写为压缩器；若用自研 RAR 解压器，仍有专利/许可风险。
-5. **UnRAR crate（[E29]）**：作者贡献部分 MIT/Apache-2.0，README 明确 “High-level wrapper around the unrar C library provided by rarlab”，非纯 Rust；crate 元数据许可不能覆盖 UnRAR 源码的 restriction。
-6. **`zip` crate（[E31]）**：crates.io 版本元数据 MIT（9.10.1，2026-12-22，MSRV 1.89）。
-7. **`zstd` crate**：crates.io 0.14.6 版本元数据为 **BSD-3-Clause**（2026-12-22）——与坊间记忆的 MIT/Apache 双许可不同，需在引入前复核仓库 LICENSE/变更（本轮 README 抓取 404）。
-8. **Keka**：仓库根目录没有 LICENSE 文件（[E25]）→ 不能假设其开源许可；任何复用必须取得书面许可或避开。
-9. **ZipLark / Ziplyn**：MIT；ZipLark 的 RAR 使用官方 UnRAR C++ 库，Ziplyn 通过 `unrar_sys` → 同样受 UnRAR restriction 约束；Ziplyn 另附 NOTICE/THIRD_PARTY_LICENSES（做法值得效仿）。
-10. **CPUI（候选 UI 框架，[E36]）**：Apache-2.0 + NOTICE（渲染器源自 Winc）；若采用需保留 NOTICE 与署名。
-
-### 4.3 合规风险清单（推断）
-
-- **RAR 方向**：新建 RAR 压缩器不可行；任何“RAR 兼容”宣传需法务确认；RAR 商标使用需避免暗示官方背书的混淆。
-- **LGPL 链接方式**：静态链接 7-Zip 衍生库会让替换要求更难满足；优先动态链接或仅参考实现。
-- **名称/版本误导**：ZipLark 官网 0.6.0 与 GitHub 0.7.0 不一致说明发布流程可能失控；我们应统一版本源（单一 tag 生成）。
-- **zip crate 漏洞**：2026 年披露的 9 条 RustSec（详见 §6）意味着**不能直接调用 `ZipArchive::extract()`/`ZipStreamReader::extract()` 处理不可信归档**，或必须升级到修复版本并叠加自研路径/权限/链接策略。
+| UnRAR restriction（7-Zip license.txt；RARLAB UnRAR） | 原文（E07）：「Distribution of modified unRAR sources in separate form or as a part of other software is permitted, provided that it is clearly stated in the documentation and source comments that the code may not be used to develop a RAR (WinRAR) compatible archiver.」另禁止用 UnRAR 源码重建 RAR 压缩算法 | **字面**：分发「modified unRAR sources」须在文档与源码头声明「不得用于开发 RAR 兼容压缩器」。**保守范围（推断，待法务）**：只要产品包含 UnRAR 派生源码或目标码（含经 7-Zip/NanaZip/ZipLark/Ziplyn 间接取得），一律按最坏情况做随附许可+声明，或干脆默认不引入。**不据此断言**「仅二进制再分发必然触发同一义务」 |
+| 7-Zip License | 7z.dll 等 LGPL + unRAR restriction + BSD 3-clause 部分（E07） | 若未来 opt-in 打包 7-Zip C++ 后端：LGPL 要求可替换/附源码/声明；unRAR restriction 随之传导（保守范围）；默认不引入 |
+| NanaZip 许可 | 自有 MIT + 7-Zip License + 图标资源 CC BY-ND 4.0（E11） | 不可直接用其图标/品牌；参考其 Sparse MSIX 思路但独立实现 |
+| bzip2 默认后端 | `bzip2` 0.6.1 crate MIT OR Apache-2.0；默认 `libbz2-rs-sys` 0.2.8 纯 Rust，**bzip2-1.0.6 许可**（E39/E43） | 静态分发布里须附 bzip2 许可文本（cargo-about 生成清单）；无 C 工具链 |
+| zstd（C 后端） | `zstd` 0.14.6 crate 元数据 BSD-3-Clause；`zstd-sys` 2.0.16+zstd.1.5.7 元数据 BSD-3-Clause AND BSD-2-Clause；底层 zstd C 库为 BSD-3 或 BSD-3 OR GPLv2（以仓库 LICENSE 为准） | 保留 BSD 声明与版本记录；纯 Rust 档可评估 `zstd-rs`/`rust-backend`（待验） |
+| zip crate | MIT；9 条 RustSec 公告（2025-0168、2026-0367/0368/0369/0429/0545/0546/0547/0548），多条针对 `extract()`/符号链接/权限/名称不一致。**0545**（AES 条目读取 `by_name_decrypt`、`aes-crypto`）修复 ≥9.0.0；**0548**（ZipStreamReader 用本地头名而非中央目录名）修复 **≥9.0.5** 且为**默认关闭的 opt-in**：`ZipStreamReader::enforce_header_consistency(true)`、`ZipReadOptions::enforce_header_consistency(true)`、`ZipArchive::validate_header_consistency()`（E32，2026-12-30 复核原文）；0547 仅 `legacy-zip`；别名 CVE-2026-115905 / CVE-2026-115906 | 锁定 `zip >= 9.0.5`（推荐 9.10.1）；不调用 `extract()`；用 ZipStreamReader/ZipArchive 时**显式开启 header consistency**（仅升级不改变行为）；AES 读取路径同样依赖修复版；`legacy-zip` 关闭 |
+| rars | Apache-2.0（crate 元数据）；自述纯 Rust 独立实现（E38/§6.4） | 默认 RAR 读取候选，但须过 S-10（兼容 + 许可/来源核对 + 算法来源声明 + 法务签署）；RAR 写入不开放 |
+| 其他宽松许可 | zip MIT；flate2 MIT/Apache；tar MIT/Apache；lz4_flex MIT；lzma-rust2 Apache-2.0；sevenz-rust2 Apache-2.0；CPUI Apache-2.0（+NOTICE，渲染器源自 Winc，E36） | 随包保留版权/许可/NOTICE；CI `cargo-deny`/`cargo-about`/SBOM；Apache-2.0 保留 NOTICE |
+| Keka/BetterZip/WinRAR/WinZip/Bandizip/BreeZip | 闭源商业许可；Keka 仓库无 LICENSE（E25） | 不复用任何代码/图标/文案；不称 Keka 开源 |
 
 ---
 
 ## 5. 更新记录与用户评价
 
-### 5.1 更新节奏（事实，截至 2026-12-29）
+### 5.1 更新与维护（截至 2026-12-29/30 快照）
 
-- **Bandizip**：[E03] v8.03（2026/12/20）自定义资源管理器右键菜单、修复旧菜单重复；v8.02（12/17）修 Win11 新右键菜单消失、自动密码解压 7z 覆盖损坏；v8.01（12/16）注释记忆、图片查看器 SVG、MOTW 扩展名、默认关联；v8.0（12/10）深色模式、新图标、高 DPI、停止 32 位与便携版、AVIF、CRC=0 检查、命令行漏洞修复、解压 DMG/PKG；v7.47（10/13）修卸载任意代码执行与 MOTW/符号链接漏洞；v7.46（8/21）多格式安全修复；v7.45（7/20）ZIP/TGZ/TBZ/硬链接漏洞修复。→ **安全修复密集 + UI 迭代快**。
-- **7-Zip**：26.06（2026-11-06）。
-- **NanaZip**：7.0.1935.0（2026-12-18）；滚动发布、同步主线 26.06。
-- **ZipLark**：v0.7.0（2026-12-04）；仓库 2026-12-26 仍有推送。
-- **Ziplyn**：v1.1.1（2026-12-26），含可选资源管理器右键“归档预览”；v1.1.1 之前数日连发，新增分卷/预览等。
-- **PeaZip**：11.5.0（官网），仓库 2026-12-23 推送。
-- **WinRAR**：7.30（下载页）。
-- **Keka**：1.6.8（官网）。
-- **BreeZip**：商店元数据 build 2026-12-04。
-- **BetterZip**：6（站点版权 2026）。
-- **WinZip**：本次未取证版本号（待验证）。
-
-### 5.2 用户评价（**轶事证据**，不可外推为普遍事实）
-
-> 本轮未做应用商店评论的系统抽样；以下仅为公开 issue/商店聚合，作为“可能痛点”的线索，不作为结论性证据。
-
-- **Ziplyn issue（[E15]）**：`bandizp仅存储压缩的12.5G文件无法解压`（2026-12-29，0 评论）——单用户互操作报告；`希望分卷可以自定义大小`（功能请求）；`Keep session archive passwords out of swap`（安全建议，反映高级用户对内存/交换区密钥风险的关注）；`希望在Linux GNOME Wayland实现打开压缩文件后可以拷贝其中的文件到剪贴板然后在文件管理器黏贴`（跨平台壳集成期望）。  
-  → **推断**：即使新秀，用户也在关注“Bandizip 兼容性边界”“分卷自定义”“密钥内存清理”“Linux 桌面集成”，这些可作为差异化与测试用例来源。
-- **NanaZip issue（[E16]）**：`Context menu windows 11 duplicated`（51 评论，2023-08-24 起）；`Option to disable Dark Mode`（27 评论）；`Inefficient extraction with drag and drop`（19 评论）。  
-  → **推断**：Windows 11 壳集成与默认外观/交互细节是长期痛点；文件系统右键集成是“看起来简单、做起来难”的领域。
-- **BreeZip（[E21]）**：Microsoft Store 评分 **4.4 / 824 人**（聚合评分，存在自选择偏差）。
-- **Bandizip/ZipLark**：本轮未系统采集公开评价（待验证）。
-- **重要提示**：以上均为**轶事**或单一平台聚合分；不能用“用户都讨厌广告”之类表述替代实证。建议后续用问卷/商店评论抽样（至少 N=200）验证。
-
----
-
-## 6. Rust 压缩生态观察（与架构相关）
-
-> 以下版本、许可、发布日期来自 crates.io API（`/api/v1/crates/<name>` 与 `/versions`），于 2026-12-29 抓取；许可字段以 crates.io 元数据为准，最终以各仓库 LICENSE 为准。**“是否纯 Rust”区分依据为 README 自述或仓库定位；标注“待复核”的项不得在设计中默认纯 Rust。**
-
-| crate | 最新版本（发布日期） | crates.io 许可 | 性质 / C 绑定边界 | 备注 |
-|---|---|---|---|---|
-| `zip` | **9.10.1**（2026-12-22），MSRV 1.89 | MIT | 纯 Rust ZIP 读写；README 列 deflate/flate2、LZMA、AES（AE-1/AE-2）、ZipCrypto、zstd/bzip2/xz 等特性开关 | 2025–2026 多枚 RustSec；升级至 ≥9.0.5（最新 9.10.1）并避免直接用 `extract()`（[E31][E32]） |
-| `flate2` | 1.2.0（2026-12-27） | MIT OR Apache-2.0 | 默认 `miniz_oxide`（miniz.c 的纯 Rust 移植、安全 Rust）；可选 zlib 等后端 | 纯 Rust 默认路径成立（[E33]） |
-| `zstd` | 0.14.6（2026-12-22） | **BSD-3-Clause**（crates.io 元数据） | 对 libzstd（C）的 Rust 封装（据项目定位；README 本轮 404，**待复核**） | 许可与常见记忆不同，务必复核（[E34]） |
-| `xz2` | 0.1.7（2022-06-06） | MIT/Apache-2.0 | 绑定 C liblzma | 2022 年后停更，**不建议新项目直接依赖**（[E35]） |
-| `liblzma` | 0.4.9（2026-10-19） | MIT OR Apache-2.0 | xz2 的接续分支（Portable-Network-Archive）；README 称 “Bindings to the liblzma implementation in Rust”，是否仍链接 C 待复核 build 脚本 | 建议作为 xz2 的评估替代（[E35]） |
-| `lz4` | 1.28.1（2025-01-07） | MIT | 绑定 C liblz4 | 纯 Rust 可选 `lz4_flex`（本轮未评） |
-| `bzip2` | 0.6.1（2025-10-16） | MIT OR Apache-2.0 | Trifecta Tech Foundation 维护；README 本轮 404，默认后端纯 Rust/C 绑定**待复核** | 历史上默认 `bzip2-sys`（C） |
-| `sevenz-rust` | 0.6.1（2024-07-17） | Apache-2.0 | 7z 读写（纯 Rust 实现路线） | 2024 后未更新（[E37]） |
-| `sevenz-rust2` | 0.30.0（2026-12-22） | Apache-2.0（crates.io 元数据；README 未逐字核对） | README 自述“pure Rust”；LZMA/LZMA2 解压+压缩，支持加密 7z | 活跃分支（[E37]） |
-| `unrar` | 0.5.8（2025-02-19） | MIT OR Apache-2.0（crate 代码） | **对 rarlab UnRAR C 库的封装，非纯 Rust** | 受 UnRAR restriction；不可用于 RAR 创建（[E29]） |
-| `rar` | 0.6.2（2026-12-28） | 本轮未取到 | 待评估（新发布） | 不应假设许可/纯 Rust（[E38]） |
-| **CPUI**（UI 框架） | v0.4.3（2026-12-21） | Apache-2.0 + NOTICE（渲染器源自 Winc） | Rust 即时模式 CPU 渲染 UI；Windows 10/macOS 13/Linux glibc 2.28 已验证，iOS/Android 试验；AccessKit 无障碍、Fluent i18n、IME CJK | 极年轻（0.1.0 于 2026-11-28），API 变动风险高（[E36]） |
-
-**观察（推断）：**
-
-1. **“纯 Rust”可作默认路线，但需标注例外**：ZIP/TAR/GZIP/BZIP2/XZ(LZMA)/ZSTD 解压的纯 Rust 路径基本可用（flate2 默认、sevenz-rust2、liblzma 待复核）；RAR 解压需要 UnRAR 绑定；RAR 创建法律+技术双重不可行；LZ4/Zstd 很可能长期是 C 绑定。
-2. **安全必须架构化**：`zip` crate 在 2026-10 披露的问题覆盖 SUID/SGID 保留、符号链接目标越界、绝对/链式链接、权限经链接逃逸、声明大小导致 OOM/abort、AES 截断认证缺失、legacy-zip 预分配、local vs central header 名称不一致。**即使升级到 ≥9.0.5，也建议应用层自建“解压计划器/写入器”**：先在临时目录/规范化根下校验、默认拒绝绝对路径/`..`/符号链接/硬链接/设备节点/ADS/保留名、解压后校验链接目标仍在根内、限制声明大小与压缩比、单独处理 AES 认证错误。
-3. **许可证边界要成为依赖准入规则**：引入依赖时记录其传递性 C 绑定与上游许可（尤其 UnRAR、liblzma、zstd、bzip2、lz4、7-Zip 衍生代码）；`unrar` 这种“crate 许可 MIT/Apache 但上游有 restriction”的陷阱要以 SBOM 显式标注。
-4. **UI 框架尚未定型**：CPUI 用 CPU 渲染做到约 28MB 静置/低资源，验证了“Rust 原生感”的可能，但 v0.4.x 的成熟度、可访问性、平台壳集成深度仍需 POC；备选（Tauri/Slint/egui/iced 等）本轮未评估，不在此下结论。
-
----
-
-## 7. 机会点与差异化建议（3–5 条，含证据强度）
-
-| # | 机会点 | 建议动作 | 证据与强度 |
+| 产品 | 最近版本/发布 | 维护信号 | 证据 |
 |---|---|---|---|
-| 1 | **“诚实免费 + 无广告”定位**，直接对冲 Bandizip 免费版广告与 Pro 去广告逻辑 | 核心压缩/解压/预览永久免费且**绝无广告/捆绑**；Pro 一次买断（如修复、密码恢复、批量自动化）或赞助制；定价透明、无订阅陷阱 | **强**：Bandizip 买页明示“购买许可证以移除试用版中的广告”，标准版含广告、Pro ¥199；BreeZip Premium 以“No Ads”作卖点。用户对广告的实际厌恶度=**待验证（推断）** |
-| 2 | **三平台一致 + 每平台原生壳集成**（Windows 11 新右键菜单/自定义菜单、macOS Finder Quick Look/服务、Linux Wayland 文件管理器集成、拖拽/剪贴板） | 抽象“壳适配层”（Win COM/MSIX、macOS Extensions/Quick Look、Linux xdg/portal），把右键、拖放、预览做成一等公民；以 Bandizip/NanaZip 的上下文菜单回归为测试清单 | **中**：Bandizip 8.0–8.03 专门修右键菜单；NanaZip issue 51 评论；Ziplyn issue 提出 Linux Wayland 剪贴板诉求。竞品覆盖缺口=**中**（基于矩阵） |
-| 3 | **压缩包内“读-改-写”+ 快速预览** | 首版即支持 ZIP/ZIPX/7z/TAR 内文本与常见图片预览；ZIP/7z/TAR 的 `add/mv/rm` 原子写回（写临时文件+校验+替换）；预览与编辑同一套“流式按需解压”内核，而不是先全量解压 | **中**：Bandizip 官方支持 ZIP/ZIPX 内编辑并回写；ZipLark 支持 add/mv/rm；Ziplyn 提供包内 grep/diff/预览。多数老牌工具仍以“解压后再看”为主（矩阵推断，需逐个复核） |
-| 4 | **安全透明作为品牌**：签名发布 + SBOM + 依赖许可信号灯 + 独立安全审计 + 漏洞响应 SLA + 自动更新（签名校验、MOTW 传播、撤销/回滚） | 建立安全设计文档（解压计划器、路径/链接/ADS/炸弹防护、密钥内存 zeroize、临时文件权限）；发布页提供 SHA-256 与签名；对 RAR 用 UnRAR 的边界做显式声明 | **强**：Bandizip 7.45–7.47、8.0 安全修复密集；7-Zip 26.06 亦为安全版本；`zip` crate 2026 年 9 枚 RustSec 说明同级风险真实存在。Bandizip 官方也在做 MOTW 传播/反恶意软件扫描（说明用户在意） |
-| 5 | **大归档/巨量条目的性能与可控性**（取消响应、后台操作、进度可预测、内存上限） | 用流式 + 背压 + 可取消任务；虚拟列表只渲染可见行；对 10 万条目建树/过滤/滚动建立基准（可对标 Ziplyn 自述指标，但必须自己复现） | **弱–中**：Ziplyn README 的 10 万条目 ~467ms、滚动 P50 0.223ms、1GiB 取消 ~11ms 均为**自述未复现**；Bandizip 宣称多核、极速。差异化需以自测数据证明 |
+| Bandizip | v8.03（2026-12-20）；v8.0 停 32 位 | 活跃；2025–2026 多次安全修复 | E03 [A] |
+| 7-Zip | 26.06（2026-11-06） | 稳定维护（Igor Pavlov 单人主导） | E06 [A] |
+| NanaZip | v7.0.1935.0（2026-12-18）；7.0 起滚动同步 7-Zip 26.06 | 活跃；17,201★ | E11/E41 [A] |
+| ZipLark | GitHub v0.7.0；官网 0.6.0；2026-12-26 推送 | 活跃但年轻（2026-06-15 创建）；文档同步不足 | E12/E37 [A] |
+| Ziplyn | v1.1.1（2026-12-26）；2026-12-18 创建 | 极年轻；功能面广（v1 即搜索/差异/密码本） | E13/E41 [A] |
+| PeaZip | 11.5.0；2026-12-23 推送；2010 创建 | 长期活跃 | E14/E41 [A] |
+| WinRAR | 7.30（Win/Linux/macOS/Android/FreeBSD） | 稳定维护；商业 | E19 [A] |
+| WinZip | 未取得版本 | 商业产品，更新记录未核 | E23 [C] |
+| BreeZip | 商店构建 2026-12-04；评分 4.7/51,649；版本日志未取得 | 商店页显示近期构建（活跃线索）；官网版权 2020–2022 不代表停更 | E21 [A] |
+| Keka | v1.6.8（2026-12-29 官网）；2026-11-09 推送；7,848★ | 活跃 | E24/E25/E41 [A] |
+| BetterZip | BetterZip 6；© 2006–2026 | 商业产品 | E26 [A] |
 
-**不建议的首版投入：** 修复损坏压缩包、密码暴力恢复（Bandizip Pro 护城河、工程量大、易涉灰）、内置 Office 编辑器（BreeZip Premium 的做法，范围失控）、全格式 RAR 创建（法律不可行）。
+### 5.2 用户评价（**轶事证据，非普遍事实**）
+
+- **Ziplyn issues**（E15，[C]）：`bandizp仅存储压缩的12.5G文件无法解压`（2026-12-29，指向 Bandizip「仅存储」模式兼容性个案）；`希望分卷可以自定义大小`；`Keep session archive passwords out of swap`（安全诉求）；Linux GNOME Wayland 剪贴板诉求；scoop/brew 建议。→ 只能说明个别用户遇到过兼容/安全/平台问题，不能推出「Bandizip 普遍无法解压」或「用户普遍要求某功能」。
+- **NanaZip issues**（E16，[C]）：Windows 11 右键菜单重复（51 评论）、关闭深色模式（27）、拖放解压低效（19）。→ 说明市场对现代的壳集成体验高度敏感，但属于单个项目社区反馈。
+- **Bandizip**：官方可核的态度证据是购买页的「去广告」文案与版本历史中的安全修复（E02/E03）；**未做**系统的应用商店/社区评价抽样，因此不引用任何综合评分。Trustpilot/AlternativeTo 等聚合站评分随日期、样本变化，本轮未作为事实依据；如需引用应注明「2026-12-29 快照，样本 n」。
+- **BreeZip**：Microsoft Store 4.7/51,649（E21）是商店聚合评分（[A] 页面事实），同样只能作参考，不等于功能质量结论。
+
+---
+
+## 6. Rust 压缩生态观察（与架构相关的边界）
+
+### 6.1 事实表（截至 2026-12-30；依赖特性以 crates.io API/源码包核对为准）
+
+| crate | 版本/日期 | 许可 | 实现边界（默认路径） | 备注 |
+|---|---|---|---|---|
+| `zip` | 9.10.1（2026-12-22）MSRV 1.89 | MIT | 主逻辑纯 Rust。默认特性 `aes-crypto, bzip2, deflate64, deflate, lzma, ppmd, time, zstd, xz`；**其中仅 `zstd` 走 C（zstd-sys）**。`bzip2` → `bzip2/default` → `libbz2-rs-sys`（纯 Rust）；`bzip2-rs` → `bzip2/bzip2-sys`（C，命名迷惑）；`zstd-rs` → `zstd/rust-backend`（待验）；`deflate` = zopfli + flate2/zlib-rs（纯 Rust）；`lzma`/`xz` → lzma-rust2（纯 Rust）；`ppmd` → ppmd-rust；AES → RustCrypto（E31/E43/E52，评审员 m00371） | 不调用 `extract()` 落盘；9 条 RustSec 公告；`legacy-zip` 关闭 |
+| `flate2` | 1.2.0（2026-12-27）MSRV 1.67 | MIT OR Apache-2.0 | 默认 `miniz_oxide` 纯 Rust 安全实现；可选 zlib/zlib-ng C；`zlib-rs` 纯 Rust（含 unsafe） | DEFLATE 主库（E33） |
+| `zstd` | 0.14.6（2026-12-22）MSRV 1.64 | 元数据 BSD-3-Clause | **默认 C（zstd-safe/zstd-sys）**；`rust-backend` 特性存在，成熟度与许可待验证；同生态另有独立 `zstd-rs` 0.1.0（2026-09-28，MIT/Apache）早期实现 | C 绑定（E34）；默认构建唯一 C 依赖 |
+| `xz2` | 0.1.7（2022-06-06） | MIT/Apache-2.0 | liblzma C 绑定（README 自述） | 不选为主路径（E35） |
+| `liblzma` | 0.4.9（2026-10-19） | MIT OR Apache-2.0 | **C 绑定**：crates.io 描述「Rust bindings to liblzma … forked from xz2」；features `liblzma-sys/*`（bindgen/static/parallel/lto）→ 依赖 liblzma-sys C 库（E53，2026-12-30 复核） | 不选为主路径；XZ 用 lzma-rust2（E43） |
+| `lzma-rust2` | 0.27.0（2026-12-20）MSRV 1.85 | Apache-2.0 | 纯 Rust（LZMA/LZMA2/LZIP/XZ 的压缩/解压；自述） | zip 的 lzma/xz、sevenz-rust2 compress 均用它（E43） |
+| `lz4_flex` | 1.0.1 MSRV 1.81 | MIT | 纯 Rust、无 unsafe（crate 自述） | 选它；不是 C 的 `lz4`（1.28.1） |
+| `bzip2` | 0.6.1（2025-10-16） | MIT OR Apache-2.0 | **默认 `libbz2-rs-sys` 0.2.8（纯 Rust，bzip2-1.0.6 许可）**；`bzip2-sys` 可选（C） | 仓库 trifectatechfoundation/bzip2-rs；bzip2-1.0.6 声明随包（E39/E43） |
+| `tar` | 0.4.47 | MIT OR Apache-2.0 | 纯 Rust | TAR 容器标准库（E44） |
+| `sevenz-rust2` | 0.30.0（2026-12-22）MSRV 1.93 | Apache-2.0 | 自述纯 Rust；默认特性 `aes256, bzip2, compress, ppmd, util`（compress→lzma-rust2；bzip2→bzip2 crate→纯 Rust 默认；ppmd→ppmd-rust）；`zstd` 可选（C zstd）、`lz4`→lz4_flex、`deflate`→flate2、`brotli` | 7z 主候选；MSRV 全项目 ≥1.93；互读/性能待 S-9（E37） |
+| `unrar` | 0.5.8（2025-02-19） | 封装 MIT/Apache；内嵌 UnRAR C++ 用其许可 | **C++ 绑定**，静态编译 C++ 源码；只解压/无创建 | 绝不进默认分发；opt-in + UnRAR 声明（E29） |
+| `rars` | 0.13.6（2026-12-22）MSRV 1.89 | Apache-2.0（元数据，LICENSE 原文待法务） | 自述纯 Rust；自述含 RAR 读写/修复（RAR14–RAR70 写入器能力表）；**默认特性 `write, parallel, recovery, encryption, cjk-names`——默认即编译写入器**（E53，2026-12-30 复核）；作者自述「could use more testing at volume」 | 默认 RAR 读取候选；RAR 写入不开放；须 `default-features = false` 且不启用 `write`（CI 特性审计）；S-10 四门槛（E38） |
+| `rar` | 0.6.2（2026-12-28） | MIT（crates.io 字段） | 自述「Rust native RAR extractor based upon nom」，仅解压、约 3.9k 行、下载量约 19（2026-12-30 crates.io） | 不作生产候选，仅列观察（E53） |
+| `cpui` | 0.4.3（2026-12-21） | Apache-2.0 + NOTICE | 纯 CPU 即时模式渲染、无 GPU/WebView；Win10/macOS13/Linux glibc2.28 已验证；AccessKit、Fluent i18n/IME | UI 选型佐证；生产成熟度靠 S-1..S-7（E36） |
+
+### 6.2 边界判断（推断）
+
+1. **纯 Rust 可行面**：ZIP（除 zstd 默认外全纯 Rust）、TAR、GZ、BZ2、XZ（lzma-rust2）、7z（sevenz-rust2 默认特性）、LZ4（lz4_flex）都有可用的纯 Rust 路径；**标准构建只需接受 zstd（C）**，或接受 `zstd-rs` 的 `rust-backend` 若 S-8 证明可用。`zip` 锁 **≥9.0.5**（推荐 9.10.1），且必须显式开启 header consistency（见 §4.3/§7.2）。
+2. **7z 已非「只能 C」**：`sevenz-rust2` 自述纯 Rust 且可写；但成熟度、AES-256/加密头/固实/分卷/恢复记录的覆盖与互读需 S-9 实测；MSRV 1.93 抬高全项目工具链。
+3. **许可面**：主路径（zip/flate2/tar/lz4_flex/lzma-rust2/bzip2/sevenz-rust2/Zip 的 bzip2 默认后端）均 MIT/Apache/BSD 系；唯一需特别处理的是 zstd（BSD 声明）与 bzip2 的 bzip2-1.0.6 许可文本；UnRAR 与 7-Zip C++ 通过 opt-in 隔离；`rars` 若要作为默认 RAR 读取，必须 `default-features = false` 去掉 `write`；图标/名称不复用他人。
+4. **安全面**：`zip` 的 9 条 RustSec 公告集中在 `extract()`/链接/权限/名称一致性——应用层必须自己实现安全写回器（不调用 `extract()`）；这与 ZipLark/Ziplyn 的公开做法一致（E12/E13），是差异化基线而非独有卖点。
+5. **项目健康**：`sevenz-rust2`、`lzma-rust2` 同作者、`rars` 为新项目、`zstd-rs` 0.1.0 早期——关键路径存在单点维护风险，需锁版本 + 定期审计 + 备份方案（如 7-Zip C++ opt-in 后端）。
+
+---
+
+## 7. 机会点、差异化建议与安全策略
+
+### 7.1 机会点（5 条，按可信度排序）
+
+| # | 机会 | 证据 | 强度/前提 | 风险/不足 |
+|---|---|---|---|---|
+| O1 | **中文文件名正确 + 跨平台一致**：Windows 用 Bandizip、macOS 只有 Keka/BetterZip（mac 局限）、Linux 常回退 CLI；7-Zip 无官方桌面 GUI（macOS/Linux） | E01/E04（Bandizip 仅 Win）；E06（7-Zip）；E24/E26（Keka/BetterZip 仅 mac）；ZipLark/Ziplyn 自述三平台（E12/E13） | 强（Windows-only 与格式编码痛点真实）；中（跨平台迁移意愿） | 三平台体验/打包/IME 成本高；CPUI 未实测 |
+| O2 | **安全默认 + 可验证解压**：Bandizip 多次安全修复；zip 9 条 RustSec 公告多针对 `extract()`，0545 影响 AES 读取，0548 的修复还是默认关闭的 opt-in；主流竞品未把「拒绝链接 + 配额 + 无落盘测试 + 解压报告 + SBOM」作为默认体验 | E03、E30/E32（0548/0545 原文已核）、E12/E13（先行者也强调安全） | 中（痛点存在；ZipLark/Ziplyn 已先行 → 非独有卖点，需更深：P0 拒绝一切链接、显式开启 header consistency、报告、SBOM/签名） | 安全功能≠用户可感知；不能夸大为「别人都不安全」 |
+| O3 | **免费、无广告、无捆绑**：Bandizip **标准版去除广告 ❌ / 专业版 ✅**（版本对比页，官方事实），免费版解压线程上限 16（Pro 64）；BreeZip Premium 将「No Ads」作为付费权益；WinRAR 40 天试用；7-Zip/PeaZip/NanaZip 免费无广告 | E53（Bandizip 版本对比）、E02/E21/E18/E06/E14/E11 | 强（Bandizip 免费版含广告与 16 线程上限为官方事实）；弱（「用户因此愿意迁移」=H1，未验证） | 若无广告竞品（7-Zip/PeaZip/NanaZip）已免费，单纯无广告不足以撬动；作为信任基线；「广告厌恶」只作待验证假设 |
+| O4 | **现代体验：拖入/拖出、预览/检视、Win11 现代右键、macOS Quick Actions、三平台一致** | Ziplyn 自述预览/嵌套/grep/diff/壳集成（E13）；NanaZip 用 Win11 菜单（E11）；Bandizip Pro 图像预览（E05）；NanaZip issues 显示菜单/拖放痛点（E16，[C]） | 中（方向）；弱（偏好普遍性） | Ziplyn 已覆盖大部分；我们需分期收窄（预览/壳集成 P1），避免 v1 即摊大 |
+| O5 | **可编程接口（CLI `--json`、稳定退出码、只读 MCP）** | ZipLark CLI+MCP（E12）；Ziplyn 嵌套/grep/哈希（E13）；Bandizip/7-Zip 无 MCP | 中（开发者需求存在）；弱（大众需求） | ZipLark 已领先；适合 P2 并作为测试/自动化基础，不宜作为首发卖点 |
+
+**「0 上下文」基线（非差异化，但应保持）**：无广告、无遥测/账号/捆绑、离线可用、便携版可选（PeaZip 已有便携版，E14）；如果做开源，可审计性会成为额外信任背书（本阶段未决定开源，属待验证）。**价值/不足**：上述机会共同支撑「替代日常 80% 不成立、替代『可验收操作清单』成立」的定位；不足是竞品（7-Zip/PeaZip/NanaZip）在「免费无广告」上没有差距，且 Bandizip 免费版本身已覆盖多数基础需求。
+
+### 7.2 安全策略与用户残余风险（回应 Lead 交叉意见）
+
+1. **符号链接/硬链接策略（P0）**：拒绝**所有**链接条目（符号链接、硬链接、Windows junction/reparse point、macOS alias）的创建；解压后**不跟随**目标根或任何已解压目录内的链接打开后续条目（解析真实路径并确认仍在目标根内；拒绝绝对、越界、悬空、链式链接）；即使链接条目被跳过，也要按「后续普通条目经该链接写入」的最坏情况做真实路径校验/拒绝**。P1 若要支持「安全相对链接」，须在 `symlink_metadata` 逐级检查且拒绝链式；该「组合逃逸」是本轮 zip RustSec 公告（0368/0369/0546）的主题，不能只挡链接条目本身。
+1b. **ZIP 解析器基线（P0）**：`zip >= 9.0.5`（推荐 9.10.1）；不调用 `extract()`；使用 `ZipStreamReader` 时 `enforce_header_consistency(true)`、`ZipArchive` 时 `enforce_header_consistency(true)` 或 `validate_header_consistency()`（0548 修复为 opt-in，默认关闭）；AES 条目读取（`by_name_decrypt`）依赖 0545 修复（≥9.0.0）并在认证码/声明长度不一致时报错回滚；`legacy-zip` 保持关闭（0547）。回归样本含：截断 AES 条目、空 AES 条目、本地头/中央目录名不一致条目（E32）。
+2. **其他必守项**：路径规范化（`..`、绝对路径、盘符、UNC）、Windows 保留名/ADS/尾随点空格、超长路径、权限去特殊位（SUID/SGID）、不跟随/不复制 xattr、配额（条目数/单条/总量/压缩比）、不按声明大小预分配、CRC/认证码校验失败回滚且不留截断文件、临时文件同盘 + 原子提交（见 `review-notes.md` D-B-P1-4/-7）、取消与清理、密码不落日志/不进 dump。
+3. **不提供「忽略安全」P0 开关**：被拒条目进报告，任务以「完成但有警告」结束；全部被拒或致命安全事件才失败。用户要能看见哪些条目被拒及原因（可复制报告）。
+4. **残余风险与用户沟通**（不能声称「绝对安全」）：① 解析器 0-day——Rust 内存安全降低但不能消除逻辑漏洞（zip 公告即例）；② 恶意内容本身（解出的可执行文件/脚本/宏）不因解压器而变安全——UI 对可执行/宏文件明确提示；③ 口令强度与口令泄露（压缩包加密不能修复弱口令）；④ 7z 固实块/大条目内部单次调用可能延长取消延迟；⑤ 未知格式/损坏包可能触发库 panic，worker 用 `catch_unwind` 隔离并报错。发布说明/文档应写清这些边界，不宣传「100% 拦截所有攻击」。
 
 ---
 
 ## 8. 风险清单与待验证项
 
-### 8.1 风险清单
-
-| 类别 | 风险 | 影响 | 缓解建议 | 证据 |
+| 类别 | 风险 | 证据/依据 | 可能性 | 应对 |
 |---|---|---|---|---|
-| 许可/合规 | 内置/派生 RAR 解压与 UnRAR restriction；LGPL 链接义务；RAR 商标 | 高 | 法务审查；RAR 仅外部引擎/仅解压；保留声明；不改写 UnRAR 为压缩器；避免暗示官方 RAR 兼容 | [E07][E18][E29] |
-| 许可/合规 | 依赖 crate 元数据许可与上游不一致（`unrar`；`zstd` 元数据变化；Keka 无 LICENSE） | 中–高 | 依赖准入清单 + SBOM + CI 扫描；逐一读 LICENSE；不使用 Keka 代码 | [E25][E29][E34] |
-| 安全 | 归档路径穿越/符号链接/硬链接/ADS/设备节点/炸弹/整数与预分配/AES 截断等 | 高 | 不用库的 `extract()` 直写；自研解压计划器；版本下限 + `cargo audit`；模糊测试；临时目录策略；大小/比例上限；权限掩码 | [E32] |
-| 安全/供应链 | 自动更新被劫持、发布物未签名、依赖投毒 | 高 | 代码签名（Windows EV/MSIX、Apple notarization）、更新签名校验、可复现构建、最小权限依赖、锁版本 | 推断；PeaZip 亦声明包未签名仅 SHA256（[E14]） |
-| 技术 | 格式长尾（40+/200+ 格式）与特性矩阵（分卷、加密文件名、修复、MOTW、编码自动识别） | 中–高 | 明确“核心格式”范围；长尾外部引擎可选；`libarchive`/7-Zip/UnRAR 桥接需许可评估 | [E01][E14] |
-| 技术 | UI 框架 CPUI 0.4 仍幼态；Win11 右键菜单/Store 打包与签名复杂度 | 中–高 | POC 先行；壳适配层可替换；UI 与解压内核解耦；建立 Windows 壳回归测试 | [E16][E36] |
-| 技术 | `xz2` 停更、`sevenz-rust` 停更、`zip` crate 频繁安全修复与 API 变化 | 中 | 选活跃维护分支（`liblzma`、`sevenz-rust2`、`zip` ≥9.0.5）；锁定版本+审计 | [E31][E35][E37] |
-| 产品/商业 | 免费竞品多（7-Zip/PeaZip/NanaZip/ZipLark/Ziplyn），付费意愿未知；Bandizip 免费版已够用 | 高 | 先验证定位：无广告+跨平台+现代 UX+安全；用访谈/问卷/落地页验证付费意愿 | [E01][E14] |
-| 产品 | 新秀自身失误：ZipLark 官网/GitHub 版本不一致、Ziplyn 性能数字未经复现 | 中 | 发布单一真相源（tag→站点/商店）；自建可复现基准与公开结果 | [E12][E13] |
-| 维护 | 单维护者/小团队组件（ZipLark、Ziplyn、sevenz 分支）bus factor 低 | 中 | 依赖抽象与可替换；关键内核自持；跟踪上游 issue | [E13][E37] |
-| 法务/隐私 | 云预览、遥测、崩溃上报触及数据合规（GDPR/CCPA/中国个保法） | 中 | 默认本地、零遥测或显式 opt-in、隐私政策、可离线 | 推断（PeaZip 以“无数据收集”为卖点，[E14]） |
+| 技术 | CPUI 生产成熟度未知（100k 列表、拖入/拖出、对话框、IME、三平台打包/签名/公证） | E13/E36 自述与样本；无实测 | 高 | S-1..S-7、S-13 Spike 先行；失败则退路（降级 UI/分阶段） |
+| 技术 | 纯 Rust 解析器（sevenz-rust2、rars、zip）在异常包/大包上的正确性与性能未实测 | E31/E37/E38；rars 自述「could use more testing at volume」 | 中–高 | 兼容矩阵 + 恶意样本回归 + 基准；S-9/S-10 |
+| 技术 | 标准构建仍含 C 依赖（zstd），交叉编译/Windows 构建链成本；`rust-backend` 不成熟 | E34；评审员 m00371 | 中 | 锁版本 + CI 缓存；S-8 对比后决策；zstd 许可声明随包 |
+| 技术 | 取消/背压/大文件原子写回的复杂性；Windows 替换语义 | D-B-P1-4 评审；02/03 草稿 | 中 | S-12 校准；AC-S-06 口径澄清；多文件系统冒烟 |
+| 许可 | UnRAR restriction 的间接/二进制衍生范围无官方解释（保守范围可能过严或过松） | E07；review-notes B-R2-3 | 中 | 默认不引入任何 UnRAR 派生件；法务复核；RAR 读取默认 rars；随包声明 |
+| 许可 | 7-Zip C++/NanaZip 派生传播 LGPL/unRAR；图标 CC BY-ND | E07/E11 | 低（默认不引入） | opt-in 隔离；不复用图标/品牌；LGPL 合规审查 |
+| 许可 | bzip2-1.0.6 许可文本/BSD 声明/许可证合规遗漏 | E39/E43/E34 | 中 | cargo-about 清单 + NOTICE；发布前法务复核；SBOM |
+| 许可 | rars 的「自述纯 Rust/独立实现」与 RAR 算法专有性 | E38；tech-research 四门槛 | 中 | S-10 法务签署与算法来源声明；RAR 写入不开放 |
+| 许可 | 商标/名称/图标（Kestrel、Bandizip 等） | E01/E11/E25 | 低 | 发布前商标检索；文案不借用他方名称做背书 |
+| 产品 | 替代广度不足（ALZ/EGG/ZIPX 等长尾格式、修复/密码恢复）导致部分用户无法迁移 | E01/E04/E02 | 中–高 | 明确「不追」清单；产品页如实写支持矩阵；P1 加 RAR 读 |
+| 产品 | H1 未验证：免费/无广告/付费墙敏感是否驱动迁移 | 仅轶事（E15/E16） | 高（不确定性） | 立项前 12–15 人深访 + 分层抽样评价；无广告只作信任基线 |
+| 产品 | ZipLark/Ziplyn 已在「安全默认 + 预览/检视 + CLI/MCP」领先，差异化窗口收窄 | E12/E13 | 中 | 差异化押在「中文/三平台一致/壳集成/质量与安全报告」，不承诺全部 P2 功能 |
+| 安全 | 组合逃逸（链接条目+后续普通条目）、zip bomb、名称不一致、AES 截断/空条目 | E30/E32（0545/0548 原文）；§7.2 | 中–高 | `zip >= 9.0.5`；显式开启 header consistency；安全写回器（拒绝链接 + 真实路径校验 + 配额 + CRC/HMAC）；恶意样本回归 |
+| 安全 | 库 panic/崩溃导致数据损坏或进程中止 | E32（0429 abort） | 中 | `catch_unwind` 边界；锁版本；fuzz/回归 |
+| 维护 | 关键 crate 单点维护（sevenz-rust2/lzma-rust2/rars/zstd-rs），MSRV 1.93 抬升 | E37/E38/E43 | 中 | 锁版本 + 定期审计 + 备份方案（opt-in 7-Zip C++ 后端）+ 贡献上游预案 |
+| 维护 | zip 公告频发，需持续跟踪 | E30/E32 | 中 | 依赖机器人 + RustSec CI + 季度审计 |
 
-### 8.2 待验证项（下一轮需闭环）
+### 8.1 待验证项（v2 关闭/更新的标注）
 
-1. **`unarak`**：确认用户所指；是否为 `unar`/The Unarchiver（macOS）或其他拼写；若是 The Unarchiver，补官方证据（免费但专有、RAR 支持、App Store 状态）。
-2. **WinRAR 官方售价与许可能力**（单机/多机/中国区价格、RAR 创建是否存在于 macOS/Linux 版）；`win-rar.com/buy.html` 404，需官方 shop 结账页或地区经销价。
-3. **WinZip 实际价格数值、版本号与平台矩阵**（定价页动态加载、商店链接反爬）；Standard/Pro/Ultimate 功能分界（是否含备份、加密、修复）。
-4. **Bandizip EULA**：再分发、商业使用限制、标准版广告行为的具体条款；macOS 版功能/定价。
-5. **7-Zip Linux/macOS 官方构建**的具体形态与版本（官方下载页逐项核对）。
-6. **Keka 许可证**：仓库根无 LICENSE；需查官网/关于页/发行二进制声明；能否用于参考/链接。
-7. **`zstd`/`bzip2` crate 的精确后端与许可**（README 404，查仓库 LICENSE、`Cargo.toml`、`zstd-sys`/`bzip2-sys`）；`liblzma` 是否仍包含 C 构建；`rar` crate 许可与实现。
-8. **BetterZip 完整格式与 RAR 创建/解压方式**（对 RAR 是否仅解压）、升级政策。
-9. **ZipLark 0.6.0 官网 vs 0.7.0 GitHub** 的差异与站点发布流程。
-10. **用户评价抽样**：Microsoft Store/App Store/社区（Reddit/HN/V2EX 等）对 Bandizip 广告、NanaZip 菜单、Keka 功能计费、WinZip 订阅的**结构化**抽样（N≥200 或可复现关键词检索），而非轶事。
-11. **性能复核**：Ziplyn 自述基准在自建机器/数据集上的复现；与 Bandizip/7-Zip/NanaZip 同条件对比。
-12. **Bandizip 8.0 起取消 32 位/便携版**对本项目目标用户（便携/老系统）是否是机会（需访谈）。
-13. **CPUI** 的稳定性与许可文件复核（NOTICE 原文、0.5/1.0 路线图）；以及替代 UI 框架对比（本轮未做）。
-14. **`unarak` 相关**与 **RAR 专利/许可**的地区差异（法务）。
-
----
-
-## 9. 修订记录与交叉评审
-
-| 版本 | 日期 | 修改人 | 说明 |
+| # | 项 | 状态（v2） | 说明 |
 |---|---|---|---|
-| v1.0 | 2026-12-29 | 竞品分析员 B | 首版独立交付：11 竞品矩阵、定价/许可、更新与轶事、Rust 生态、机会点、风险与待验证、证据表 |
-
-### 9.1 交叉评审意见与回应（task-7，待补）
-
-- 状态：**待 task-7 交叉评审**。届时在此记录：对分析员 A 的质疑/补充、对架构师设计的意见、评审员/其他成员对我方文档的意见与修订动作。
-- 预告我的质询重点（基于本独立稿）：
-  1. 任何“纯 Rust”表述需与 §6 对齐：RAR 解压只能是 UnRAR 绑定；`zstd`/`lz4` 默认是 C 绑定；`zip` 库需要 ≥9.0.5 且不得直接 `extract()`。
-  2. “替代 Bandizip”路线图必须包含 Windows 11 壳集成/签名/更新通道的工程量，否则低估。
-  3. 若设计引用 Bandizip/NanaZip/7-Zip 代码，需给出逐文件许可判断与 NOTICE。
-  4. 差异化宣称（性能、无广告需求）需标证据强度，避免把自述/轶事当事实。
+| 1 | WinZip 价格数值 | 待验证 | 定价页结构可得，金额为脚本注入/Cloudflare 拦截（E23） |
+| 2 | WinRAR 现行价格 | 待验证 | shop 为 JS；EULA（40 天试用）已核（E18/E20） |
+| 3 | Keka 许可与 App Store 价格 | 待验证 | 仓库无 LICENSE；官网/App Store 未见开源声明；价格地区化（E24/E25） |
+| 4 | BreeZip 逐版本更新日志 | 部分关闭 | 商店构建 2026-12-04、评分 4.7/51,649、Premium 价格已由 E21 核对；逐版本日志仍未取得 |
+| 5 | `rars` 成熟度/法务 | 待验证（S-10） | 自述纯 Rust；四门槛见 tech-research/design |
+| 6 | `zstd` `rust-backend` 成熟度 | 待验证（S-8） | 默认 C 已确认 |
+| 7 | `liblzma` 是否纯 Rust | **已关闭**：C 绑定（liblzma-sys；forked from xz2） | 2026-12-30 crates.io 复核（E53）；主路径用 lzma-rust2 |
+| 8 | ZipLark 官网 0.6.0 vs GitHub v0.7.0 | 已确认不一致，维护者原因待验证 | E37/E40 |
+| 9 | H1 用户迁移意愿 | 待验证（用户研究） | 仅轶事（E15/E16） |
+| 10 | `unarak` 指代 | 待确认 | 未找到一手来源；以 `unar`/The Unarchiver 为近似（E42） |
+| 10b | `rar` 0.6.2 许可/成熟度 | 已核 | MIT、基于 nom 的仅解压实现、约 3.9k 行、下载量约 19（E53）→ 不作生产候选 |
+| 11 | 7-Zip/NanaZip 包内预览 | 待验证 | 本轮未取得官方说明（≠不支持） |
+| 12 | WinZip 是否有免费版/广告 | 待验证 | A 称有 Ad Remover 组件，B 未复核 |
 
 ---
 
-## 10. 证据说明
+## 9. 证据链接表摘要
 
-- 全部证据链接、访问日期与强度见 [evidence.md](./evidence.md)。
-- 局限：本轮以桌面研究为主，未运行任何竞品或做性能复测；未抓取 WinZip 动态价格、WinRAR 售价、Keka 许可、BetterZip 完整格式；未做应用商店评价的系统抽样；`unarak` 未定位到可信来源。以上均在各节明确标注为“待验证”，未以推断填补事实空缺。
+> 完整清单（含取数方式、强度、用途）见 [evidence.md](./evidence.md)；以下为关键锚点。访问日期：**2026-12-29** 与 **2026-12-30**（Asia/Hong_Kong），价格/评分/星标为快照。
+
+| E 编号 | 证据 | 链接 | 强度 |
+|---|---|---|---|
+| E01–E05 | Bandizip 官网、购买页、版本历史、帮助、许可政策与包内编辑/预览页 | https://www.bandizip.com/ ・ /buy.aspx ・ /version-history/ ・ /help/ ・ /bandizip/help/license-policy/ | A（官网） |
+| E06–E07 | 7-Zip 官网/下载/历史、license.txt（LGPL、unRAR restriction 原文、BSD） | https://www.7-zip.org/ ・ https://www.7-zip.org/license.txt | A |
+| E10–E11 | NanaZip 仓库与 ReadMe/Releases（许可混合：MIT + 7-Zip License + CC BY-ND） | https://github.com/M2Team/NanaZip ・ /blob/main/ReadMe.md ・ /releases | A |
+| E12 | ZipLark GitHub/README/Releases（MIT、Tauri 2、CLI/MCP、RAR 经官方 UnRAR） | https://github.com/zhitongblog/ziplark | A |
+| E13 | Ziplyn GitHub/README/Releases（MIT、CPUI、ziplark-core、预览/grep/diff/哈希、密码本） | https://github.com/Astral-Yang/ziplyn | A（自述） |
+| E14 | PeaZip 官网/changelog/GitHub（LGPLv3、200+ 格式） | https://peazip.github.io/ ・ https://github.com/peazip/PeaZip | A |
+| E18–E20 | WinRAR EULA/下载页/价格抓取失败记录 | https://www.rarlab.com/license.htm ・ /download.htm | A（EULA/下载）/弱（价格） |
+| E21 | BreeZip Microsoft Store（评分 4.7/51,649；Premium $9.99/年 或 $19.99；构建 2026-12-04；No Ads） | https://apps.microsoft.com/detail/9pb13jl37zv4 | A（商店元数据） |
+| E23 | WinZip 定价页（三档年度订阅；金额未取得） | https://www.winzip.com/en/pricing/ | 中 |
+| E24–E25 | Keka 官网（v1.6.8、格式、ZIP 仅 Zip 2.0）、GitHub（7,848★、无 LICENSE） | https://www.keka.io/en/ ・ https://github.com/aonez/Keka | A |
+| E26 | BetterZip 官网（BetterZip 6、US$35、Finder/Quick Look 预览免许可） | https://betterzip.com/ | A/中 |
+| E29–E34 | `unrar`、RustSec zip 公告、`zip` 9.10.1、`flate2` 1.2.0、`zstd` 0.14.6 | https://crates.io/crates/unrar ・ https://github.com/rustsec/advisory-db/tree/main/crates/zip ・ https://crates.io/crates/zip ・ https://crates.io/crates/flate2 ・ https://crates.io/crates/zstd | A |
+| E35/E39/E43/E44/E52 | `xz2`/`liblzma`；`lz4`/`bzip2`；`lzma-rust2`；`tar`；`bzip2` 0.6.1 特性与 libbz2-rs-sys（纯 Rust） | https://crates.io/crates/bzip2 ・ https://crates.io/crates/liblzma ・ https://crates.io/crates/lzma-rust2 ・ https://crates.io/crates/tar | A（2026-12-30 API） |
+| E36 | CPUI（Apache-2.0、0.4.3、3,055★，团队转述核对） | https://github.com/DEEIX-AI/cpui | 中–强 |
+| E37 | ZipLark 官网 0.6.0 与 GitHub v0.7.0 不一致（官网功能列表滞后） | https://ziplark.com （评审员抓取转述；B 2026-12-30 直抓 404） | 中 |
+| E38 | `rars` 0.13.6（Apache-2.0、2026-05 创建、自述纯 Rust/可写/RAR7） | https://crates.io/crates/rars ・ https://github.com/bitplane/rars | A（元数据）/B（自述） |
+| E15/E16/E41/E42/E40 | Ziplyn/NanaZip issues（轶事）；GitHub 指标；`unarak` 未找到；crates.io 同名 ziplyn；ZipLark 版本 | 见 evidence.md | 弱/中 |
+
+---
+
+*修订记录见 [REVISION.md](./REVISION.md)；对 A/设计的评审意见见 [review-notes.md](./review-notes.md)。证据清单最后更新：2026-12-30。*

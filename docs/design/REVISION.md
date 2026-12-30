@@ -16,7 +16,7 @@
 | `c83df27` | 00/01/02/03 v1.1 完成版：吸收 D-P1-1…7 与 D-P2 全部可条款级修订 | 00–03 v1.1 |
 | `74172a0` | 04-tech-selection、05-roadmap-and-testing、REVISION、analysis-review 追加复审；03/00/01 收口 B 系列余项 | 00–05 v1.1 + REVISION |
 | `4673cd3`/`96b07e4` | 第 2 轮修订：RAR 路径 2 与默认分发唯一定义（D-R3-P1-1/2）、7 条 P2、04 §1.4 性能口径注 | v1.2 |
-| （本轮） | v1.3 定稿基线：A §7 交叉评审 4 P1 + 8 P2、评审员第 5 轮口径、B v2.2 D-B-R3-1/2、B R3-3…10、Ziplyn 口径统一 MIT | 00–05 v1.3 + tech-research v1.4 + REVISION §8 |
+| `37128ff` | v1.3 定稿基线：A §7 交叉评审 4 P1 + 8 P2、评审员第 5 轮口径、B v2.2 D-B-R3-1/2、B R3-3…10、Ziplyn 口径统一 MIT | 00–05 v1.3 + tech-research v1.4 + REVISION §8 |
 
 **文档清单**：`README.md`（索引）、`00-prd.md`、`01-mvp.md`、`02-architecture.md`、`03-security-and-formats.md`、`04-tech-selection.md`、`05-roadmap-and-testing.md`、`tech-research.md`、`analysis-review.md`、`REVISION.md`。
 

@@ -131,7 +131,7 @@ B 方面 1 项 P0（B-P0-01）、3 项 P1（B-P1-01..04，其中 P1-01/02 为版
 |---|---|---|---|
 | A-v3-1 bzip2 事实 | P0→已消解 | A v3 已将 bzip2 改为默认纯 Rust（libbz2-rs-sys），明确 `bzip2-rs` 才 C、zstd 默认 C；`zip` `bzip2` 特性为纯 Rust | 接受；设计 00–04 已按此口径修正（此前的错误评审意见见 §6 更正） |
 | A-v3-2 rars `write` 特性 | P1→已消解 | rars 0.13.6 默认含 `write`，只读须 `default-features=false` 且不含 `write` | 接受；写入 03 §2.2、04 §5.2、05 S-10、tech-research v1.3 |
-| A-v3-3 `liblzma`/`lzma-rust2` 版本并存 | P1→设计承担 | `liblzma` 0.4.9 为 C 绑定（不进默认构建）；`lzma-rust2` 0.26（zip 传递依赖）与 0.27 并存风险 | 接受；04 §3.1 采用"锁单一 lzma-rust2 版本 + CI `cargo tree -d` 检查、冲突时以 zip 依赖所需为准统一"策略；纳入 S-11 |
+| A-v3-3 `liblzma`/`lzma-rust2` 版本并存 | P1→设计承担 | `liblzma` 0.4.9 为 C 绑定（不进默认构建）；`lzma-rust2` 0.26（zip 传递依赖）与 0.27 并存风险 | 接受；**更正**：v1.4 交叉评审（A-D-P1-2）指出设计实际并不"锁单一版本"——04 §3 预期两份并存（zip 9.10.1 → `lzma-rust2 ^0.26.0` 与我方直锁 0.27），列入 `cargo tree -d` 期望输出，S-11 评估体积/审计成本或对齐；tech-research 矩阵同步 |
 | A-v3-4 Bandizip 许可/广告 | P2→已采纳 | 标准版含广告、Pro ¥199、企业 ¥133/台 | 接受；00 §2 已更新；市场叙事不以"无广告"首发主打（D-B-S-5） |
 | 结论 | — | A v3 可作为 v1 基线（bzip2/rars 等关键事实已正确），建议后续补 7z 互通实测计划与 MSRV 1.93 成本评估 | — |
 
@@ -146,4 +146,18 @@ B 方面 1 项 P0（B-P0-01）、3 项 P1（B-P1-01..04，其中 P1-01/02 为版
 
 ## 8. 对设计自身评审的回应状态
 
-评审员设计评审 D-P1-1…7、D-P2-1…12 的处理逐条见 [REVISION.md](./REVISION.md) §2；截至本文件更新时 P1 全部关闭、P2 全部处理。复审待评审员进行；分析员 A 对主设计的交叉评审待其追加后在本节追记。
+评审员设计评审 D-P1-1…7、D-P2-1…12 的处理逐条见 [REVISION.md](./REVISION.md) §2；第 2–5 轮复审（D-B-P1×8、D-R3-P1×2、A §7 4 P1+8 P2、D-B-R3-1/2）见 §3、§7、§8。截至 v1.3，上述意见全部处理；待评审员第 5 轮复核后定稿。
+
+## 9. 对分析员 A v4 交叉评审（@4b8bd9e §7）与 B v2.2（@7ec8025 §2.5）的回应
+
+| 意见 | 级别 | 我方回应 | 落点 |
+|---|---|---|---|
+| A-D-P1-1 性能基准主体不一致 | P1 | **接受**：AC-Q-02 与 05 S-12 统一写死"主门槛对象 = 同机 7-Zip 26.06 CLI 单线程（`-mmt=1`，a/x 均显式）；多线程默认仅对照不设门槛；绝对下限与相对门槛须同时满足；每项标数据集子集与吞吐口径"；05 §4.3 冻结版本/参数；P0 不声明多线程解压性能对等 | 00 §3.3、01 AC-Q-02/03、05 S-12/§4.3 |
+| A-D-P1-2 `legacy-zip` 禁句与 deflate 传递依赖未界定、`lzma-rust2` 声称"锁单一版本"不实 | P1 | **接受**：04 §2.1 改为「禁 `bzip2-rs`、`bzip2-sys`、`legacy-zip`」；注明 `deflate` 特性带入 `zopfli` 与 `flate2/zlib-rs`（纯 Rust，S-8 复核），P0 走 flate2 默认档不使用 zopfli 最高档；§3 增注预期 0.26/0.27 两份并存并列入 `cargo tree -d` 期望；更正本文件 §7.1 A-v3-3 与 REVISION §4 的引用 | 04 §2.1/§3、05 S-8/S-11、REVISION §4/§8 |
+| A-D-P1-3 P0 编码探测/默认 CP437/中文卖点矛盾 | P1 | **接受**：保留 P0 默认 CP437 不猜 + 手动切换；00「编码探测」改「编码识别与切换（P0 显示当前编码/一键切 UTF-8/GBK/GB18030/CP437；自动探测列 P1）」；"不担心乱码"加脚注；卖点限定为"UTF-8 与 CP437 默认可读、GBK 切换后正确、不静默替换并显示 EncodingIssue"；05 增编码语料；「GBK 无标志自动识别准确率」为 P1 AC | 00 §1.2/§3.2-3、01 AC-F-06b、03 §4、04 §1、05 §4.2/§4.4 |
+| A-D-P1-4 T2 拖出退路与 K-4 冲突、T4 口径、egui GPU/VDI 前提 | P1 | **接受**：T2a（拖入/对话框/菜单/100k Table）/T2b（仅 DragOut → K-4 降级，不换框架）；T4 三条件；egui 退路补 GPU/VDI 前提 | 04 §1.4/§1.5、01 AC-P-06、05 S-4/§3 |
+| A §7.2 P2×8 | P2 | 全部采纳（README 口径、R-5 改 rars、帧率/RSS 分列、S-9 分层、网络盘限制、CI crate/feature 断言、RAR 路径 2 可发现性、Bandizip 行为对照表） | README、01 §3.5、03 §3.5、04/05 |
+| D-B-R3-1 Ziplyn 事实矛盾（GPL-3.0/rc.2/仅 Windows/7z FFI vs MIT/v1.1.1/三平台/ziplark-core/UnRAR C++ 只读） | P1 | **接受并更正**：00/04/tech-research 统一 MIT、v1.1.1（2026-12-26）、Win/macOS/Linux 发布物（未本机实测）、Rust+CPUI+ziplark-core、RAR 经官方 UnRAR C++（`unrar_sys`）；「不复制竞品代码」理由改为独立实现/来源卫生，不再援引"GPL-3.0"；ZipLark 已核 MIT；此为早期证据（v1.0-rc.2/当时未核实资产）未随新证据更新所致，公开更正 | 00 §2、04 §1.2/§1.4/§5/§5.2 假设表、tech-research §1/§2.4/§5 |
+| D-B-R3-2 rars 默认特性含 write 与读向特性耦合 | P1 | **接受并改为待验证口径**：`default-features = false` 会同时关闭 `parallel/recovery/encryption/cjk-names`，不写成"默认关即完整"；S-10 P-0 以 `cargo metadata`+源码核实并冻结显式读取子集（候选 parallel/recovery/encryption/cjk-names）；必验 ①读取能力（AES/加密头/分卷/CJK 名语料）②`write` 未启用（`cargo tree -e features`/编译断言）③必要能力仅 `write` 可得 → 不静默削能力，升级设计变更（路径 2 或重议 P1 范围）。特性字段来源 B E38/E49，本机复核时 crates.io/raw 超时，标待验证 | 04 §5/§6 附录 A、05 S-10、tech-research §2.5/§8、REVISION §8 |
+| B R3-3…R3-10（商业化/价格时效、个人版优先、参考环境分层、RAR 语料分层） | P2 | 采纳，不改变架构与范围：商业模型/「替代 Bandizip 日常」达成时点列为待用户验证假设，不写入许可承诺；参考环境与语料分层写入 05 §1.3/§4.4；价格时效以 00 §2 表注为准 | 00 §2/§3.3、05 §1.3/§4.4、REVISION §8.2 |
+| 结论 | — | A 的交叉评审与 B v2.2 证据均成立；v1.3（37128ff）已全部落盘，待评审员复核 | REVISION §8 |

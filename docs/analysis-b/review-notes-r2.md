@@ -33,13 +33,47 @@
 | DB-R2-15 | P1 | G10 LZ4：`lz4_flex` 1.0.1 README bench vs C lz4 1.10.0（lzzzz 0.3.0，Zen5/Graviton4）持平或更快（Zen5 66KB JSON 2979 vs 2722 MiB/s 压缩、11422 vs 11175 解压；10MB dickens 547 vs 541 / 5173 vs 5024）。HP 也可直接用 lz4_flex（减少 C 面）；C 参照应写"lz4 1.10.0（lz4-sys 1.11.1+lz4-1.10.0；crate 版本 1.28.1）"。 | B2-21 | G10 参照修订；C-4 的 LZ4 半项可改"自述持平/更快（待复测）" |
 | DB-R2-16 | P2 | G8/G9 Brotli：README 无 C 对比数据（9.1.6 仅称优化 Q5–8、降内存），仍未知；G5–G7 的数值（lzma-rust2 "level0–3 超 liblzma、4–9 持平、解码更快"；libbz2-rs-sys 压 cycle 少 9.7–14.9%/解 4.5–10%）B 未独立复核，README 中无 bench 数值。`lzma-rust2` 0.27.0 crate 内有 `benches/comparison.rs`（criterion 对比 liblzma），R0 可直接跑。 | B2-22 等 | G5–G7 的"当前判断"统一标"A 级自述（非本团队复现）"，R0 跑 `benches/comparison.rs`；G11 AES 1.5GB/s 同样待 S-COD-5 |
 | DB-R2-17 | P2 | §5.2 G4 失败退路与 07 版本口径一致（v2.0 未达不切默认、PR 保留只读 Zstd），与 B 证据一致。若 S-COD-2 证明 zstd+rust-backend 编码达标，R3/R4 时间表可前移，06 §5.3 与 08 v1.2 的"仅评估 spike"需随之更新。 | — | 记为条件触发更新 |
-| DB-R2-18 | P2 | §7.1 若采纳 libzstd-rs-sys/sirocco/libdeflate_nrp，许可分别为 BSD-3-Clause（Cargo.toml 自述，crates.io 未返回）/MIT OR Apache-2.0/MIT，须进 NOTICE/SBOM；预发布依赖须在 Cargo.lock 钉死并在 SBOM 标注 `0.0.1-prerelease.2`。 | B2-12/13/19 | 更新 §7.1 表 |
+| DB-R2-18 | P2 | §7.1 若采纳 libzstd-rs-sys/sirocco/libdeflate_nrp，许可分别为 BSD-3-Clause（**crates.io 0.0.1-prerelease.2 + Cargo.toml 双证已核，2026-12-31**）/MIT OR Apache-2.0（sirocco 0.4.3，双证已核）/MIT（libdeflate_nrp 0.4.0，双证已核），须进 NOTICE/SBOM；预发布依赖须在 Cargo.lock 钉死并在 SBOM 标注 `0.0.1-prerelease.2`。 | B2-12/13/19 | 更新 §7.1 表 |
 
 ## 4. 对分析员 A 的呼应
 
 - A r2 的 HatchZip 事实（`hatchzip-analysis.md` §3/§4.2/§8：作者自测空间记账多次短 3.2KB–38MB、6/9 安全公告与 in-place 有关、sidecar 信任问题）与 B 对竞品恢复能力的观察（Bandizip 修复仅 Pro/ZIP 头、WinRAR 恢复记录为 RAR 专有）共同支持 07 §3.6 的"v1.1 仅实验 PoC + v2.0 GA 门槛"结论。B 无新增反驳。
 - 提醒：A 的"B 需求证据"被 07 转述时夸大（DB-R2-01），请 A 与其评审意见同样以 B r2 §2.0/§2.x 的等级列为准，避免在合入稿中重复"高呼声"表述。
 
-## 5. 结论
+## 5. 结论（rev1 设计时点，保留记录）
 
 设计 06/07/08 的总体方向（双模式、按算法最优、PR 门槛化、版本闸门、低磁盘 PoC）与 B r2 的证据不冲突；合入前需处理 **DB-R2-01/02（事实与引用）、DB-R2-12/13（生态证据与 G1–G4 判定，属路线图输入）**，其余为精度与文案。B 的 v3 修订已同步到 `feature-demand-and-rust-ecosystem.md`（见 REVISION.md v3）。
+
+> **B-R2-02 更新**：以上是审 rev1 设计时的结论。对 `docs/design` @ `55b0ffc`（rev2）的逐条复核见 §6；合入前剩余以 §6 为准。
+
+## 6. 对 design@55b0ffc 的复核（B-R2-02，2026-12-31 14:2x 逐条核对 `git show 55b0ffc:docs/design/{06,07,08,REVISION}.md`）
+
+| DB-R2 | 状态 | 复核依据（rev2 落盘位置） |
+|---|---|---|
+| 01 | **关闭** | 07 §0/§1/F-01..F-22 证据分档已改为「标配且有公开热度 vs 付费差异点、公开需求信号弱（推断）」；F-09/F-10/F-12 证据降级；版本下调。 |
+| 02 | **关闭** | 07 全文引用改为真实 §2.1–§2.12；`[B §A-*]` 已删。 |
+| 03 | **关闭** | 07 F-04 证据列改为 Bandizip 仅 ZIP/ZIPX（分卷不可编辑、`.old`、`%temp%\BNZ.xxx` 回写、多窗口丢改动）+ BetterZip 原地+回写；7-Zip 仅引 14 条中唯一相关 #202 0 评论；附录已删「均支持 ZIP/7z 增删改」（§6 差异清单第 1 条：7z 编辑 v2.0、P1 ZIP 为差异化）。 |
+| 04 | **部分关闭 / 未关闭** | 07 §3.1 已加证据补注（Bandizip 图像预览仅 Pro/企业、仅 7 类图片、不支持固实 7z/RAR、文本免费、#195 0👍）；图片预览已移 P1/v1.1。**仍缺**：我方对固实 7z/RAR 的图片预览路径/预算/耗时说明（整块解压上限/超时/取消，或明示不预览）；08 K-1.1-02 任务行亦只写「PNG/JPEG/GIF 首帧/WebP/BMP，白名单、限额、worker」，未提固实包约束。 |
+| 05 | **关闭** | 07 §3.5 证据补注已写入 Bandizip Fast DnD（直接解到目标、不经临时目录、不与 MSE/Sandbox 同用）、7-Zip FAQ（临时目录是其实现选择）、WinRAR `Rar$LS*` 操作后立即删除；流式拖出 v1.1、缓存基线 v0.3 保留；`CF_HDROP` 回退保留。 |
+| 06 | **关闭** | 07 §3.3 已加感知缺口声明（v0.3 Win11 仅「显示更多选项」，顶层 IExplorerCommand 到 v1.0）；REVISION v2 记风险登记+发布说明承认；Sparse MSIX 提前列为评估但需签名证书 S-13，不阻塞 v0.3。 |
+| 07 | **关闭** | 07 F-12 证据降为「低/未验证，先行者存在」、P2/v2.0（只读后写）、26h；08 §6 降级顺序把 P2 列为可延后。 |
+| 08 | **未关闭（仅文案）** | 07 §3.4 已写同目录临时新包→校验→fsync→原子 replace→不改原包字节→旧包保留；但 grep 全文无「更安全/强于 Bandizip/不自动删旧版」表述（REVISION §9.2 声称已采纳）；07 §1 差异清单只写「原子重写，不是原地改字节」。请补一句明确对比文案。 |
+| 09 | **关闭** | 07 F-08：测试 P0/v0.3 + 有限修复 ZIP P2/v2.0（26h）、不修数据区、RAR 不修复；恢复记录/恢复卷 v2.0 研究。 |
+| 10 | **关闭** | 07 F-09：读/ZIP 写 P1/v1.1；7z 分卷写 v1.2 仅评估（依赖上游否则 P2）；F-09 未再称「高频」。 |
+| 11 | **关闭** | 07 F-02 图片预览 P1/v1.1、媒体元数据 P2/v2.0；08 K-1.1-02 可降级。 |
+| 12 | **部分关闭 / 未关闭** | 06 §4/G1/G2 已纳 sirocco 0.4.3、libdeflate_nrp 0.4.0 为复测对象，S-COD-1 参照改 libdeflate 1.27、C-2 改「存疑」、G2 不达标先评估两条新路径再考虑自研；**仍缺**：①§4 Deflate 行 HP「备选」只写 zlib-rs、PR 备选只写 miniz_oxide，无「HP 若选最快可用 sirocco」的候选表述；②§7.1 许可表无 libdeflate_nrp 行、无 libzstd-rs-sys 行（仅 sirocco 行）。设计 REVISION 自记 D-R2-05 尚待补。 |
+| 13 | **关闭** | 06 §4/G3/G4：首选候选 `zstd 0.14.6 + rust-backend`（libzstd-rs-sys 0.0.1-prerelease.2）；dashboard 压缩 0.98–1.01×、解压 1.03–1.09×（vs 1.5.7）；博客日期改 2026-06-01；「2027 Q1」标未核实；ruzstd 降兜底；`zstd-rs` 0.1.0 慢 1.5–2.3× 保留观察；C-1 改预发布口径；S-COD-2 直接测编+解参照 1.6.0。 |
+| 14 | **未关闭** | 06 rev2 全文 grep 无「特性组合」；`SPIKE-COD-0`（06 §2.3）仍只写 raw 读写入口三选一，未见「zip 9.10.1 `default-features=false` + `zstd-rs` 特性与 sevenz-rust2 `zstd=dep:zstd` 的实际特性组合验证」子任务（REVISION §9.2 称已加，但只写在回应里，未落 06 正文）；§8 S-COD-2 同样未列该子项。 |
+| 15 | **关闭** | 06 G10 参照改 lz4 1.10.0（lz4-sys 1.11.1 + lz4-1.10.0；crate 1.28.1）；lz4_flex 0.1 自述持平/更快保留为 A 级待复测；HP 可用 lz4_flex 已写入 G 表。 |
+| 16 | **关闭** | 06 G5–G7、G11 标「A 级自述（非本团队复现）」；G8/G9 Brotli 写「未测」；R0 列 lzma-rust2 `benches/comparison.rs`。 |
+| 17 | **关闭（记录）** | 07/06 口径一致；REVISION §9.2 记为条件触发（S-COD-2 达标则前移），当前不改。 |
+| 18 | **部分关闭 / 未关闭** | 06 §7.1 已加 sirocco 候选许可行（MIT OR Apache-2.0）；**仍缺** libzstd-rs-sys（BSD-3-Clause，现 crates.io + Cargo.toml 双证已核，2026-12-31）与 libdeflate_nrp（MIT，双证已核，MSRV 1.100 冲突）两行；§7.1 对候选仅一句通用「进 NOTICE/SBOM；预发布/新库须 fuzz 与复现审计」，未见「预发布依赖 Cargo.lock 钉死 + SBOM 标注 0.0.1-prerelease.2」的明确要求（仅在 REVISION 回应中）。 |
+
+### 合入前剩余（按优先级）
+
+1. **DB-R2-12/18（06 §7.1 + §4）**：06 §7.1 补 libzstd-rs-sys（BSD-3-Clause，双证已核 2026-12-31，去掉 [待验证]）、libdeflate_nrp（MIT，MSRV 1.100 冲突注记）两行，并写「预发布须 Cargo.lock 钉死 + SBOM 标注 0.0.1-prerelease.2」；§4 Deflate 行补「HP 若 sirocco 复测成立可选为最快实现，基准仍 libdeflate 1.27」。
+2. **DB-R2-14（06 §2.3 SPIKE-COD-0 / §8 S-COD-2）**：补「zip 9.10.1 `default-features=false` + `zstd-rs`（=zstd+rust-backend）与 sevenz-rust2 `zstd=dep:zstd` 的特性组合」子项。
+3. **DB-R2-04（07 §3.1 + 08 K-1.1-02）**：补固实包图片预览约束（整块解压、预算/超时/取消，或明示不预览）并在 08 任务行写明。
+4. **DB-R2-08（07 §3.4/§6 差异清单，文案）**：「同目录临时新包+校验+fsync+原子 replace、不改原包、不自动删旧版」= 更安全的编辑写回、写回安全性强于 Bandizip；不称「编辑能力追平」。
+5. 已关闭项可在合入说明中标注「按 55b0ffc 复核关闭」；DB-R2-04/08/14 为文案/文档级，不改变架构、路线图与版本口径；DB-R2-12/18 属许可与候选表的证据补全，许可证结论已由 B 以 crates.io API + Cargo.toml 双证确认（2026-12-31）。
+

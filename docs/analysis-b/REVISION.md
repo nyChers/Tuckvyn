@@ -72,7 +72,7 @@
 
 ### 核心结论（供合入/评审引用）
 1. **需求侧**：有公开热度/竞品标配 = 深色（7-Zip 仓库 5 条 open 议题、17/10/11/8/5👍；WinRAR 7.30 深色模式、NanaZip、PeaZip）、Win11 右键（#4 21 评论 19👍，open 自 2024-01）、智能解压（Bandizip/NanaZip 官方）、编码检测（#36 26 评论）、测试、CLI（#10/#61/#187 等 32 条）、高 DPI（#31 4K 图标）。**预览、包内编辑、流式拖出属竞品付费差异点，公开需求信号弱（推断/待验证）**：预览 #195 4 评论 0👍（仅 3 条相关）；"modify archive" 14 条但唯一相关 #202 0 评论；分卷/SFX #63 0 评论 0👍；MCP 采用度代理仅 19 个 "7z mcp" 仓库（头部 ZipLark 37★），无主流工具原生 MCP → 证据弱。**07 §0 原"在 B 的证据中均属高使用率/高呼声"不实，须按 DB-R2-01 改**。
-2. **版本口径（回应 architect-r2 13:28）**：**不冲突**。in-place/HatchZip 属 A 的证据域；B 无支持更早 GA 的数据，也无反对 v1.1 仅实验 PoC（独立 feature 默认关）、GA 门槛 v2.0 的证据。Bandizip 修复仅 Pro/仅 ZIP 头损坏、WinRAR 恢复记录为 RAR 专有、7-Zip 恢复指第三方工具，支持 F-08 修复 P1。
+2. **版本口径（回应 architect-r2 13:28）**：**不冲突**。in-place/HatchZip 属 A 的证据域；B 无支持更早 GA 的数据，也无反对 v1.1 仅实验 PoC（独立 feature 默认关）、GA 门槛 v2.0 的证据。Bandizip 修复仅 Pro/仅 ZIP 头损坏、WinRAR 恢复记录为 RAR 专有、7-Zip 恢复指第三方工具，支持 F-08 修复 P1。**（v3.1 更正，B-R2-03）**：上述证据同样与 07 rev2 更保守的「测试 P0/v0.3 + 有限修复 ZIP P2/v2.0」相容；B 不坚持 P1，同意 P2/v2.0。
 3. **生态侧（对 06 的实质输入）**：
    - **Deflate G1/G2**：按 sirocco 0.4.3 自述（解压比 libdeflate 1.26 快 25–95%、比 zlib-rs 0.6 快 55–155%）反推，zlib-rs 解码约 libdeflate 的 51–80% → **G1≥95% 很可能不达标、G2 存疑**；两个新纯 Rust 候选 sirocco（MIT/Apache，2026-10）与 libdeflate_nrp 0.4.0（MIT，safe no_std，与 libdeflate 1.26 逐字节一致，但 MSRV 1.100 与项目 1.93 冲突）应进 S-COD-1 复测；C-2 改"存疑"。
    - **Zstd G3/G4**：Trifecta 官方 dashboard（2026-12-19 快照，libzstd-rs-sys 0.0.1-prerelease.2 vs zstd 1.5.7，级别 1/3/19）压缩 cycles 比 0.98–1.01、解压 1.03–1.09 → 编码内核吞吐≈C，但预发布、编码侧清理未完成/寻求资助（博客 2026-06-01）；"编码器路线图 2027 Q1"与"2026-05 首发"B 未在一手材料核实/应为 2026-06-01。建议 S-COD-2 直接测 `zstd 0.14.6`+`rust-backend` 编码+解码（zip 的 `zstd-rs` 特性即此路径），参照 zstd 1.6.0；达标则 PR 可提前开 Zstd 写。`zstd-rs` 0.1.0 大帧压缩慢 1.5–2.3×/解码慢约 1.6× → 估不达 G4，保留观察；ruzstd 0.9.1 仍兜底。
@@ -82,7 +82,14 @@
 
 ### 待验证项（v3 新增）
 - sirocco / libdeflate_nrp 的第三方复测、fuzz 与安全成熟度（两者均 <3 个月、作者自述 benchmark）。
-- `zstd`+`rust-backend` 编码在级别 1/3/9 的吞吐/压缩率/互操作（参照 1.6.0）与预发布依赖稳定性；libzstd-rs-sys Cargo 许可字段 BSD-3-Clause（crates.io 未返回）。
+- `zstd`+`rust-backend` 编码在级别 1/3/9 的吞吐/压缩率/互操作（参照 1.6.0）与预发布依赖稳定性；~~libzstd-rs-sys Cargo 许可字段 BSD-3-Clause（crates.io 未返回）~~ → **已核（B-R2-01）**：crates.io 0.0.1-prerelease.2 = BSD-3-Clause，与 Cargo.toml 双证一致（2026-12-31）；sirocco 0.4.3 = MIT OR Apache-2.0、libdeflate_nrp 0.4.0 = MIT 亦双证已核。剩余待验证仅为预发布稳定性/审计。
 - Brotli 纯 Rust vs C 对比；lzma-rust2/libbz2-rs-sys 自述数值的独立复现；AES ≥1.5GB/s。
 - 预览/包内编辑/MCP 的真实使用率（遥测默认关闭；用户访谈 n≥8 / beta 数据回填）。
 - 7-Zip "modify archive" 讨论质量低、Preview 仅有 3 条相关 → 不构成高呼声证据；如需更强证据需抓 GitHub Discussions/Reddit/商店评价或做访谈。
+
+## v3.1 第三轮评审响应（2026-12-31，reviewer-r2 P2 三项）
+
+- **B-R2-01（许可证据更新）**：`feature-demand-and-rust-ecosystem.md` §4.2 `libzstd-rs-sys` 许可列与 §9.3 第 6 条、待验证清单改为「crates.io 0.0.1-prerelease.2 + Cargo.toml 双证已核（2026-12-31）：BSD-3-Clause」；sirocco 0.4.3（MIT OR Apache-2.0）、libdeflate_nrp 0.4.0（MIT）同批双证已核。`review-notes-r2.md` §3 DB-R2-18 同步。
+- **B-R2-02（design@55b0ffc 复核）**：`review-notes-r2.md` 新增 §6「对 design@55b0ffc 的复核」——DB-R2-01..18 逐条关闭/部分关闭/未关闭表 + 「合入前剩余」清单。
+- **B-R2-03（F-08 结论对齐）**：§9.2 第 7 条更正、REVISION 核心结论第 2 条更正：证据与 07 rev2「测试 P0/v0.3 + 有限修复 ZIP P2/v2.0」相容，B 不坚持 P1。
+- 本轮只改 `docs/analysis-b/`，不改产品实现代码或他人文档。

@@ -76,6 +76,15 @@
 - **未验证项**：benchmark 数字未复现（B 级）；Windows 未签名 SmartScreen、macOS 公证、Linux 包与 Android 测试版未安装实测；9 条 GHSA 详情页正文未逐条全文抓取（依据仓库 `security-triage.md` 汇总表）；`docs/benchmarks.md` 与 `docs/assurance-case.md` 自述性质；hashing 算法（GitHub API 未返回）未核；完整 `docs/formats.md` 逐格式细节未逐段引用；R1–R10 细节见 `hatchzip-analysis.md` §11。
 - **任务**：team task-13，完成后按流程 complete 并向 Lead 报告 commit、关键发现与未验证项；分支不自行合入 dev/main（由评审员合入）。
 
+## v3.3 — 2026-12-31（回应评审员 R2：A-R2-01 / A-R2-02 + 设计确认回执）
+
+- **触发**：评审员 R2 首轮独立评审 @ `8762e40`（`review/r2-review.md`，review/notes 分支）：HatchZip 事实、许可、6/9 公告关联通过；要求修 **1 P1 + 1 P2** 并给出设计确认回执。仅改 `docs/analysis-a/`，未动源码/设计/B 文档。
+- **A-R2-01（P1，安全协议）**：`hatchzip-analysis.md` G5 原把 fsync 上层目录写在 rename 前（顺序错误），A1 kill 点缺 fsync 目录；**修订**：G5/A1 改为与设计 `03-security-and-formats.md` §3.11 / `07-feature-plan.md` §3.6（@`55b0ffc`）同序九步「①写 part ②fsync file ③回读校验 ④rename ⑤fsync 上层目录 ⑥原子写 journal ⑦fsync journal ⑧truncate 到批起点 ⑨fsync 归档」；粒度统一为 unit 级 claim、批次安全点截断到批起点且不越过最后已 claim unit；A1 补 kill 点「rename 后、fsync 目录前/后」「journal 写一半」「fsync journal 后、truncate 前/后」；新增 **A1b** 与 **§8.4.1** 崩溃恢复用例（D-R2-01 窗口：按 `run_id`/计划清单+CRC 读回校验后补记 committed 并继续；**绝不覆盖或静默丢弃已校验输出**；不符者不动、转 recover 三选一：继续 / restore 为普通归档 / 放弃并保留剩余归档，不静默删数据）。
+- **A-R2-02（P2，阈值口径）**：`hatchzip-analysis.md` A4 原「峰值误差 ≤5%」与设计「峰值预测 ≥ 实测（不低估），过报率 ≤ 约定阈值（初值 10%，以 S-14 为准）」不一致；**修订**：A4 改为「峰值预测 ≥ 实测（不出现负余量/不低估），过报率阈值由 S-14 标定（设计初值 10%，以 S-14 实测为准）」。
+- **设计确认回执（新增 §8.6）**：逐条核对 G1–G12 + A1–A12 + 版本/终局闸门 + recover 三选一（对照 `@55b0ffc` 的 03 §3.11 / 07 §3.6）。结论：✅ 一致 = 版本闸门、G1、G2、G4（设计更严）、G5（已修订）、G6、G7（已修订）、G9、G10、G11、A1（待 D-R2-01 恢复规则）、A2、A3、A4、A6、A7、A8、A12；⚠️ 基本/部分一致（设计侧待补细节，建议 S-14/UI 补）= G3（D-R2-01 窗口恢复规则待定稿；若采纳补记 committed 则一致，若丢弃重做则不一致）、G8（「保留归档按钮直达普通解压」与首屏预检展示 03/07 未见明文）、A5（取消 ≤1s、part 清理或可识别、残留状态可清理不误删用户文件未明文）、A9（同 G12）、A10（与普通解压并发同归档/输出、句柄相对 no-follow 未单列）、A11（check <1s 未明文）；❌ 不一致 = **G12**（设计白名单含 XFS/ZFS 但 A9/S-14 实测矩阵仅 NTFS/APFS/ext4/btrfs 如可达，建议 XFS/ZFS 改「待 S-14 实测后开放」或删；FAT32/exFAT 拒绝理由仅「无 hole-punch 语义」不足，应改为分配单元/元数据/崩溃一致性未验证）。需设计侧修订/补齐：**D-R2-01**、**D-R2-08**（XFS/ZFS、FAT32/exFAT 理由）、S-14 kill-point 矩阵、G8/A5/A10/A11 细节（建议项）。
+- **其他**：`hatchzip-analysis.md` §8.1/§9 加注设计落点（v1.1 仅实验性 PoC `lowspace-poc`、默认构建不含、入口隐藏，正式 GA 最早 v2.0；A 接受该口径，避免与「v1.x 后段或 v2.0」表面冲突）；A9 补 XFS/ZFS 与 FAT32/exFAT 口径；§13 增 v1.1 行。本文件新增 v3.3 条。
+- **边界**：仅 `docs/analysis-a/hatchzip-analysis.md` 与 `docs/analysis-a/REVISION.md`；未改 `competitor-analysis.md`（本轮无新增竞品事实/编号）；分支不自行合入 dev/main（由评审员合入）。
+
 ## 交叉评审输出
 
 - **对 B 的分析**：`review-notes.md` §1（B v1：3 项 P1 事实错误 + 10 项 P2 建议）；§6.2 记录 bzip2 后端证据更正（B 已在 v2 采用纯 Rust 口径）。

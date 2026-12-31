@@ -1,8 +1,8 @@
 # 文档总索引 · Rust 跨平台桌面压缩工具（代号 Kestrel）
 
 > 阶段：**研究与架构设计**（用户要求先研究分析、输出架构文档，**尚未开始实现**，仓库内无产品代码）。
-> 定稿基线：`dev@0ea9882`（设计 `docs/design@f0c7746` v2.0 rev5；分析 A `docs/analysis-a@533a31f`；分析 B `docs/analysis-b@0a99d5a`；评审记录 `review/notes@acdd07d`；四路已由评审员合入 dev，总览与索引由 Lead 补充后合入 main）。
-> 日期：2026-12-29 至 2026-12-31（Asia/Hong_Kong）。产品代号 Kestrel 暂定，正式命名待立项；不使用任何竞品名称/图标。
+> 定稿基线：`dev@4bdef96`（设计 `docs/design@f0c7746` v2.0 rev5；分析 A `docs/analysis-a@533a31f`；分析 B `docs/analysis-b@0a99d5a`；评审记录 `review/notes@acdd07d`；四路已由评审员合入 dev，总览与索引由 Lead 补充后合入 main）。命名建议另见 [naming-proposal.md](./naming-proposal.md)（2026-12-31 初筛，未做正式商标检索）。
+> 日期：2026-12-29 至 2026-12-31（Asia/Hong_Kong）。**Kestrel 为暂定工作代号**；2026-12-31 命名初筛建议更名（首选 Tsummo），正式命名与商标检索仍待用户确认；不使用任何竞品名称/图标。
 
 ## 从哪里开始
 
@@ -10,6 +10,7 @@
 - **评审/决策者** → 总览 → [design/README.md](./design/README.md) 一页结论 → [06-dual-mode.md](./design/06-dual-mode.md) → [07-feature-plan.md](./design/07-feature-plan.md) → [08-ai-delivery-plan.md](./design/08-ai-delivery-plan.md) → [review/r2-review.md](../review/r2-review.md) 定稿结论。
 - **实现者** → 总览 → [02-architecture.md](./design/02-architecture.md) → [03-security-and-formats.md](./design/03-security-and-formats.md) → [06-dual-mode.md](./design/06-dual-mode.md) → [07-feature-plan.md](./design/07-feature-plan.md) → [04-tech-selection.md](./design/04-tech-selection.md) → [05-roadmap-and-testing.md](./design/05-roadmap-and-testing.md)（M0/Spike 先行）→ [08-ai-delivery-plan.md](./design/08-ai-delivery-plan.md) WBS。
 - **研究复核** → 两份独立分析（A/B 互不参看草稿完成初版，之后交叉评审与修订）：[分析 A](./analysis-a/competitor-analysis.md) 及 [HatchZip 专项](./analysis-a/hatchzip-analysis.md)、[分析 B](./analysis-b/competitor-analysis.md) 及 [功能需求与 Rust 生态](./analysis-b/feature-demand-and-rust-ecosystem.md)，证据分别在 A §12/§14 与 [B 证据清单](./analysis-b/evidence.md)。
+- **命名决策** → [命名建议 naming-proposal.md](./naming-proposal.md)：5 个初筛推荐（Tsummo、Tuckvyn、Caskove、Kistoro、Pakkari 条件保留）、Kestrel 淘汰理由、已淘汰名称、方法与局限。
 
 ## 设计文档（docs/design，定稿基线 @f0c7746）
 
@@ -56,6 +57,12 @@
 | [review/merge-record.md](../review/merge-record.md) | 第一轮各分支合入 dev 的记录 |
 | `review/notes`（分支） | 第二轮评审文档分支（@acdd07d，已合入 dev） |
 
+## 命名（docs/naming-proposal.md）
+
+| 文件 | 内容 | 状态 |
+|---|---|---|
+| [naming-proposal.md](./naming-proposal.md) | 用公开渠道初筛替代 Kestrel 的候选名：推荐 Tsummo、Tuckvyn、Caskove、Kistoro、Pakkari（条件）；Kestrel 淘汰；Foldvyn/Hakori 等出局；方法与局限 | 2026-12-31 命名建议；非法律意见、未查官方商标库；等用户选定后再统一更名 |
+
 ## 协作与版本约定
 
 - **分工**：分析员 A/B 各自调研并交叉评审；架构师把调研转为设计并回应评审；评审员只评审、不改文档、合入评审通过的分支；Lead 负责总览与 main 合入。
@@ -68,5 +75,5 @@
 
 ## 交付状态与边界
 
-- **已完成**：第一轮竞品分析（A v3.2、B v3）、HatchZip 专项与功能需求/Rust 生态第二轮调研；PRD、MVP、架构、安全与格式、选型、路线与测试 6 份主干 + 双模式、功能规划、AI 交付计划 3 份设计 + 技术预研 + 多轮评审；第二轮 P0/P1/P2 全部关闭，设计定稿 `docs/design@f0c7746` 通过；四路合入 dev（`0ea9882`），Lead 总览与索引补充后由 Lead 合入 main。
-- **未完成（属后续阶段）**：产品实现代码与测试、所有 Spike 实测（S-COD、S-14、S-Shell、SPIKE-DRAG/EDIT）、法务对许可/NOTICE 的确认、产品名/商标/商业模式、H1 用户研究、RAR 路径 2 分发决策、纯 Rust 达标认证。这些不阻断设计与评审定稿，但在实现前须逐项处理（见 [00-final-overview.md](./00-final-overview.md) §9、§11）。
+- **已完成**：第一轮竞品分析（A v3.2、B v3）、HatchZip 专项与功能需求/Rust 生态第二轮调研；PRD、MVP、架构、安全与格式、选型、路线与测试 6 份主干 + 双模式、功能规划、AI 交付计划 3 份设计 + 技术预研 + 多轮评审；第二轮 P0/P1/P2 全部关闭，设计定稿 `docs/design@f0c7746` 通过；四路合入 dev（`0ea9882`），Lead 总览与索引补充后由 Lead 合入 main；**产品命名初筛建议**（`docs/naming-proposal.md`，2026-12-31）。
+- **未完成（属后续阶段）**：产品实现代码与测试、所有 Spike 实测（S-COD、S-14、S-Shell、SPIKE-DRAG/EDIT）、法务对许可/NOTICE 的确认、正式商标/域名/命名的最终确认与全仓库更名、商业模式、H1 用户研究、RAR 路径 2 分发决策、纯 Rust 达标认证。这些不阻断设计与评审定稿，但在实现前须逐项处理（见 [00-final-overview.md](./00-final-overview.md) §9、§11；命名见 [naming-proposal.md](./naming-proposal.md)）。

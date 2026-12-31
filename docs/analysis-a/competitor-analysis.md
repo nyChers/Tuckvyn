@@ -25,6 +25,7 @@
 | J5 | 主流压缩底座可主要走纯 Rust 或宽松许可；**默认构建的 C 绑定可收敛为 zstd（zstd-sys）与可选 RAR（UnRAR C++）**：bzip2 自 0.6 起默认纯 Rust（libbz2-rs-sys），XZ/LZMA 走 lzma-rust2，DEFLATE 走 miniz_oxide/zlib-rs，7z 走 sevenz-rust2 | crates.io 元数据（2026-12-30，E53/E54/E58）；§8.1 | A（版本与依赖边界以 2026-12-30 抓取为准） |
 | J6 | 必须在 2026 年就把「解压路径安全」当作一等功能，且不能把 `zip` crate 的 `extract` 当作安全落盘接口 | `zip` 的 RustSec 公告共 9 条（RUSTSEC-2025-0168、2026-0367/0368/0369/0429/0545/0546/0547/0548，其中 0369 为 CVSS 9.1 CRITICAL；多条直接针对 `ZipArchive::extract`/`ZipStreamReader::extract`）。修复口径：2026 年除 0548（>=9.0.5）外为 >=9.0.0；2025-0168 为 >=2.3.0；**安全下限 >=9.0.5，本项目锁 9.10.1**（2026-12-22 发布）；0548 的修复为 opt-in 头一致性校验，仅升级不生效；Bandizip 2025–2026 连续修复 CVE-2025-8088、CVE-2025-33027、KVE-2026-2462 等 | A（RustSec 包页与公告，E35/E56） |
 | J7 | CPUI 可用但年轻，不能把项目押在单一 0.x UI 上 | CPUI 仓库 2026-11-28 创建、v0.4.3（2026-12-21）、284 commits、33 open issues；v0.4.3 修订 Windows 文本渲染与 X11 XIM 中文输入崩溃；本轮检索到的生产使用者是 Ziplyn（2026-12-18 创建，README 自述基于 CPUI 0.4，B 级） | A（元数据）+ B（Ziplyn 自述）+ 推断 |
+| J8 | **HatchZip（第二轮新增竞品）证明了「盘满时就地/低磁盘解压」是真实且可工程化的细分需求，但它不是通用压缩管理器**：默认边解压边从尾部截断归档（输出+最大 unit+余量≈仅输出大小）；0.2.0/0.2.1 起才有 `pack`（ZIP/7z/zst）、`convert`、`edit`（仅 ZIP 且需整包副本空间）；MIT OR Apache-2.0 + UnRAR 例外；GUI 用 Slint ~1.19.1；约 10 周 17 个 release、203k 行 Rust、38 贡献者但主维护者 698/998 提交；2 个月 9 条已发布安全公告（4 High），集中在 sidecar/journal 信任、链接逃逸与截断覆盖。**对本项目**：v1（P0）不吸纳 in-place；v1.x 后段或 v2.0 作为默认关闭的 opt-in「低磁盘解压模式」评估，先拒绝加密/链接/覆盖/跨盘/分卷/压缩 tar/solid，须满足独立引擎、两步提交+读回+原子 journal、profile 绑定、restore、按 FS 保守空间记账等门槛（详见 `hatchzip-analysis.md` §8） | GitHub API（2026-12-31：4,297 stars/165 forks/创建 2026-10-21）；README/Cargo.toml/源码整包（203,460 行 Rust；Slint）；docs/how-it-works.md；docs/security-triage.md 9 条公告；docs/benchmarks.md（作者自述）；Releases 17 个；Issues #619/#650 | A（一手仓库/文档）／B（benchmark 自报） | 第二轮 HatchZip 深度分析（`hatchzip-analysis.md`，E64–E82） |
 
 ### 1.3 可行性拆解（事实 / 推断）
 
@@ -103,6 +104,7 @@
 | **Keka** | 官网免费下载 + Mac App Store 付费购买/捐赠；GitHub 未识别到许可文件（API license=null）；具体许可条款本轮未取得 → 不得称开源，不可复用其代码/图标，须以仓库 LICENSE 实测为准 | macOS（官网 v1.6.8，要求 OS X 10.10+）；另有 iOS 版本（仓库描述） | 中：官网 v1.6.8；GitHub 7,848 stars、312 forks、276 open issues，2026-11-09 有推送 | 写 7Z/ZIP/TAR/GZIP/BZIP2/XZ/LZIP/DMG/ISO/BROTLI/ZSTD/LRZIP/AAR/WIM；读 7Z/ZIP/ZIPX/RAR/TAR…/EXE/CAB/WIM/MSI/IPA/XIP/APK/APPX/XPI/WPRESS 等；拖到 Dock 图标即压缩；7z 用 AES-256，ZIP 用传统 Zip 2.0 加密（官网原文）；支持分卷；设默认解压器需 KekaExternalHelper |
 | **BetterZip 6** | 闭源商业（MacItBetter，Robert Rezabek）；「Independent since 2006」 | macOS | 中：官网 v6 在售，购价页更新于近期（无版本日期） | 写 ZIP/DMG/TAR/TGZ/TBZ/TXZ/TZ/Zstandard/Brotli/7-Zip/XAR/ISO（RAR 通过外部 CLI 创建）；读 30+ 格式；合并 .001/.002 分卷；ePub 与 winmail.dat；Quick Look/全屏图片与漫画预览；**包内原地编辑**；Finder 右键与工具栏、Spotlight 导入器、Collect 模式；预设+过滤+AppleScript/Shortcuts/CLI/Automator；AES-256 + 密码库 |
 | **The Unarchiver / unar** | GUI：MacPaw 分发（闭源）；命令行 `unar`/`lsar` 开源（XADMaster 系，具体许可本轮未核验，待验证） | GUI 仅 macOS；`unar`/`lsar` 可运行于 macOS/Windows/Linux | 中：MacPaw 页面显示 The Unarchiver 4.3.9（2025-03-18）；unar 是跨平台批量解压的常用参考实现 | 仅解压/列目录，不创建归档；格式覆盖广（RAR/7z/tar/zip 等；完整清单待验证）；作为「老牌兼容性只读后端」参照 |
+| **HatchZip**（第二轮新增） | 开源：**MIT OR Apache-2.0**（`Cargo.toml`/`LICENSE-MIT`/`LICENSE-APACHE`）+ **`LICENSE-UNRAR`** 约束 RAR 解码（`vendor/unrar-ng-sys`）；GitHub API license 字段仅识别 `Apache-2.0` | Windows 10/11（x64）、macOS（Apple Silicon/Intel，签名+公证）、Linux（AppImage 等）；Android 测试版（0.2.1）；Windows 未签名 | 极高：仓库 2026-10-21 创建，10 周 17 个 release（v0.1.0 10-22 → v0.2.1 12-30）；4,297 stars/165 forks/22 open issues（2026-12-31）；38 贡献者、核心 1 人 | **就地（in-place）解压器**：边解压边截断归档，输出+最大 unit+余量；读 ZIP/7z/tar.*/单流 xz/zst/gz/bz2/RAR/RAR 卷/split ZIP/ar/.deb/rpm(keep)/ISO/UDF；0.2.0 起 `pack` ZIP/7z/zst（AES-256 可选）；0.2.1 `convert`/`edit`（仅 ZIP）/`cleanup`/`watch`/Quick Look；加密包不可就地；solid RAR 仅 keep；无分卷写入、无 RAR/7z 编辑、无 MCP |
 
 ### 3.3 与架构直接相关的框架：CPUI（非竞品，单独评估见 §9）
 
@@ -130,6 +132,7 @@
 | Keka | 7Z、ZIP、TAR、GZIP、BZIP2、XZ、LZIP、DMG、ISO、BROTLI、ZSTD、LRZIP、AAR、WIM | 7Z、ZIP、ZIPX、RAR、TAR…、EXE、CAB、WIM、MSI、IPA、XIP、APK、APPX、XPI、WPRESS 等 | macOS | 中 | 免费/付费；许可条款未取得（不得称开源） |
 | BetterZip | ZIP、DMG、TAR、TGZ、TBZ、TXZ、TZ、Zstd、Brotli、7-Zip、XAR、ISO；RAR 需外部 CLI | 30+ | macOS | 中 | 闭源商业 |
 | unar | ✗（只解压/列目录） | 广（RAR/7z/tar/zip 等） | Win/Linux/macOS CLI；GUI 仅 macOS | 中 | 待验证 |
+| HatchZip | 0.2.0+：`pack` ZIP/7z/zst（AES-256 可选）；0.2.1 `convert`（转 ZIP）、`edit`（仅 ZIP 增删改名） | ZIP（含 SFX/ZIP64）、split ZIP（.zip.001 与原生 .z01…zip）、7z（含多卷）、tar、tar.gz/bz2/xz/zst、单流 xz/zst/gz/bz2、RAR/RAR5 与卷集、ar、.deb、rpm（仅保留）、ISO 9660/UDF | Win 10/11 x64、macOS (ARM/Intel)、Linux；Android 测试版；CLI | 极高（10 周 17 版） | MIT OR Apache-2.0 + UnRAR 例外（RAR 解码 C++） |
 
 ### 4.2 体验、安全与商业化
 
@@ -147,6 +150,7 @@
 | Keka | 未提及 | Dock 拖放、默认解压器助手 | 待验证 | 未提及 | 7z AES-256；ZIP 传统 Zip 2.0（官网原文） | 未提及 | 官网免费下载；MAS 付费/捐赠；MAS 价格待验证 |
 | BetterZip | ✓ Quick Look、图片/漫画全屏、Quick Look 扩展对所有人免费 | ✓ Finder 右键/工具栏、Share、Spotlight、Collect | ✓ 预设、AppleScript、Shortcuts、CLI、Automator、Hazel 等 | ✓ 原地增删改并保存 | AES-256、内置密码库与生成器 | 未提及（有校验和） | 买断 $35（个人，最多 5 台 Mac）；商业按台；30 天试用；无订阅（官网口径） |
 | unar | ✗ | ✗ | ✓ CLI | ✗ | 可解压加密包（待核） | ✗ | 免费（GUI MacPaw）；许可待核 |
+| HatchZip | 双击→解出只读临时副本交系统默认应用（非包内渲染） | ✓ Win 资源管理器右键（Win11 顶层菜单需签名扩展/MSIX）、macOS Quick Actions + Quick Look、Linux 文件管理器右键 | ✓ 很全的 CLI（check/extract/restore/pack/convert/edit/cleanup/watch/list/salvage、--progress-json、--parts、--wait-for-space）；无 MCP | △ 仅 ZIP `edit`（增删改名；需整包副本空间，非原地）；不支持 7z/RAR 编辑 | 读加密包需密码（系统钥匙串可选）；**加密包不可就地**；pack 支持 ZIP WinZip AES-256、7z AES-256（每块+索引）；无密码恢复 | ✓ 崩溃恢复（journal+恢复点+restore 重封）；`--salvage` 抢救截断 ZIP；`--skip-damaged` 存 `.damaged`；无“修复”类修复压缩包 | 免费、无广告、无账号；可选 sponsor；无遥测/网络功能（Not planned） |
 
 **矩阵结论（推断）**：Bandizip 把去广告、密码管理、修复、密码恢复、图像预览列为付费点；7-Zip/NanaZip 本轮未取得包内原生预览/修复的官方说明（不等于不支持）；ZipLark/Ziplyn 在 CLI/MCP/检索/安全默认上有新意，且已覆盖三平台与包内预览。**需求侧「用户会为免费无广告且体验完整而迁移」仍是待验证假设 H1**（§7.3）。本轮未核实到同时满足「三平台 + 经实测的 CJK 体验 + 包内预览/检索 + 现代壳集成 + 无广告免费」的竞品；ZipLark/Ziplyn 已接近该形态，本项目的窗口在于补齐兼容性、安全、本地化与稳定性细节（推断）。
 
@@ -216,6 +220,7 @@
 - **NanaZip**：自 7.0 起滚动发布；7.0.1935.0（2026-12-18）同步 7-Zip 26.06 主线与 7-Zip ZS（Zstd/xxHash 1.6.0、LZ4 1.11.1、Lizard 2.2）；新增大量只读格式与 AI/LLM 披露政策（E09）。
 - **ZipLark**：2026-06-15 建库，2026-12-26 仍有推送；GitHub 最新 v0.7.0，官网标 0.6.0（不一致，E17/E18）；36 stars、0 open issues。
 - **Ziplyn**：2026-12-18 建库 → v1.1.1（2026-12-26）；127–128 stars、5 open issues（E19/E20；评审组注记 m00162）。
+- **HatchZip（第二轮新增）**：2026-10-21 建库，**10 周 17 个 release**（v0.1.0/0.1.1 2026-10-22 → v0.2.0 2026-12-15 → v0.2.1 2026-12-30）；4,297 stars、165 forks、22 open issues、38 contributors（2026-12-31 API，E64/E72/E76）；README 自述 1.0 前每周发版；ROADMAP 进行中为桌面重设计、solid RAR 就地解压、大文件 pack 就地、SignPath 签名、Android 公开测试（E73）；Not planned：网络/遥测/账号/广告。维护极活跃但核心 1 人（698/998 提交，E76）；2 个月公开 9 条安全公告（4 High，E68/E81）。
 - **PeaZip** 11.5.0、**Keka** 1.6.8（2026-11-09 推送）、**BetterZip** 6、**WinRAR** 7.30、**WinZip** 订阅套件（E11/E13/E24/E26/E28）。
 - **BreeZip**：官网版权年份停在 2022 不能单独推断停更；B 的 Store 快照（E21，B 级，A 未独立复现）显示构建日期 2026-12-04、评分 4.7/5（51,649 条）→ 维护中（以 Store 为准）；免费版是否含广告为推断（待验证）。
 
@@ -305,8 +310,9 @@
 | O3 | **跨平台一致性：Win11 现代右键 + macOS Quick Actions/Quick Look + Linux 文件管理器脚本 + 便携分发** | NanaZip 仅 Windows（A）；7-Zip 官方仅 Windows GUI，Linux/macOS 只有 console 版本（A，E52）；Bandizip 无 Linux 版、macOS 为独立产品（A）；Bandizip v8.0 移除便携版（A，E05）；Ziplyn 同时打包 Store/NSIS/MSI/dmg/deb/AppImage 并做三平台右键（B） | 安装包矩阵（Windows：Store + 安装器 + 便携 zip；macOS：dmg + notarization；Linux：AppImage/deb + KDE/Nautilus 脚本）；Win11 右键用 Sparse MSIX 或安装器注册，兼容 Win10 经典菜单；保持便携模式 | 分发与签名成本（EV 证书、macOS 公证、Store 审核）；Linux 桌面环境碎片化；「便携」与自动更新/安全补丁矛盾 |
 | O4 | **安全与隐私默认：离线、无遥测、可审计、更新仅查 GitHub Releases** | Ziplyn README 自述无遥测、仅 GET GitHub Releases（B）；PeaZip 声明不收集用户数据（A）；Bandizip 2025–2026 多次安全修复（A）；RUSTSEC-2026-0369（A） | 默认不上传任何文件名/内容；更新检查可关闭并提供校验签名；开源可审计（或源码可得）；发布 SBOM 与第三方许可；CI 跑 cargo-audit/OSV；安全修复快速通道与公告 | 开源与商业收费的张力；供应链攻击面（crates、更新通道）；「无遥测」需要代码级证明才能被信任 |
 | O5 | **自动化与脚本：CLI + 批处理 + MCP 面向开发者/团队** | PeaZip 可导出 GUI 任务为 CLI 脚本（A）；BetterZip 预设 + AppleScript/Shortcuts/CLI（A）；ZipLark/Ziplyn 的 CLI + MCP（B） | 提供稳定 CLI（`--json`、退出码、可脚本批处理）+ 可选 MCP server（读工具默认、写工具显式开启），把「批量压缩/解压/校验/格式转换」做成可编程流水线 | 早期会分散 UI 打磨资源；MCP 安全边界（写工具需 `--allow-write` 式授权）；CLI 兼容性承诺 |
+| O6 | **解压前「空间预算」提示（第二轮新增）**：标准解压需要 X、可用 Y、差多少、建议动作 | HatchZip 把 `check`/空间预检做成核心卖点与默认流程（A，E65/E67）；真实场景：180GB 归档解出 200GB，常见工具在删除前一刻需 380GB（README，A）；HatchZip 实测紧盘含归档峰值 2.37–2.44GB 解出 2.31GB（作者自报，B） | v1 不做 in-place，但把「装得下吗」做成透明预检：需要=归档+输出+余量；不足时绝不开始，并给可执行建议（换目标盘 / 先清理 / v1.x 低磁盘模式候补）；估算按文件系统分配单元+元数据保守过报 | 空间估算要按块/元数据做保守上界（HatchZip 教训：精确记账极难，多次短 3.2KB–38MB）；Kestrel v1 无消耗归档语义，实现简单、风险低 |
 
-**优先序建议（推断）**：O1 + O2 为「为什么用户要迁移」的核心；O3 为「为什么是我们而不是 7-Zip/NanaZip」的跨平台答案；O4 为长期信任与 B 端卖点；O5 后置到引擎/CLI 稳定之后。
+**优先序建议（推断）**：O1 + O2 为「为什么用户要迁移」的核心；O3 为「为什么是我们而不是 7-Zip/NanaZip」的跨平台答案；O4 为长期信任与 B 端卖点；**O6 低成本高价值，建议 v1 或 v1.x 早期落地**；O5 后置到引擎/CLI 稳定之后。第二轮补充的 O7（安全默认可对标 HatchZip 9 条公告）、O8（不照抄 HatchZip 快速扩张）、O9（发布合规信任）见 `hatchzip-analysis.md` §7。
 
 ---
 
@@ -334,6 +340,9 @@
 | 安全 | 包内预览/搜索触发自动解压不可信内容（图片解码器、文本编码检测、炸弹） | 推断 | 中 | 预览走受限解码（尺寸/像素/内存上限）、隔离进程可选；搜索限额 |
 | 维护 | 单维护者 crate（sevenz-rust2、lzma-rust2）与上游 UnRAR 更新脱节 | crates.io/GitHub 作者同一人（hasenbanck）；sevenz-rust2 的 crates.io repository 字段为 hasenbanck/sevenz-rust、homepage 为 sevenz-rust2，链接口径不一致；unrar.rs 需同步 RARLAB 源码 | 中 | 评估 fork 预案；核对上游仓库实际归属与 LICENSE；跟踪上游 CVE；订阅 crate releases；tests fixtures 自持 |
 | 维护 | 格式漂移（RAR 新版本、ZIPX 新方法、ZIP AES 变体、Win11 右键协议变更） | 推断；Bandizip v8 更新显示兼容性修复频繁 | 中 | 格式测试集 + 年度兼容性回归；关注 7-Zip/NanaZip/RARLAB 发布 |
+| 竞品/定位 | HatchZip 已证明「盘满就地解压」细分需求并保持 10 周 17 版高速扩张（pack/convert/edit/Quick Look/Android 已落地），若 Kestrel 只对齐通用功能可能被其垂直口碑与开源信任分流 | GitHub API/Releases（2026-12-31，E64/E72）；README（E65） | 中 | 用 O6 空间预检 + O7 安全默认回应；在 v1.x 后段按 `hatchzip-analysis.md` §8 门槛评估 opt-in 低磁盘模式；路线图与架构师 v2 对齐 |
+| 安全/设计 | 若未来引入 in-place/低磁盘模式，威胁模型与恢复语义不同于 v1 暂存根模型；HatchZip 同类实现 2 个月出 9 条公告（4 High），集中在 sidecar 伪造/链接逃逸/折叠名/截断覆盖 | `docs/security-triage.md`（E68）；`assurance-case.md`（E70） | 高（仅当引入时） | v1/P0 不做；必须独立引擎+独立不变量（§8.3 G1–G12）、两步提交（写 part→flush→读回 CRC→rename→原子 journal→再截断）、profile 绑定、restore、保守空间记账、格式/FS 白名单；达不到 A1–A12 门槛就永久不做 |
+| 合规 | 误把 HatchZip 视为「纯宽松/纯 Rust」：GitHub API 仅显示 Apache-2.0，但仓库含 `LICENSE-UNRAR` 与 `vendor/unrar-ng-sys`（C++），引擎含 zstd C 库 | 源码整包 Cargo.toml/文件清单（E73/E74）；assurance-case（E70） | 中 | 文档写「MIT OR Apache-2.0 + UnRAR 例外」；不复制其代码/测试/文本；若参考 RAR 路径按 A 的保守 UnRAR 政策；不称其纯 Rust |
 
 ### 11.2 待验证项（本轮未取得一手证据）
 
@@ -431,6 +440,14 @@
 | E57 | 评审员复审 A v2：`review/r1-re-review-a.md`（commit 8e0110f；P1-1..P1-6、P2-1..P2-10 全部关闭，通过；遗留 N1 为 RustSec 修复口径；信息项：架构师技术调研称 zip 9.10.1 的 bzip2 后端全为 C、bzip2 0.6.1 仅 bzip2-sys 后端——与 E53 元数据相反，已在 review-notes 修正） | review/notes 分支 8e0110f | A（内部评审一手） | 全文修订 |
 | E58 | `liblzma` 0.4.9 crates.io（2026-10-19 发布；MIT OR Apache-2.0；MSRV 1.85；仓库 portable-network-archive/liblzma-rs；描述「Rust bindings to liblzma providing Read/Write streams as well as low-level in-memory encoding/decoding. forked from xz2.」；features 含 liblzma-sys/bindgen/static/parallel） | https://crates.io/api/v1/crates/liblzma/0.4.9 ／ https://crates.io/crates/liblzma | A | §8、§11 |
 | E59 | CPUI 拖放能力（架构师技术调研引 CPUI 文档：DragOut/files_later 自 0.4.1、dropped files 自 0.1.0、FileDialog；A 未独立复抓） | https://docs.rs/cpui ／ https://raw.githubusercontent.com/DEEIX-AI/cpui/dev/CHANGELOG.md（A 抓取失败） | B | §9 |
+| E64 | GitHub API `xevrion/hatchzip`（2026-12-31）：创建 2026-10-21、push 2026-12-30、stars 4,297、forks 165、open issues 22、size 41,524KB、license 字段 `Apache-2.0` | https://api.github.com/repos/xevrion/hatchzip ／ https://github.com/xevrion/hatchzip | A | §1.2、§3.2、§7.1 |
+| E65 | HatchZip README（整包 main）：就地解压定位、180GB→200GB 例、格式/平台/签名、右键/拖出/预览、设置表、语言；hatchzip.dev 官网与 `/zh` 中文页（2026-12-31 抓取） | https://github.com/xevrion/hatchzip/blob/main/README.md ／ https://hatchzip.dev ／ https://hatchzip.dev/zh | A（官网/README）／B（自测数字） | §3.2、§4、§10 |
+| E66 | HatchZip `docs/how-it-works.md`（机制白皮书）：tail-first 逆序解压与截断、unit 表与 saved tail、journal 字段/版本、`.hatchzip-folders`/`.hatchzip-part`/`.hatchzip-replaced`、profile 绑定、空间记账与 batch、hole punch、crash safety/read-back、restore、拒绝清单、pack/convert/edit | https://github.com/xevrion/hatchzip/blob/main/docs/how-it-works.md | A（项目自述） | §3.2、§4、§11.1 |
+| E67 | HatchZip `docs/zip-edit.md`：`edit` 需整包副本空间、拒绝 split/SFX/链接/歧义名、不支持 7z/RAR；`docs/assurance-case.md` C1–C6 保证与已知限制；`docs/benchmarks.md`（M6/32GB/APFS 冷缓存自测，作者自报） | https://github.com/xevrion/hatchzip/blob/main/docs/zip-edit.md ／ https://github.com/xevrion/hatchzip/blob/main/docs/assurance-case.md ／ https://github.com/xevrion/hatchzip/blob/main/docs/benchmarks.md | A（自述）／B（bench 未复现） | §4.2、§10 |
+| E68 | HatchZip `docs/security-triage.md` 与 GitHub Security Advisories：9 条公告（GHSA-6rh6-c2xg-gj28、GHSA-446w-m5mg-2f58、GHSA-cq63-4gv9-w2gc、GHSA-m6m5-qcjx-55gv、GHSA-hr29-vhvr-xfx9、GHSA-wvr2-58h7-r4f2、GHSA-rhvf-79m9-6j2g、GHSA-rrfc-2x66-j7xh、GHSA-4cc7-h3c8-3xm8），修复于 v0.1.3–v0.1.11（2026-10-25 → 11-28），4 High；fuzz/CodeQL/cargo-deny/Dependabot/Scorecard | https://github.com/xevrion/hatchzip/blob/main/docs/security-triage.md ／ https://github.com/xevrion/hatchzip/security/advisories | A | §4.2、§11.1 |
+| E69 | HatchZip 源码整包（main，2026-12-31）：workspace 0.2.1、edition 2024、rust-version 1.95、`license = "MIT OR Apache-2.0"`、members 7 个；`LICENSE-MIT` 1,070B、`LICENSE-APACHE` 9,723B、`LICENSE-UNRAR` 1,976B；`vendor/unrar-ng-sys`、`vendor/lzma-rust2`、`vendor/ruzstd`、`vendor/tar`；241 个 .rs/203,460 行；`crates/gui/Cargo.toml` 用 Slint `~1.19.1`（FemtoVG/软件渲染） | https://codeload.github.com/xevrion/hatchzip/zip/refs/heads/main ／ https://github.com/xevrion/hatchzip/tree/main ／ https://github.com/xevrion/hatchzip/blob/main/crates/gui/Cargo.toml | A | §3.2、§4.2、§11.1 |
+| E70 | HatchZip Releases（17 个，v0.1.0 2026-10-22 → v0.2.1 2026-12-30）：0.2.0 增 pack（ZIP/7z/zst、AES-256）与 #653 OOM 修复；0.2.1 增 pack 7z/zst、convert、edit、cleanup、watch、Quick Look、Android 测试版；Issues #619（请求压缩→pack）、#650（188GB 7z OOM） | https://github.com/xevrion/hatchzip/releases ／ https://github.com/xevrion/hatchzip/issues/619 ／ https://github.com/xevrion/hatchzip/issues/650 ／ https://github.com/xevrion/hatchzip/blob/main/ROADMAP.md | A（issue 修复为报告者自述） | §7.1、§10、§11.1 |
+| E71 | GitHub contributors API（38 人；xevrion 698、samyyy2311 64、011010 52…）；GitHub Issues 列表（22 open，2026-12-31） | https://api.github.com/repos/xevrion/hatchzip/contributors | A | §7.1、§11.1 |
 
 ---
 
@@ -442,6 +459,7 @@
 | v2 | 2026-12-29 | 回应评审员 R1：删除「80% 场景」并新增 §1.5 可验收操作清单；广告/付费墙不满改为待验证假设 H1 并给验证方法（P1-1）；Ziplyn 日期样本限定为「存在可运行产物 + 生态可组合」而非工期证据（P1-2）；zip 安全公告补全为 9 条、禁止默认 extract、应用层限额、锁 >=9.0.0（P1-3）；符号链接策略改为精确规则（P1-4）；UnRAR 义务覆盖直接与间接/派生路径并引原文（P1-6）；J2「无预览」改为「本轮未取得官方说明」、Keka 许可措辞、zip 默认特性含 C 后端与特性逐项 C 绑定表、Bandizip 中英文页面口径分列、License-policy 原文直接引用、元数据快照统一、新增 §11.3 迁移阻塞清单、关闭已核实的 Rust 生态待验证项；证据表增补 E46–E48 并更新 E02–E04/E35/E39/E43 | 竞品分析员 A |
 | v3 | 2026-12-30 | 回应复审 N1（RustSec 修复口径：0548 >=9.0.5 且 opt-in、0545 AES 读取、2025-0168 >=2.3.0、安全下限 >=9.0.5 锁 9.10.1）；更正 v2 的 bzip2 默认后端错误（默认纯 Rust libbz2-rs-sys；`bzip2-rs` 特性为 C），补 zip 特性→C/纯 Rust 逐项映射与 `zstd-rs`；zstd 许可核实为 BSD-3-Clause；liblzma 0.4.9 确认 C 绑定；新增 `rars`（Apache-2.0，可写但本项目不开放 RAR 写入）与 `rar`（MIT 仅提取）；J4 改为「RAR 非技术只能读，仍是产品决策」，J5 改为默认 C 边界仅 zstd + 可选 RAR；新增 lzma-rust2 0.26/0.27 并存注记；J1/§1.3/§3/§4/§5/§11 按 Bandizip 版本比较页补齐（标准版含广告、线程 16/64/32、Pro 功能分层）；§4/§10 按 7-Zip 下载页明确仅 Windows GUI；§4 按 BetterZip 官网补全 CLI/原地编辑/AES-256+密码库；§9 CPUI 拖放能力改按架构师调研（B 级）；§11 新增独立 RAR 许可风险与 S-10 相关缓解；证据表新增 E49–E59、更新 E35/E40/E41/E42/E53 并标注 2026-12-30 复抓 | 竞品分析员 A |
 | v3.1 | 2026-12-30 | 回应评审员 v3 复审：§6.2(b)(c) 改为「字面义务 + 保守合规政策」口径（与设计 03 §2.2 一致）；BreeZip 改用 B 的 Store 快照（B 的 E21，B 级，A 未独立复现），删除版权年份推断（A-R3-P1-1/P2-1/P3-1）；新增 §14（E60–E63 Bandizip 官方帮助：多核压缩、并行解压、编码自动检测、帮助目录）；A-R3-P2-2 由 `review-notes.md` §7 完成 | 竞品分析员 A |
+| v3.2（第二轮） | 2026-12-31 | 响应第二轮任务（团队 task-13，Timeline tree=e3ddd575585dcb72）：新增竞品 **HatchZip** 深度分析（独立文档 `hatchzip-analysis.md`），本表新增 §1.2 J8、§3.2/§4.1/§4.2 行、§7.1 更新节奏、§10 O6「解压前空间预算提示」、§11.1 三条风险（竞品/安全/合规）、§12 E64–E71；结论：v1（P0）不吸纳 in-place，v1.x 后段或 v2.0 以默认关闭 opt-in 低磁盘解压模式按门槛评估（详见 `hatchzip-analysis.md` §8） | 竞品分析员 A |
 
 > 评审后的修订将记录于同目录 `REVISION.md`，并在此表追加行。
 
@@ -468,3 +486,11 @@
 | A-R3-P2-1 | BreeZip 改用 B 取得的 Store 快照（B v2 证据 E21，B 级，A 未独立复现）：4.7/5、51,649 条、构建日期 2026-12-04、Premium $9.99/年 或 $19.99 买断、"No Ads" 列 Premium 权益；删除"官网版权 2020–2022 → 维护存疑"推断，并改述为"以 Store 为准（维护中）"；免费版广告标为推断（待验证） | §2、§5、§11、E24、本 §14.1 |
 | A-R3-P2-2 | 对主设计 02–05 的交叉评审已追加：`review-notes.md` §7（0 P0、4 P1、8 P2，逐条含文件+章节+关闭条件） | `review-notes.md` §7 |
 | A-R3-P3-1 | `review-notes.md` §6.2 措辞更正为「第一句有误、第二句正确；第三句"仅 bzip2-sys 后端"亦有误」 | `review-notes.md` §6.2 |
+
+---
+
+## 15. v3.2 第二轮补充：HatchZip（2026-12-31，团队 task-13）
+
+- **新竞品**：HatchZip（`github.com/xevrion/hatchzip`，`hatchzip.dev`）——MIT OR Apache-2.0 + UnRAR 例外的开源「就地（in-place）解压器」：默认边解压边从归档尾部截断，磁盘峰值≈输出大小；0.2.0 起支持 `pack`（ZIP/7z/zst）、0.2.1 起支持 `convert`、`edit`（仅 ZIP，需整包副本空间）、`cleanup`、`watch`、Quick Look 与 Android 测试版；GUI 用 Slint ~1.19.1；10 周 17 个 release、4,297 stars、38 贡献者；2 个月 9 条安全公告（4 High）。
+- **与 Kestrel v1 的关系（推断）**：v1 的暂存根 + 原子改名模型要求「归档 + 输出 + 余量」同时可用，空间语义与 HatchZip 不同；v1 明确不做消耗归档语义。**结论：v1（P0）不吸纳 in-place**；将「装得下吗」的空间预检做成低成本高价值 O6（需要=归档+输出+余量，不足不开始并给建议）；v1.x 后段或 v2.0 再作为默认关闭的 opt-in「低磁盘解压模式」评估，须满足 `hatchzip-analysis.md` §8 的 G1–G12 与 A1–A12 验收门槛（独立引擎、两步提交+读回+原子 journal、profile 绑定、restore、保守空间记账、格式/FS 白名单、先拒绝加密/链接/覆盖/跨盘/分卷/压缩 tar/solid）。
+- **本节只写结论与索引**：功能矩阵、机制细节、安全公告逐条、对比表与建议全文见 `hatchzip-analysis.md`（E64–E82）。

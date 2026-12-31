@@ -4,6 +4,7 @@
 |---|---|---|---|
 | v1 | 2026-12-29 | 独立交付：`docs/analysis-b/competitor-analysis.md`（13 个竞品、功能矩阵、定价/许可、更新与评价、Rust 生态、机会点、风险、待验证、证据表）＋`evidence.md`；提交 `docs/analysis-b` 分支，未查看 A 草稿 | 任务 task-2 |
 | v2 | 2026-12-30 | 回应复审 B-P1-3、B-P1-4/-5、B-P2-1/-2、B-P2-3/-4 与 Lead 交叉意见（见下表）；补 v1.1 新证据（E21 更正、E39–E52）；新增 `review-notes.md` 交叉评审意见（审 A v2/v3、设计 v1 草稿）；新增本文件 | 复审 `review/r1-re-review-b.md`、Lead 消息 m00304/m00305/m00332、评审员更正 m00371 |
+| v3 | 2026-12-31 | 第二轮（task-14）：`git merge main` 并入第一轮定稿；新增 `feature-demand-and-rust-ecosystem.md`（§1 口径/等级、§2 12 项特色功能需求证据、§3 采用度代理、§4 纯 Rust 编解码生态、§5 每算法最优候选表、§6 风险、§7 待验证、§8 证据 B2-01..38、§9 对设计回应）与 `review-notes-r2.md`（审设计 06/07/08 的 DB-R2-01..18）；回应 architect-r2 的版本口径询问 | 团队 task-14（tree e3ddd575585dcb72）；architect-r2 消息 13:28 |
 
 ## v2 逐项回应（评审员/Lead 意见 → 处理）
 
@@ -62,3 +63,26 @@
 - 已关闭：`liblzma` 实现性质（C 绑定，主路径改用 lzma-rust2）；bzip2 后端（默认纯 Rust）；`rar` 0.6.2 许可（MIT 仅解压）；`tar` 许可（MIT OR Apache-2.0）。
 - 交叉评审跟踪：`review-notes.md` §1 的 B-R2-1/-2/-3 需 A 在合入前处理；§2 的 D-B-P1-1…8 需设计在下一版修正（尤其 bzip2 纯 Rust 口径在 00/01/02/03 与 tech-research §5/§6 的残留）。
 - 产品级未验证假设：H1（免费/无广告/付费墙敏感→迁移意愿）仍为弱证据；H2/H3（CPUI 生产成熟度、sevenz-rust2 互读）依赖工程设计 Spike S-1..S-13，不属竞品分析范围。
+
+## v3 第二轮（2026-12-31，task-14，接续 89fdeac）
+
+### 新增/修改文件
+- **`feature-demand-and-rust-ecosystem.md`（新增，v1）**：12 项特色功能需求证据（预览 §2.1、右键 §2.2、包内编辑 §2.3、拖出/临时文件 §2.4、智能解压 §2.5、编码 §2.6、测试/修复 §2.7、分卷/SFX §2.8、深色/高DPI/便携 §2.9、CLI §2.10、MCP §2.11、校验和 §2.12）＋需求分级（§2.0）；采用度代理（§3）；纯 Rust 生态总表（§4，zlib-rs/flate2、libdeflate_nrp、sirocco、zstd/zstd-rs/libzstd-rs-sys、ruzstd、lzma-rust2/xz2/liblzma、libbz2-rs-sys、brotli、lz4/lz4_flex、sevenz-rust2、zip 9.10.1 的 AES/编码/Deflate64）；每算法最优候选表（§5）；风险（§6）；待验证（§7）；证据 B2-01..38（§8）。
+- **`review-notes-r2.md`（新增）**：对设计 06/07/08 的 DB-R2-01..18 意见（另见 §3 的 P0 项）。
+
+### 核心结论（供合入/评审引用）
+1. **需求侧**：有公开热度/竞品标配 = 深色（7-Zip 仓库 5 条 open 议题、17/10/11/8/5👍；WinRAR 7.30 深色模式、NanaZip、PeaZip）、Win11 右键（#4 21 评论 19👍，open 自 2024-01）、智能解压（Bandizip/NanaZip 官方）、编码检测（#36 26 评论）、测试、CLI（#10/#61/#187 等 32 条）、高 DPI（#31 4K 图标）。**预览、包内编辑、流式拖出属竞品付费差异点，公开需求信号弱（推断/待验证）**：预览 #195 4 评论 0👍（仅 3 条相关）；"modify archive" 14 条但唯一相关 #202 0 评论；分卷/SFX #63 0 评论 0👍；MCP 采用度代理仅 19 个 "7z mcp" 仓库（头部 ZipLark 37★），无主流工具原生 MCP → 证据弱。**07 §0 原"在 B 的证据中均属高使用率/高呼声"不实，须按 DB-R2-01 改**。
+2. **版本口径（回应 architect-r2 13:28）**：**不冲突**。in-place/HatchZip 属 A 的证据域；B 无支持更早 GA 的数据，也无反对 v1.1 仅实验 PoC（独立 feature 默认关）、GA 门槛 v2.0 的证据。Bandizip 修复仅 Pro/仅 ZIP 头损坏、WinRAR 恢复记录为 RAR 专有、7-Zip 恢复指第三方工具，支持 F-08 修复 P1。
+3. **生态侧（对 06 的实质输入）**：
+   - **Deflate G1/G2**：按 sirocco 0.4.3 自述（解压比 libdeflate 1.26 快 25–95%、比 zlib-rs 0.6 快 55–155%）反推，zlib-rs 解码约 libdeflate 的 51–80% → **G1≥95% 很可能不达标、G2 存疑**；两个新纯 Rust 候选 sirocco（MIT/Apache，2026-10）与 libdeflate_nrp 0.4.0（MIT，safe no_std，与 libdeflate 1.26 逐字节一致，但 MSRV 1.100 与项目 1.93 冲突）应进 S-COD-1 复测；C-2 改"存疑"。
+   - **Zstd G3/G4**：Trifecta 官方 dashboard（2026-12-19 快照，libzstd-rs-sys 0.0.1-prerelease.2 vs zstd 1.5.7，级别 1/3/19）压缩 cycles 比 0.98–1.01、解压 1.03–1.09 → 编码内核吞吐≈C，但预发布、编码侧清理未完成/寻求资助（博客 2026-06-01）；"编码器路线图 2027 Q1"与"2026-05 首发"B 未在一手材料核实/应为 2026-06-01。建议 S-COD-2 直接测 `zstd 0.14.6`+`rust-backend` 编码+解码（zip 的 `zstd-rs` 特性即此路径），参照 zstd 1.6.0；达标则 PR 可提前开 Zstd 写。`zstd-rs` 0.1.0 大帧压缩慢 1.5–2.3×/解码慢约 1.6× → 估不达 G4，保留观察；ruzstd 0.9.1 仍兜底。
+   - **LZ4 G10**：lz4_flex 1.0.1 对 C lz4 1.10.0 持平或更快 → HP 也可用 lz4_flex；C 参照写 lz4 1.10.0（crate 1.28.1）。
+   - **Brotli G8/G9、LZMA G5/G6 数值、BZip2 G7 数值**：B 未独立复核，标 A 级自述待复测；lzma-rust2 有 `benches/comparison.rs` 可在 R0 跑。
+4. **设计 07 其他须改**：`[B §A-*]` 引用不存在（映射见 `review-notes-r2.md` DB-R2-02）；F-04 只核实 Bandizip（ZIP/ZIPX，`.old`+`%TEMP%\BNZ.xxx` 回写）与 BetterZip；F-15/F-17/F-19/F-21 不在 B r2；Bandizip 图像预览仅 Pro/企业、不支持固实 7z/RAR（DB-R2-04）；Win11 顶层菜单 v1.0 的感知缺口（DB-R2-06）；流式拖出可补 Bandizip Fast DnD 官方证据（DB-R2-05）。
+
+### 待验证项（v3 新增）
+- sirocco / libdeflate_nrp 的第三方复测、fuzz 与安全成熟度（两者均 <3 个月、作者自述 benchmark）。
+- `zstd`+`rust-backend` 编码在级别 1/3/9 的吞吐/压缩率/互操作（参照 1.6.0）与预发布依赖稳定性；libzstd-rs-sys Cargo 许可字段 BSD-3-Clause（crates.io 未返回）。
+- Brotli 纯 Rust vs C 对比；lzma-rust2/libbz2-rs-sys 自述数值的独立复现；AES ≥1.5GB/s。
+- 预览/包内编辑/MCP 的真实使用率（遥测默认关闭；用户访谈 n≥8 / beta 数据回填）。
+- 7-Zip "modify archive" 讨论质量低、Preview 仅有 3 条相关 → 不构成高呼声证据；如需更强证据需抓 GitHub Discussions/Reddit/商店评价或做访谈。

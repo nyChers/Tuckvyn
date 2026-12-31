@@ -310,4 +310,26 @@
 
 ## 9. 对架构师设计文档的回应
 
-见 `REVISION.md` 第二轮条目（v3）与 `review-notes-r2.md`（本轮新增评审意见文件，如有）。撰写时点为设计 06/07/08 初稿阶段；若随后有修订，以 `REVISION.md` 的回应为准。
+> 对象：`docs/design` branch `docs/design` 2026-12-31 快照的 06-dual-mode.md v2.0 / 07-feature-plan.md v2.0 / 08-ai-delivery-plan.md v2.0。逐条编号（DB-R2-01..18）见 `review-notes-r2.md`。撰写时点为 06/07/08 初稿阶段；若随后有修订，以 `REVISION.md` v3 的回应为准。
+
+### 9.1 版本口径询问（architect-r2，13:28）：**不冲突**
+- 07 的"v1.0 不做 in-place；v1/v1.x 先做 O6 空间预算预检；v1.1 仅实验性 PoC（独立 feature 默认关）；GA 门槛 v2.0"与 B 的需求证据**不冲突**：in-place/HatchZip 属 analyst-a 的证据域（B 未覆盖）；B 证据中没有支持更早 GA 的数据，也没有反对该闸门的数据。侧证：Bandizip 修复仅 Pro/企业、仅 ZIP 头损坏（不修数据区）；WinRAR 恢复记录/恢复卷为 RAR 专有；7-Zip 官方对损坏 7z 的恢复指向第三方工具 → 恢复/原地类能力成本高风险高，p1/p2 合理。
+- 附条件：07 §0 第 2 条"在 B 的需求证据中均属高使用率/高呼声"不成立（见 9.2 第 1 条），须改；这是证据表述问题，不改变版本排期。
+
+### 9.2 对 07-feature-plan.md 的实质意见
+1. **§0/§1 证据表述（P0）**：深色（#54 13 评论 17👍、#205 18/10👍、#2 11👍、#73 8👍、#134 5👍；WinRAR 7.30/NanaZip/PeaZip 已有）、Win11 右键（#4 21 评论 19👍，open 自 2024-01）、智能解压（Bandizip/NanaZip 官方）、编码（#36 26 评论）、CLI（32 条命中）、高 DPI（#31）属**有公开热度/竞品标配**；预览（#195 4 评论 0👍；相关仅 3 条）、包内编辑（"modify archive" 14 条但唯一相关 #202 0 评论）、流式拖出属**竞品付费差异点、公开需求信号弱（推断/待验证）**。07 §0 须改为"标配项 + 差异化项"分开表述；F-09"创建分卷高频"、F-10"读取 SFX 日常"标 [推断]；F-12 MCP 证据"中"降为"低/未验证"。
+2. **引用映射（P0）**：07 的 `[B §A-*]`/`analysis-b r2 §A` 不存在——预览 §2.1、右键 §2.2、编辑 §2.3、拖出 §2.4、智能解压 §2.5、编码 §2.6、测试/修复 §2.7、分卷/SFX §2.8、深色/高DPI/便携 §2.9、CLI §2.10、MCP §2.11、校验和 §2.12、总览 §2.0。F-15 密码本/F-17 批量/F-19 搜索差异/F-21 .br 不在本文；F-18 磁盘由 A r2 覆盖。
+3. **F-04**：B 只核实 Bandizip（ZIP/ZIPX 增删改/重命名/新建文件夹，分卷 ZIP 不可编辑，原包留 `.old`，外部编辑经 `%temp%\BNZ.xxx` 回写，多窗口可丢改动）与 BetterZip（$35 买断）；7-Zip/WinRAR 请引首轮/官方帮助。7z 包内编辑无直接对标（Bandizip 仅 ZIP 系），应表述为"超出竞品范围的差异化"。
+4. **F-02**：Bandizip 图像预览仅 Pro/企业、仅图片格式、不支持固实 7z/RAR；文本/hex 免费。作为 P0 是产品选择（低成本、差异化），B 不反对，但不要写成"高呼声"；固实包预览需先解整块，补预算/耗时说明。
+5. **F-05/§3.5**：可补 Bandizip Fast Drag and Drop 官方证据（直接解到目标、不经临时文件夹；不与 MSE/Sandbox 同用）、7-Zip FAQ（拖到 Explorer 经临时目录是其实现选择）、WinRAR `Rar$LS*` 操作后立即删除（B2-11/12/15）。
+6. **F-03**：Win11 顶层菜单只在 v1.0；#4 是 7-Zip 最高声量 Shell 议题 → v0.3 用户感知缺口要在风险/发布说明承认，或评估提前 Sparse MSIX（需签名证书）。
+7. **F-08/F-09/F-10/F-12/F-15**：有限修复放 P1、SFX 写不做、7z 分卷写 P1、MCP 写 v1.1 有门槛——与 B 证据一致；无补充。
+
+### 9.3 对 06-dual-mode.md 的实质意见（生态证据更新）
+1. **G1/G2 + C-2（P0，影响路线图）**：新增两候选——`sirocco` 0.4.3（MIT/Apache，2026-10-17 建、1.85M 下载；自述 M4/Silesia 解压比 libdeflate 1.26 快 25–95%、比 zlib-rs 0.6 快 55–155%；L1 压缩 477 MB/s≈2.6×zlib、L9 134 MB/s≈6.4×zlib，同 level 压缩率≈zlib）；`libdeflate_nrp` 0.4.0（MIT，2026-11-17 建、5,735 下载；纯 safe no_std、forbid(unsafe_code)、零依赖；与 libdeflate 1.26 逐字节一致 levels 0,2–9；**MSRV 1.100 与项目 1.93 冲突**）。按 sirocco 自述反推 zlib-rs 解码≈libdeflate 的 51–80% → **G1≥95% 很可能不达标、G2 也悬**。S-COD-1 改用同机 libdeflate 1.27 作参照并复测两候选（都太新，需 fuzz+复现）；C-2 从"可达"改"存疑"；"若 G2 不达标→自研 150–250h"之前先评估这两条便宜路径；HP 若被纯 Rust 反超也应允许用更快者（参照仍用 libdeflate 1.27 防移动靶）。
+2. **G3/G4 Zstd（P0）**：Trifecta 官方 dashboard（2026-12-19 快照，libzstd-rs-sys 0.0.1-prerelease.2 vs zstd 1.5.7 gcc，3 文件 re2/silesia/zip64，级别 1/3/19）：**压缩 cycles 比 0.98–1.01、解压 1.03–1.09**（编码内核吞吐≈C）；博客 2026-06-01：编码侧清理未完成、寻求资助、预发布。设计"编码器路线图 2027 Q1"B 未在一手材料核实；"libzstd-rs 2026-05 首发"应为 2026-06-01 公告/预发布。`zstd-rs` 0.1.0（Avarok，2026-09-28，MIT/Apache，forbid unsafe）大帧压缩慢 1.5–2.3×、解码慢约 1.6×（vs zstd 1.5.7）→ 估不达 G4，保留观察；ruzstd 0.9.1 只作兜底（29–71%）。**S-COD-2 直接测 `zstd 0.14.6`+`rust-backend`（=libzstd-rs-sys 0.0.1-prerelease.2；`zip` 9.10.1 的 `zstd-rs` 特性即此路径，`sevenz-rust2` 0.30.0 的 `zstd` 特性是 `dep:zstd`）的编码+解码，参照 zstd 1.6.0（dashboard 是 1.5.7）**；若 G4 达标（编码≥90%+压缩率≤C×1.01，级别 1/3/9）PR 可提前开 `zstd_encode`，R3/R4 与 08 的 v1.2 需随之更新；G3 判定优先用 zstd+rust-backend 而非 ruzstd；C-1 措辞改为"预发布、编码侧清理/API 成熟度未验证，吞吐已≈C"。
+3. **§2.3/§4 PR 的 Zip/7z Zstd 接入**：优先让 fork/feature 走 `zstd` crate 的 `rust-backend`（API 与 C zstd 相同、改动最小）；`zip` 9.10.1 默认特性含 `zstd`(C)，PR 必须 `default-features=false` 重选（`deflate`=zopfli+flate2/zlib-rs、`lzma`→lzma-rust2、`bzip2` 默认纯 Rust、`ppmd` 纯 Rust、`deflate64`/`aes-crypto` 纯 Rust）。SPIKE-COD-0 增加验证项。
+4. **G10 LZ4**：lz4_flex 1.0.1 对 C lz4 1.10.0（lzzzz 0.3.0；Zen5 66KB JSON 2979 vs 2722 MiB/s 压缩、11422 vs 11175 解压；10MB dickens 547 vs 541 / 5173 vs 5024）持平或更快 → HP 也可直接用 lz4_flex；C 参照应写"lz4 1.10.0（lz4-sys 1.11.1+lz4-1.10.0；crate 版本 1.28.1）"。
+5. **G8/G9 Brotli、G5–G7 数值**：B 未独立复核（README 无 bench 数值）→ 标"A 级自述（非本团队复现）"；`lzma-rust2` 0.27.0 有 `benches/comparison.rs`（criterion 对比 liblzma），R0 可直接跑；G11 AES 1.5GB/s 待 S-COD-5。
+6. **§7.1 许可**：若采纳 libzstd-rs-sys（BSD-3-Clause，crates.io 未返回字段，Cargo.toml 自述）/sirocco（MIT OR Apache-2.0）/libdeflate_nrp（MIT），进 NOTICE/SBOM；预发布依赖 Cargo.lock 钉死并标注版本。
+

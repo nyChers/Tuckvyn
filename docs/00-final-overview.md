@@ -2,7 +2,7 @@
 
 > 性质：**研究与架构设计交付**，不含产品实现代码，不构成实现验收。
 > 基线：`dev@0ea9882`（即 `docs/design@f0c7746` v2.0 rev5；分析 A `docs/analysis-a@533a31f`；分析 B `docs/analysis-b@0a99d5a`；评审记录 `review/notes@acdd07d`；四路已由评审员合入 dev，并由 Lead 在 dev 上补充本总览与文档索引后合入 main）。
-> 日期：2026-12-30（第一轮）、2026-12-31（第二轮：HatchZip 专项、功能需求与纯 Rust 生态、双模式设计、AI 交付计划）。产品代号 **Kestrel** 暂定，正式命名待立项确定；不使用任何竞品名称/图标。
+> 日期：2026-12-30（第一轮）、2026-12-31（第二轮：HatchZip 专项、功能需求与纯 Rust 生态、双模式设计、AI 交付计划；另含**命名初筛建议**）。产品代号 **Kestrel** 为暂定工作代号，命名初筛建议更名、首选 **Tsummo**（见 [naming-proposal.md](./naming-proposal.md)），正式命名与商标检索待用户确认；不使用任何竞品名称/图标。
 > 本轮没有运行构建、原型、基准或任何竞品实测；文中所有性能数字、门槛与互通结论均为**待实测目标**（方法见 [05-roadmap-and-testing.md](./design/05-roadmap-and-testing.md) §4、[06-dual-mode.md](./design/06-dual-mode.md) §5）。
 
 ---
@@ -230,7 +230,7 @@ apps/desktop-cpui ──► archive-app ──► archive-core / archive-securit
 | Q5 | `libbz2-rs-sys` 文本、HP 新增 C 依赖（libdeflate/zstd/brotli/lz4/liblzma）许可与 NOTICE | 合规与 SBOM | S-11 分变体 |
 | Q6 | 包内编辑与原地解压的原子性/崩溃恢复门槛 | 功能进入版本 | SPIKE-EDIT-7Z、S-14（03 §3.9–3.11） |
 | Q7 | H1 用户敏感度与功能排序未验证 | 定位与商业模式 | 用户研究 |
-| Q8 | 产品名、商标、商业模式未定 | 品牌与分发 | 立项后 |
+| Q8 | 产品名、商标、商业模式未定；已出命名初筛建议（Tsummo 首选；Kestrel 建议淘汰；[naming-proposal.md](./naming-proposal.md)） | 品牌与分发 | 用户选定后做正式商标/域名检索并统一更名；初筛非法律意见 |
 | Q9 | AI 工时/日历/Token 为估算非承诺 | 排期与预算 | 08 CP 校准、超支控制 |
 | R-1 | 所有性能/互通阈值未实测；本轮无代码/构建/基准 | 数字不得当事实 | M0/M1 实测回填 |
 | R-2 | 第三方 A 级自述（sirocco、libzstd-rs-sys 等）未独立复核 | 选型依据 | S-COD 复测 |
@@ -243,6 +243,7 @@ apps/desktop-cpui ──► archive-app ──► archive-core / archive-securit
 | 文档 | 内容 |
 |---|---|
 | [docs/README.md](./README.md) | 全量文档索引、阅读路径、版本与证据约定 |
+| [naming-proposal.md](./naming-proposal.md) | 命名建议：5 个推荐、Kestrel 淘汰理由、已淘汰名称、方法与局限（2026-12-31 初筛） |
 | [design/README.md](./design/README.md) | 设计索引与一页结论（v2.0 rev5） |
 | [design/00-prd.md](./design/00-prd.md) · [01-mvp.md](./design/01-mvp.md) | PRD 与 MVP/验收标准（AC） |
 | [design/02-architecture.md](./design/02-architecture.md) · [03-security-and-formats.md](./design/03-security-and-formats.md) | 总体架构/接口/数据流；格式矩阵、安全模型、原地解压协议 |
@@ -261,5 +262,5 @@ apps/desktop-cpui ──► archive-app ──► archive-core / archive-securit
 
 1. **不开始实现**：本交付为“先研究与架构、不实现代码”，仓库内无产品实现代码与实现分支。
 2. 若立项进入实现：先做 **M0/Spike**（S-1..S-14、S-COD-0..6、S-Shell-1、SPIKE-DRAG-1、SPIKE-EDIT-7Z），按 Go/No-go 逐项回填证据，再启动 v0.1/v0.2。
-3. 需用户/产品决定：产品名与商标（Q8）、商业模式、是否接受 RAR 路径 2 opt-in（Q1/Q8）、H1 用户研究（Q7）；关键许可以法务意见为准。
+3. 需用户/产品决定：产品名与正式商标/域名检索（Q8；[命名建议](./naming-proposal.md) 已给出 Tsummo/Tuckvyn/Caskove/Kistoro/Pakkari）、商业模式、是否接受 RAR 路径 2 opt-in（Q1/Q8）、H1 用户研究（Q7）；关键许可与商标以法务意见为准。
 4. 后续任何范围/技术变更须更新 `design/REVISION.md` 并重新评审，不在实现中静默偏离本总览。

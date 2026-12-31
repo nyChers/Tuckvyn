@@ -1,6 +1,7 @@
-# 03 · 格式与编解码策略、安全模型、跨平台抽象
+# 03 · 格式与编解码策略、安全模型、跨平台抽象（v2.0 rev4）
 
-- 版本：v1.2（2026-12-30，按设计评审 D-P1-2/3/4 与 P2 修订：no-follow 句柄相对写入、名称规则冻结、方法总表）　相关：[tech-research.md](./tech-research.md)｜[02-architecture.md](./02-architecture.md)｜[04-tech-selection.md](./04-tech-selection.md)
+- 版本：v2.0 rev4（2026-12-31，评审修订；rev4：虚拟拖放所有权统一 archive-platform 平台模块、CPUI 仅触发事件（D-R2-17）；第二轮 rev2：按第二轮分析员证据与 00/01/06/07/08 rev2 对齐功能分档——预览分档、编辑 P1 ZIP v1.1/P2 7z v2.0、拖出流式 P1 v1.1、密码本/分卷 P1 v1.1、MCP P2 v2.0；双模式编解码边界、编码自动检测升级 P0、原地解压安全规则、RAR 与 7z P 级调整、壳集成/CLI/MCP 落点；rev3：§3.11 增写前 intent + A §8.4.1 恢复规则 + A1b kill 点、FS 白名单/XFS-ZFS/FAT32 口径对齐 A §8.3/§8.4、流式拖出统一 v1.1、双模式共享 `archive-codec-common`、每算法最优改为目标选择待 S-COD 认证）　相关：[tech-research.md](./tech-research.md)｜[02-architecture.md](./02-architecture.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[06-dual-mode.md](./06-dual-mode.md)｜[07-feature-plan.md](./07-feature-plan.md)
+- v2.0 变更摘要：① §1.1 编解码边界改为双模式（HP/PR）并指向 06 §4/§7；② RAR 只读升 P0（S-10 或路径 2）；③ §3.7 密码本 P1（v1.1；OS keychain，默认关闭）；④ §3.8 预览分档（文本/hex P0 v0.3；图片 P1 v1.1；媒体元数据 P2 v2.0）；⑤ 新增 §3.9 编辑安全、§3.10 拖出/系统打开安全、§3.11 原地解压安全（v1.1 仅实验 PoC，GA 门槛 v2.0）、§3.12 编码检测与名称隐私；⑥ §4 ZIP 编码 v0.3 自动检测；⑦ §5 壳集成/拖出/单实例更新；⑧ §5.1 双模式分发与 PR 能力表；rev2：版本分档对齐 01/07（编辑 P1 v1.1/P2 v2.0、MCP P2 v2.0），并吸收 GS 系列与 A §8 安全不变量。
 - 证据：库版本/许可的逐条来源见 [tech-research.md](./tech-research.md) §2、§6（访问日期 2026-12-29/30）；本文只引用结论与设计影响。未实测项以 **[待验证]** 标注。
 
 ---
@@ -11,33 +12,33 @@
 
 | 格式族 | 变体/方法 | 读 | 写 | 实现路径（版本见 04 §3） | 降级/回退 |
 |---|---|---|---|---|---|
-| **ZIP** | Store / Deflate | P0 | P0 | `zip` 9.10.1（写：Store/Deflate，`flate2` 后端可配） | — |
+| **ZIP** | Store / Deflate | P0 | P0 | `zip` 9.10.1；编解码经 `CodecProvider`（HP libdeflate / PR zlib-rs，见 06 §4）；写：Store/Deflate/AES-256 | — |
 | | Deflate64 | P0 读 | 不写 | `zip` `deflate64` 特性（纯 Rust `deflate64`） | 读取失败→报 `UnsupportedMethod`（每条目），不崩溃 |
 | | Bzip2 | P0 读 | P1（写） | `zip` `bzip2` → `bzip2/default` → `libbz2-rs-sys`（**纯 Rust**，两档均可用）；**禁止 `bzip2-rs`（C）** | 解码失败→逐条错误；写不承诺 P0 |
-| | Zstd | P0 读（标准构建）；`pure-rust` 档视 S-8 | P1（写） | `zip` `zstd`（标准版 C `zstd-sys`）；`pure-rust` 档 `zstd-rs`/`rust-backend` [待验证] | pure-rust 档未过 S-8 关闭 zstd→明确提示"本构建不支持"，不静默失败 |
+| | Zstd | P0 读（HP 与 PR 均可用：HP C zstd 1.6.0 / PR ruzstd 0.9.1） | P1（写）；HP 可用，**PR 写关闭直到 G4 达标** | `zip` `zstd` 经 `CodecProvider`（06 §4/§6） | `CodecCaps.zstd_encode=false` 时置灰并返回 `E_UNSUPPORTED_FEATURE`，不静默回退 |
 | | LZMA / XZ | P0 读 | P1（写） | `zip` `lzma`/`xz` → `lzma-rust2`（纯 Rust） | 写不承诺 P0 |
 | | PPMd | P0 读 | 不写 | `zip` `ppmd` → `ppmd-rust` | 解码失败→逐条错误 |
 | | ZipCrypto | P0 读 | 不写 | `zip` 内置（`aes-crypto` 之外的 legacy 解密） | — |
 | | AES-256 (AE-2) | P0 读 | **P0 写** | `zip` `aes-crypto` | `AE-1` 读支持[待验证]，不支持则明确报错 |
 | | ZIP64 | P0 | P0 | `zip`（`large_file` 等） | — |
-| | 分卷（split） | P1 读 | P2 | `zip` 分卷 API[待验证]；自研拼接保底 | P0 打开分卷→明确提示"P1 支持"；不能误当损坏 |
+| | 分卷（split） | P1 读（v1.1） | P1 写（v1.1） | 自研分卷读写（07 §3.7）[待验证 zip crate 支持]；兼容 `.z01/.z02…` 命名 | 打开不完整/缺卷→明确报错 `E_SPLIT_MISSING`，不误当损坏；分卷包不支持编辑；7z 分卷写 v1.2 仅评估 |
 | **TAR** | ustar / PAX / GNU 长名 | P0 | P0 | `tar` 0.4.47（MIT OR Apache-2.0，纯 Rust；只手写 header/entry，落盘走安全管道） | — |
 | | tar.gz | P0 | P0 | `tar` + `flate2`（miniz_oxide 默认；可选 zlib-rs） | — |
-| | tar.xz / tar.bz2 / tar.zst | P0 读 | P1（zst/xz/bz2 写） | `lzma-rust2`（纯 Rust）/ `bzip2`→`libbz2-rs-sys`（纯 Rust）/ `zstd`（标准版 C）+ `tar` | pure-rust 档仅 zst 可能降级（S-8）；bz2 两档可用 |
-| | tar.lz4 | P1 读 | P2 | `lz4_flex`（纯 Rust） | P0 不支持时明确报错 |
-| **单流** | gz / bz2 / xz / zst | P0 读（解压） | P0 仅 gz；bz2/xz/zst 写 P1 | `flate2`（纯 Rust）/ `bzip2`→`libbz2-rs-sys`（纯 Rust）/ `lzma-rust2`（纯 Rust）/ `zstd`（标准版 C） | pure-rust 档 zst 写降级；其余同上 |
+| | tar.xz / tar.bz2 / tar.zst | P0 读 | P1（zst/xz/bz2 写） | `lzma-rust2`（两模式）/ `bzip2`→`libbz2-rs-sys`（两模式）/ zstd 经 `CodecProvider`（HP C；PR 读 ruzstd，写按能力）+ `tar` | 两模式读均可；写 P1 视能力 |
+| | tar.lz4 | P0 读（v0.3） | P2 | `lz4_flex`（两模式，HP 是否切 C 由 S-COD-4 定） | 不支持时明确报错 |
+| **单流** | gz / bz2 / xz / zst / lz4 | P0 读（解压；lz4 v0.3） | P0 仅 gz；bz2/xz/zst 写 P1 | `flate2`（zlib-rs，两模式）/ `bzip2`→`libbz2-rs-sys`（两模式）/ `lzma-rust2`（两模式）/ zstd 经 `CodecProvider`（HP C；PR ruzstd 读、写按能力）/ `lz4_flex`（lz4 解码：lz4_flex，按 S-COD-4 定 C lz4） | PR 的 zst 写按 G4；其余同上 |
 | **7z** | LZMA / LZMA2 / COPY | P0 | P0（写 LZMA2；COPY 可） | `sevenz-rust2` 0.30 | 若 S-9 发现互通缺陷→按 7z 回退策略（§2.2） |
-| | BZIP2 / PPMd / DEFLATE | **P0 读**（`sevenz-rust2` 的 bzip2/ppmd/compress 特性；每条方法 1 个 7-Zip 26.06 生成样本 + 1 个损坏样本，AC-F-04）；**条件：S-9 验证** | 不承诺 | 同上 | 若 S-9 证明某方法不可用→该行降 P1 并在 03 同步 |
-| | LZ4 / ZSTD | P1 读（仅 S-9 证实 crate 支持；zstd 纯 Rust 档视 S-8） | 不承诺 | 同上 | P0 遇到→逐条错误"方法暂不支持" |
+| | BZIP2 / PPMd / DEFLATE | **P0 读**（`sevenz-rust2` 的 bzip2/ppmd/compress 特性；BZIP2 两模式均为 libbz2-rs-sys，DEFLATE 经 CodecProvider；每条方法 1 个 7-Zip 26.06 生成样本 + 1 个损坏样本，AC-F-04）；**条件：S-9 验证** | 不承诺 | 同上 + 06 §4 | 若 S-9 证明某方法不可用→该行降 P1 并在 03 同步 |
+| | LZ4 / ZSTD | P1 读（仅 S-9 证实 crate 支持；ZSTD 经 CodecProvider：HP C、PR ruzstd，两模式读均可用） | 不承诺 | 同上 + 06 §4 | P0 遇到→逐条错误"方法暂不支持" |
 | | BCJ / DELTA | P0 读（过滤器；随 LZMA2 样本覆盖）；BCJ2 仅解压 | 不承诺 | 同上 | S-9 验证 |
 | | 固实（solid） | P0 | P0（默认 true） | 同上 | S-9 验证 |
 | | AES-256（数据） | P0 | P0（**条件 S-9**） | `sevenz-rust2` `aes256` | 实际互通以 S-9 为准；未过→降 P1/已知限制 |
 | | 加密头 | P1 | P1（若 S-9 证实 crate 支持；否则 P2/不做） | 同上 [待验证] | 不支持→明确提示 |
 | | 多卷 / 恢复记录 | P1/P2 | 不做（P0/P1 不承诺） | [待验证] | — |
-| **RAR / RAR5** | 读（普通/固实/加密头/分卷） | **P1**（P0 不含） | **不做**（任何阶段不承诺） | 默认候选 `rars` 0.13.6（自述纯 Rust，Apache-2.0；**`default-features=false`，不含 `write`**）**须过 S-10 四门槛**；未过→路径 2 opt-in `unrar` 独立组件（法务签字） | 见 §2.2；通过前不得称"纯 Rust RAR 读取" |
+| **RAR / RAR5** | 读（普通/固实/加密头/分卷） | **P0 读**（v0.2 起，S-10 或路径 2） | **不做**（任何阶段不承诺） | 默认候选 `rars` 0.13.6（自述纯 Rust，Apache-2.0；**`default-features=false`，不含 `write`**）**须过 S-10 四门槛**；未过→路径 2 opt-in `unrar` 独立组件（法务签字，可发现性 AC-P-07） | 见 §2.2；通过前不得称"纯 Rust RAR 读取"；RAR 只读是"替代 Bandizip 日常"硬门槛（07 §3.3） |
 | **其他** | ISO/CAB/LZH/WIM/ALZ/EGG… | 不做（P2 评估） | 不做 | — | 明确"不支持此格式" |
 
-> 注：ZIP 写入的方法集合 P0 固定为 Store/Deflate/AES-256；其余写方法（bzip2/zstd/lzma/xz/ppmd）一律"解析到但不在 UI 提供写入"，避免跨工具兼容风险。ZIP 写入参数：Deflate 级别映射 `flate2::Compression` 0–9；`large_file` 触发 ZIP64；UTF-8 文件名标志位设置，见 §4。
+> 注：ZIP 写入的方法集合 P0 固定为 Store/Deflate/AES-256（P1 才评估 BZip2/LZMA/XZ 写与 HP 的 Zstd 写；**PR 的 Zstd 写关闭直到 G4**）。PPMd/Deflate64 永不写；其余写方法不出现于 UI。Deflate 级别映射：HP 用 libdeflate level 1–12（UI 映射 1/6/9），PR 用 flate2(zlib-rs) 0–9；`large_file` 触发 ZIP64；UTF-8 文件名标志位设置，见 §4。**双模式方法能力 = 静态 FormatCapabilities ∩ 运行期 CodecCaps**（06 §2/§6）。
 
 ### 1.2 格式×方法×加密×P 级×AC 编号总表（验收对照的唯一来源）
 
@@ -46,30 +47,32 @@
 | 格式 | 方法/加密 | P 级（读/写） | 样本来源 | 对应 AC | 条件/回退 |
 |---|---|---|---|---|---|
 | ZIP | Store / Deflate | P0 / P0 | 自研 + 7-Zip 26.06 | AC-F-01/02 | — |
-| ZIP | Deflate64 / BZIP2 / ZSTD / LZMA / XZ / PPMd | P0 读 / 不写 | 7-Zip 26.06 | AC-F-02 | ZSTD 在 `pure-rust` 档视 S-8 |
+| ZIP | Deflate64 / BZIP2 / ZSTD / LZMA / XZ / PPMd | P0 读 / 不写 | 7-Zip 26.06 | AC-F-02 | ZSTD 两模式读均可用（HP C / PR ruzstd）；PPMd 纯 Rust ppmd-rust |
 | ZIP | ZipCrypto | P0 读 / 不写 | 7-Zip 26.06（`-p` 传统加密） | AC-F-02/12 | — |
 | ZIP | AES-256 (AE-2) | P0 读 / P0 写 | 7-Zip 26.06 | AC-F-01/02 | 写为 AE-2；`zip` `aes-crypto` |
-| ZIP | AES-128 (AE-1/AE-2) | P0 读 / 不写 | 7-Zip 26.06（AES-128 选项） | AC-F-02 | **依 S-8 实测**：`zip` 能否读 AE-1 待验证；不支持则 AC-F-02 该子项降 P1 并在 03/01 同步 |
+| ZIP | AES-128 (AE-1/AE-2) | P0 读 / 不写 | 7-Zip 26.06（AES-128 选项） | AC-F-02 | **依 S-9/编码实测**：`zip` 能否读 AE-1 待验证；不支持则 AC-F-02 该子项降 P1 并在 03/01 同步 |
 | ZIP | CRC/认证篡改、提前 EOF、空 AES 条目、头名不一致 | 安全用例（P0） | 自研生成 | AC-S-05 | 0545/0548 |
 | TAR | ustar / PAX / GNU 长名 | P0 / P0 | GNU tar 1.35+ | AC-F-03 | — |
 | TAR | gzip | P0 / P0 | GNU tar + gzip | AC-F-03 | — |
-| TAR | xz / bzip2 / zstd | P0 读 / P1 写 | GNU tar + xz 5.4+ / bzip2 1.0.8+ / zstd 1.5+ | AC-F-03（读） | bz2 两档可用；zst 纯 Rust 档视 S-8 |
-| 单流 | .gz / .bz2 / .xz / .zst | P0 读；写仅 .gz P0（bz2/xz/zst 写 P1） | gzip / bzip2 / xz / zstd | AC-F-03 | 同上 |
+| TAR | xz / bzip2 / zstd | P0 读 / P1 写 | GNU tar + xz 5.4+ / bzip2 1.0.8+ / zstd 1.5+ | AC-F-03（读） | bz2 两模式均为 libbz2-rs-sys；zst 写 PR 按 G4（读可用） |
+| 单流 | .gz / .bz2 / .xz / .zst / .lz4 | P0 读（lz4 v0.3）；写仅 .gz P0（bz2/xz/zst 写 P1） | gzip / bzip2 / xz / zstd / lz4 | AC-F-03 | 同上；lz4 两模式均读 |
 | 7z | LZMA / LZMA2 / COPY | P0 读 / P0 写（LZMA2/COPY） | 7-Zip 26.06 | AC-F-04 | S-9 条件 |
 | 7z | BZIP2 / PPMd / DEFLATE | P0 读 / 不写 | 7-Zip 26.06 | AC-F-04 | S-9 条件；未证则降 P1 |
 | 7z | BCJ / DELTA（过滤器） | P0 读 / 不写 | 7-Zip 26.06 | AC-F-04 | S-9 条件 |
 | 7z | LZ4 / ZSTD | P1 读 / 不写 | 7-Zip 26.06 | —（P1） | S-9 证实支持才列 P1 |
 | 7z | Solid / AES-256 | P0 | 7-Zip 26.06 | AC-F-04 | **条件 S-9**；未过→降 P1/已知限制 |
 | 7z | 加密头 | P1 | 7-Zip 26.06 | — | S-9 证实才列 P1 |
-| RAR/RAR5 | 普通/固实/加密头/分卷 | P1 读 / 不写 | WinRAR 7.30 / rar CLI | —（P1） | S-10 四门槛；未过转路径 2 |
+| RAR/RAR5 | 普通/固实/加密头/分卷 | **P0 读** / 不写 | WinRAR 7.30 / rar CLI | AC-F-RAR（07 §3.3） | S-10 四门槛；未过转路径 2（opt-in unrar 组件，AC-P-07） |
 | ZIPX / 40+ 长尾 | — | 不做（P2 评估） | — | AC-F-10 | 明确报错 |
 
-### 1.1 编码/解码后端边界
+### 1.1 编解码后端边界（v2.0：双模式，以 06 §4/§7 为准）
 
-- **纯 Rust crate 优先（默认）**：`miniz_oxide`（flate2 默认）、`zlib-rs`、`lzma-rust2`、`lz4_flex`、`deflate64`、`ppmd-rust`、`zopfli`、`tar`、`sevenz-rust2`、`rars`（过 S-10 后）；**`bzip2` 默认后端 = `libbz2-rs-sys`（纯 Rust 重实现，许可 bzip2-1.0.6），标准版与 `pure-rust` 档都用它**。
-- **接受宽松许可的 C 后端（仅标准构建）**：`zstd-sys`（BSD-3-Clause，随源码静态编译）。**`bzip2-sys`（C）不启用**；`zip` 的 `bzip2-rs` 特性（名字有迷惑性）实际启用 C，**禁用**；纯 Rust 档仅关闭/替换 zstd。
-- **不引入**：`xz2`/`liblzma`（前者停更、后者 C 绑定且无必要）、`lz4` C；zstd C 在 pure-rust 档禁用。
-- **C++ 后端**：`unrar`（UnRAR restriction）、7-Zip C++（LGPL2.1+unRAR restriction+BSD）**仅 opt-in、不进默认分发**（§2.2、§2.3）。每个 C/C++ 依赖必须记录"封装层许可"与"内嵌源码/二进制许可"两层（04 §5）。
+- **两种构建变体**：**HP（高性能，默认）** = 按算法目标选择实现（**待 S-COD 认证**；Deflate→libdeflate；Zstd→C zstd 1.6.0；LZMA/BZip2/AES/CRC→Rust 纯实现；Brotli/LZ4 由 S-COD-4/5 判定是否切 C）；**PR（纯 Rust，一等变体）** = 零第三方 C/C++ 编解码 crate（Deflate→zlib-rs；Zstd 读→ruzstd、写关闭直到 G4；LZMA/BZip2/Brotli/LZ4→纯 Rust；AES/CRC→RustCrypto/crc32fast）。**每算法「目标选择」表见 06 §4（所有「最优」声明须经 S-COD 认证，未认证前称目标选择）。**
+- 共享归属（D-R2-11）：HP/PR 均依赖 `archive-codec-common`（纯 Rust：lzma-rust2、bzip2、AES/ZipCrypto、crc32fast），HP 只对 C 加速算法追加 C 绑定（06 §2.1/§3.1）。
+- 容器与压缩解耦：`bzip2`→`libbz2-rs-sys`（纯 Rust 重实现，许可 bzip2-1.0.6，两模式相同）；`lzma-rust2`（两模式相同）；`sevenz-rust2` 容器两模式相同，仅 Zstd 编解码注入；`zip` 容器经 `CodecProvider`。
+- **不引入**：`xz2`（停更）、`bzip2-sys`（C）、`zip` 的 `bzip2-rs` 特性（名字有迷惑性，实际启用 C）。**PR 禁用** `zstd-sys`/`libdeflater`/`brotli-sys`/`lz4-sys`/`unrar*` 等 C 编解码 crate（白名单见 06 §7.3 / AC-P-01）。
+- **C/C++ 后端**：`unrar`（UnRAR restriction）仅路径 2 opt-in 独立组件（永不默认，AC-P-07）；7-Zip C++ **不默认、不在 P0/P1 引入**（仅触发条件后评估，§2.1）。每个 C 依赖记录"封装层许可"与"内嵌源码/二进制许可"（04 §5）；HP 的 C 代码跑 ASan/UBSan（06 §8）。
+- 许可结论：HP 追加 libdeflate(MIT)、zstd(BSD-3)、按判定可能 brotli(MIT)/lz4(BSD-2)/liblzma(0BSD 兼容)；PR 无 C。bzip2-1.0.6 文本与署名随 NOTICE；SBOM 分变体。
 
 ## 2. 7z 与 RAR 的边界
 
@@ -119,7 +122,7 @@
 2. 拒绝绝对路径：以 `/`、`\`、`~`（仅作为首组件时按字面处理，不展开）、Windows 盘符 `X:`、UNC `\\server\share` 开头的条目 → `Rejected(AbsolutePath)`。
 3. 词法归一化：逐组件处理 `.`（跳过）与 `..`（弹出；若弹出越过根 → 拒绝 `PathTraversal`）。**仅词法，不解析符号链接**（因为不跟随链接）。
 4. 根包含校验（**词法前置检查，不构成 TOCTOU 安全保证**）：以 `target_root` 的规范化绝对路径 + 归一化相对路径拼接后，校验结果仍在 `target_root` 之下（逐组件比较，不依赖 `canonicalize` 对不存在路径的失败）。**真正的安全保证来自写入器的 no-follow 句柄相对语义（§3.2）：预检中的 `symlink_metadata` 只用于尽早拒绝，明确声明"路径校验不提供 TOCTOU 保护"。**
-5. 名称清洗（Windows 及三平台统一策略，默认开）：
+5. 名称规则（**冻结：拒绝而非改写**；`ExtractPolicy.sanitize_names` 字段为兼容保留但默认 false，不再表示"清洗"）：
    - **规则冻结（AC-S-03）**：Windows 保留设备名（`CON, PRN, AUX, NUL, COM1..9, LPT1..9`，含带扩展名与大小写变体）、尾随点/空格、超长组件/路径、非法字符 → **一律拒绝该条目并报告（RejectedName/WindowsNameInvalid），不改写、不自动安全改名**。三平台同一规则（在 Unix 上也执行 Windows 规则，保证跨平台一致与可移植）。
    - 拒绝 ADS：含 `:` 的组件 → 拒绝 `AlternateDataStream`（Unix 上 `:` 合法，但为跨平台一致与防 NTFS ADS 欺骗，默认拒绝；**路径/链接/名称规则 P0 不可关闭**；P2 也不放开）。
    - 控制字符（< 0x20）、保留字符（`<>:"|?*`）：三平台统一拒绝并报告（`IllegalChar`）；Unix 上也不放行，保持跨平台一致。
@@ -191,19 +194,59 @@
 - 错误密码：`WrongPassword`（ZIP 可能表现为 CRC 失败，需区分"密码错"与"数据损坏"：AES 认证失败通常意味着密码错或数据损坏，UI 文案"密码错误或文件损坏，重试？"）；重试次数不限但每次重新派生。
 - 密码提示：`password_hint()` 由格式层提供（不保证可信，仅展示）。
 - 写密码：要求两次输入确认；强度提示（不强制）；AES-256 覆盖 ZIP/7z；ZipCrypto 不提供写入。
-- P1 密码本：OS keychain 存储（不落明文），或会话内内存；绝不写日志。
+- **密码本（P1，v1.1；默认关闭）**：OS keychain 存储（Windows Credential Manager / macOS Keychain / Linux Secret Service），或会话内内存；绝不写日志、不写入设置导出（AC-F-Pwd-1）。keychain 不可用 → 降级为不持久化并提示。CLI 的密码输入用 `--password-stdin`（不落 argv）；MCP 不接收密码参数（UI/调用方经环境或交互提供；v2.0 MCP 写工具另有白名单与日志）。
 
-### 3.8 预览安全（P1）
+### 3.8 预览安全（P0：文本/hex v0.3；P1：图片 v1.1；P2：媒体元数据 v2.0）
 
-- 不执行任何归档内内容（无脚本/宏/HTML 渲染）；图片仅在内存解码，限制像素（如 4096×4096）与内存；文本限制字节数；hex 限制；解码器崩溃隔离在 worker（panic 转错误）；不把预览内容写入磁盘缓存（拖出缓存另论，见 §5）。
+- 不执行任何归档内内容（无脚本/宏/HTML 渲染；**不预览 SVG/HTML/Office 宏**）；图片（P1，v1.1）仅在内存解码（白名单 PNG/JPEG/GIF 首帧/WebP/BMP），**限额 64 MP 像素 / ≤256 MiB 内存**，解码在 worker（panic 转错误/`E_PREVIEW_*`），解码后释放；文本 ≤1 MiB、hex ≤64 KiB；不把预览内容写入磁盘缓存（拖出/媒体缓存另论 §3.10/§5）。
+- 图片解压炸弹：对容器内嵌入图像的解码同样受像素/内存限额与 zlib 展开限额约束，超限 → `E_PREVIEW_TOO_LARGE` 并显示"不可预览"；不接受 SVG（XML 实体/远程引用风险）与任何需要执行代码的格式；不带出不信任的 EXIF 到日志。
+- 媒体元数据（P2，v2.0）：仅解析 MP3/MP4/OGG/FLAC 的时长/标签/编码参数（symphonia/lofty/mp4 等纯解析库，选型 04 复核），不播放、不解码音频帧；"用系统程序打开"经 `OpenSystem`：解压到有界缓存（≤256 MiB/≤10 文件，与拖出缓存共用配额）后交系统默认程序，**MOTW 传播**（Windows `Zone.Identifier` 由用户选择的系统程序决定；我们不剥离 MOTW；从互联网下载的归档整体带 MOTW 时，打开的缓存文件按平台规则传播）。
+
+### 3.9 包内编辑安全（P1：ZIP v1.1 / P2：7z v2.0）
+
+- 编辑 = **原子重写**：读旧包 → 写同目录临时新包 → 校验 → rename 覆盖；**永不原地改字节**（那是实验性原地解压（v1.1 PoC）的领域，且只用于解压）。
+- 名称规则：新增/重命名条目套用 §3.1 冻结规则（拒绝而非改写）+ 重名/大小写/目录冲突检查（`E_EDIT_NAME_*`）；冲突在规划阶段全部预检，不做部分提交。
+- raw-copy 未变条目：压缩字节与本地头原样复制（ZIP：不重压缩、不改 CRC/方法/加密参数；7z：按块/固实块复制）；raw-copy 条目在目标包中的名称若被重命名，只改目录元数据，不改压缩数据；头名与中央目录一致性检查（`enforce_header_consistency`）在编辑读取路径同样开启；旧包中既有不一致按"保留原样 + 警告"，不放大。
+- 安全边界：编辑写新包仍经 `archive-security` 名称/路径规则与 `AtomicCommit`；不写目标目录外的路径；拒绝 ADS/保留名/控制字符；锁定/NTFS 重解析点 → 失败且旧包不变；临时包 `.kestrel-partial-edit-<task_id>` 同盘，启动清扫。
+- 7z：固实重写（整块）；恢复记录不保留（结果明示 `RecoveryRecordRemoved`）；加密头不支持写（v2.0 仅非加密头；读时保留密码参数）；分卷拒绝编辑。
+- RAR：拒绝编辑 → 提示"转换为 ZIP/7z 后编辑"；TAR：不支持条目级编辑（流式）。
+- 失败/取消语义：rename 前任何失败/取消 → 删临时包，旧包不变；rename 完成后取消被忽略并报成功；旧包保持有效直到 rename 成功（AC-F-Edit-2）。
+
+### 3.10 拖出与会话外文件安全（P0：拖出 v0.3 缓存；P1：v1.1 Win/macOS 流式）
+
+- **拖出缓存**（v0.3 基线，所有平台）：预解压到 `<cache>/dragout/<session>/<task_id>/`（自有命名空间，复用名称冻结规则与安全写入器；配额默认 1 GiB 可配；LRU+退出清理）。`prepare` 只登记路径与清理（不在其中解压）。缓存条目属"用户主动拖出的文件"，权限 0600/继承用户 umask；带 MOTW 传播（Windows）按平台规则。
+- **流式拖出（P1，v1.1；Win/macOS）**：数据由归档流式解码进 OS 提供的目标流/临时 URL，**应用不写自己的临时文件**；损坏/取消 → 该文件流失败（目标显示失败，绝不"成功截断"）；不预读出界；字节计数/配额限制单文件与总量（防炸弹拖出）；仍不执行内容。
+- **Linux**：无标准虚拟文件拖放协议 → 缓存并在 UI 标注"已预解压到缓存"（降级不当隐藏）。
+- **系统打开**（媒体/其他）：只对白名单/用户显式请求的条目解出到 Media 缓存（≤256 MiB/≤10 文件），过期清理；不自动打开、不在下载/解压后自动执行归档内程序（`Autorun` 类条目即便存在也永不执行）。
+
+### 3.11 原地解压（低磁盘模式）安全（v1.1 仅实验性 PoC；正式 GA 门槛 v2.0）
+
+> 依据：analyst-a-r2《hatchzip-analysis.md》§4.2/§8.3 G1–G12/§8.4 A1–A12/§9（2026-12-31）；本节为该分析意见的设计采纳与固化。
+
+- **定位与版本闸门**：**v1.0（P0）不做 in-place**；默认路径永远是「暂存根 `.kestrel-partial-*` + 逐条校验 + 原子提交」，普通解压失败必须保证原包不变（AC-S-06）。v1.1 只提供**实验性 PoC**：独立构建 feature `lowspace-poc`（默认构建不含、入口隐藏）、设置显式打开 + 二次确认；**不是 GA 承诺**。**正式 GA 最早 v2.0**，前提是 G1–G12 与 A1–A12 全部通过、S-14 安全评审与对抗测试签字、且不削弱 v1 验收；未达标则永久不做。v1/v1.x 的低风险替代是 **O6「解压前空间预算预检」**（v0.2 起）：标准解压需要 X = 归档 + 输出 + 余量、可用 Y、差多少与三条建议（换目标盘 / 清理 / 先备份再删源归档 + 解压）；不足时绝不开始；估算按 FS 分配单元保守过报。
+- **独立引擎与独立不变量**：`archive-inplace` 为独立模块（独立计划器/提交协议/恢复语义），不复用普通解压的暂存根路径与「提交前失败全删、提交阶段逐条报告」语义；普通解压代码不为它加分支（仅 `ExtractMode::LowDiskInPlace` 枚举与调度，feature 关闭时不可达）；UI 文案独立（「低磁盘解压（实验，会逐步消耗归档）」），与普通解压明确区分。
+- **格式/FS 白名单（G2/G12）**：首版仅 ZIP（stored/deflate 单文件，未加密）与未压缩 TAR；FS 白名单（A9 实测矩阵）**NTFS/APFS/ext4/btrfs** 的普通目录，且分配单元/元数据/hole-punch 能力检测通过才开放（无 hole punch 时所有 unit 整体提取、任意中断点仍可 restore）；**XFS/ZFS 须先纳入 S-14 实测矩阵并通过后才开放（当前白名单不覆盖）**；FAT32/exFAT/SMB/NFS/网络盘在 UI 中禁用 low-space 模式（回落普通解压）。
+- **先拒绝清单（G3，A1–A12 证据齐全前全部拒绝）**：加密条目/加密头；符号链接/硬链接/其他特殊文件；**输出路径已存在文件（启动前已存在的用户文件一律拒绝；无 `--replace` 前拒绝，`--replace` 首版不做；唯一例外是本次 run 在 rename 后、journal 前留下的未 claim 输出——按 §8.4.1 恢复规则识别补记或转 recover 三选一，绝不覆盖也不静默丢弃）**；跨文件系统/网络盘（SMB/NFS）/只读卷/云同步目录；分卷（split ZIP/多卷 7z/RAR）；压缩 tar（.tar.gz/.bz2/.xz/.zst）与单流；7z solid 或 LZMA2 重启点流式；RAR（含 solid）；SFX 前缀；路径穿越/保留名/ADS/Windows 保留名；名称以 `.kestrel*` 或临时名后缀结尾的条目；大小写或 Unicode 折叠冲突（按文件系统实测规则）；重名条目；unit 大小 > 可用空间 50%（保守）；**FAT32/exFAT（拒绝理由：分配单元/元数据/崩溃一致性未验证且不在 S-14 实测矩阵；无 hole-punch 仅为附加理由）**；只读卷。每扩展一种格式/特性必须单独立项重过 G/A 门槛。
+- **提交顺序与持久化（G5，必须按序；rev3 增写前 intent 并直接引用 A §8.3 G5/§8.4.1）**：**⓪ 写前 intent**：写任何 `.part` 之前，先把本批 unit 的 intent 原子落盘到 journal（tmp→fsync→rename→fsync 目录）：run_id、archive 身份（路径解析 + 首尾 hash 样本）、archive 截断前长度与 tail 位置/CRC、每个 unit 的最终输出名与输出路径、归档内字节区间、期望解压后长度与内容 CRC-32、part 临时名、运行前该最终名不存在的记录、reserved 峰值；intent 落盘后只可追加 claim/adopted/abort，不得改写。① 写 unit 到 `<name>.kestrel-inplace-<id>.part`（含 run_id）→ ② flush/fsync 文件 → ③ 读回逐字节/CRC-32（AES 认证）校验，与格式期望值一致 → ④ 原子 rename 到最终名 → ⑤ fsync 上层目录 → ⑥ 原子写 journal 的 claim（tmp→fsync→rename→fsync 目录）记录 committed 长度与 committed_units + archive 截断位置（committed_len）→ ⑦ fsync journal → ⑧ **才**截断归档到批起点（`SetEndOfFile`/`ftruncate`）→ ⑨ fsync 归档。**不变量：数据持久化并校验前不 claim；任何可能已出现在最终名的输出都必有先于它、已落盘的 intent；归档永不先于 journal 持久化被截断（归档不在 claim 前截过该 unit）**。任何一步失败/中断：不截断未提交字节、不删除/覆盖非本应用创建的文件；kill -9 注入覆盖 ⓪ 写前/写一半/落盘、part 写入中、rename 前/后、目录 fsync 前/后、journal claim 写前/写一半/rename 后、journal fsync 前/后、truncate 前/后、归档 fsync 前（A1–A2 + A1b）。**rename 后、journal 持久化前崩溃**：最终名存在但未 claim → `recover` 按 run_id/计划清单（目标最终名、大小、unit CRC）+ 归档身份 + CRC 读回校验识别为本 run 已校验输出，**补记 committed（原子写 journal + fsync）后继续，绝不覆盖、绝不静默丢弃已校验输出**；不符或不存在 → 不动该文件，转 `recover` 三选一（继续重做该 unit / restore / 放弃并保留剩余归档）；启动前已存在的用户文件仍按 G3 拒绝。
+- **journal 位置与信任锚（G4，来源不可信）**：journal/tail/进度一律写在**用户私有 profile 目录**（`%LOCALAPPDATA%/Kestrel/lowspace`、`~/Library/Application Support/Kestrel/lowspace`、`$XDG_STATE_HOME/kestrel/lowspace`，权限 0600），**不是归档旁 sidecar**；归档旁出现的任何「进度/journal」文件一律不信任、不作为授权来源。journal 内容：schema 版本（旧程序拒绝新版本 journal）、随机 run_id、archive 身份（路径解析 + 首尾 hash 样本）、output 绝对路径、format、units、tail_start/tail_crc、committed 列表/committed_len、reserved 峰值、每 unit CRC；并绑定 **OS 生成的不可伪造身份**（Windows DPAPI/Credential Manager、macOS Keychain、Linux Secret Service；最低 0600 + 用户 UID 所有权）的 profile token。resume/restore 仅在 token + archive 身份 + output 路径 + journal CRC/版本**全部匹配**时才受理，否则拒绝且不动任何文件。不跟随 sidecar 或其临时名的链接；**绝不因 journal 声称而删除/覆盖目标文件**——删除只针对本应用创建且经身份校验的 `.kestrel-inplace-*` 自有文件；归档内条目名与 sidecar/临时名同名一律拒绝；旧版本拒绝新 journal。
+- **恢复与空间记账（G6/G7/A4/A6）**：必须提供 `restore`：用保存的 tail + journal 把剩余前缀重封为普通 ZIP/tar（补尾索引/结束块；保留原 SFX stub/偏移约定），在新归档重新打开核对剩余条目清单；覆盖式恢复先保存被覆盖字节，恢复失败不损坏剩余数据；restore 自身可重跑；无流式释放（无 hole punch）时任意中断点都可 restore。空间记账：按 FS 分配单元（4 KiB–1 MiB）+ 每文件/目录元数据常数 + 运行自身 sidecar + 保留余量（默认 ≥2 GiB 或可用空间 10% 取大）**保守过报**；估算不确定（clone/快照/共享 extent/预读块）→ 直接拒绝并回落普通解压；运行中每批前复核可用空间，不足则停在安全点且不截断未提交字节；拒绝时不动任何东西。**峰值预测必须 ≥ 实测（不低估）**，过报幅度在 UI 明示并由 S-14 标定；A4 判据：不出现负余量、过报率 ≤ 约定阈值（初值 10%，以 S-14 实测为准）。
+- **崩溃/中断后的失败原子性与可恢复状态（与 A §8.4.1 一致）**：`recover` 先对账 journal（intent/claim/adopted）与归档实际长度、目标目录状态，再按规则处理：**R1 已 claim** → 按 claim 继续；归档长度 > committed_len 仅补截断到 committed_len；< committed_len 用保存的 tail 触发 restore，不猜测。**R2 未 claim 但最终名已存在** → 按 run_id/计划清单 + 归档身份 + CRC 读回校验相符 → 补记 committed 后继续（不覆盖、不静默丢弃已校验输出）；不符 → 不动该文件，转三选一（继续重做该 unit / restore / 放弃并保留剩余归档）。**R3 未 claim 且最终名不存在** → 清理本 run 的 `.part`（有 intent 且名含 run_id）或继续重做该 unit。**R4 intent 缺失/损坏** → 最终名存在则不动文件并转三选一；不存在则从最后 committed 点重做或 restore。`recover` 三选一（继续 / restore 为普通归档 / 放弃并保留剩余归档），任何选项不静默删数据；状态「归档已消耗但输出未完成」必须能 restore 或继续；取消在 ≤1 s 内停下、part 可清理或可识别、残留清理不误删用户文件（A5），取消/失败停在安全点；同目标/同归档并发拒绝或排队（A10，句柄相对 no-follow）；损坏输入停在错误点且不截断未校验 unit。
+- **对抗样本与测试（G11/A1–A12）**：kill-point 矩阵（intent 写前/写一半/落盘→写 part→flush→读回→**rename 后**→目录 fsync 前/后→**journal 写前/写一半（tmp 写入中 / rename 后 fsync 前）**→journal fsync 前/后→**truncate 前/后**→归档 fsync→删归档每步注入 kill -9 + 真实断电/拔盘模拟 + 磁盘满 + 取消，每批多次）100% 通过；**必须覆盖 A1b（rename 后 journal 前崩溃）：补记 committed 后继续 / 不匹配转三选一 / 不覆盖不静默丢弃**；resume 后输出与源归档逐字节一致（SHA-256）；A3 输出逐字节等于条目原始内容；restore 在任意中断点可被 7-Zip/unzip/tar 打开并完整解压剩余条目；100 归档输出与标准路径逐字节一致；A7/A8 预置伪造 journal（指向/路径/大小/committed_len 异常）、归档内同名 sidecar 条目、`.kestrel-inplace-*` 处链接、符号/硬链接条目、穿越、保留名/ADS、大小写/Unicode 折叠冲突、压缩炸弹、超大声明 size → 全部拒绝且目标目录与归档前后哈希一致；删除/篡改 profile/journal/绑定不一致 → 拒绝 resume/restore 且不动文件；A9 FS 矩阵 NTFS/APFS/ext4/btrfs(如可达) 实测（XFS/ZFS 须先纳入 S-14 矩阵并通过后才开放；FAT32/exFAT 禁用）；A10 并发/单实例；A11 性能（低磁盘模式慢 ≤3×，紧盘更慢提示，feature 关闭时零开销）；A12 回退与默认安全（默认关、关闭后普通解压回归无差异、发布说明披露安全模型变化并需评审员与安全测试签字）。**验收用例原文以 analyst-a-r2 §8.4 的 A1–A12（含 A1b/§8.4.1）与 §8.3 的 G1–G12 为准**；其中 **G8**（「保留归档」按钮直达普通解压、首屏显示预检所需/可用/预计峰值）、**A5**（取消 ≤1 s、part 清理或可识别、残留清理不误删用户文件）、**A10**（同归档/输出并发保护、句柄相对 no-follow）、**A11**（`check` <1 s）均逐条验收（D-R2-14）。
+- **许可与独立实现（G10）**：只借鉴公开机制思想（从尾截断、tail 先存、journal 不变量、读回校验、restore 重封、按 FS 分配单元记账、profile 绑定、归档内 sidecar 名拒绝），不复制 HatchZip 代码/测试素材/文档文本；自有命名 `.kestrel-inplace-*` 与 journal schema；不引入其 UnRAR 路径作为 Kestrel RAR 默认方案（RAR 政策见 04 §5）。
+- **版本对应**：v1.1 = 实验 PoC（仅 ZIP/TAR，feature 默认关）；v1.2 = 7z 单固实块/非固实 block 的评估 spike（不承诺实现）；v2.0 才可能 GA。未过门槛则**不发布**（实验开关也不保留或砍掉），并明确回归到「普通解压 + O6 空间预检」。
+### 3.12 文件名编码检测与隐私（P0：v0.2 手动 / v0.3 自动）
+
+- 顺序（§4 更新）：① bit11 → UTF-8；② 无 bit11 但字节合法 UTF-8 → UTF-8（来源 ValidUtf8）；③ v0.3 自动：`chardetng`+`encoding_rs` 候选集 {GB18030(含 GBK), GBK, Big5, Shift_JIS, CP437, EUC-KR}，置信度 ≥0.75 采用，否则回退 CP437 并标 `FallbackCp437`；④ 来源与置信度进入 `ArchPath.source`（UI 显示"自动检测 x%"）；⑤ 用户可一键切换（单条/整包），仅重算显示，不改 raw；⑥ 非法序列 U+FFFD + `EncodingIssue`。
+- **隐私**：显示名/原始字节可进入 UI 与用户主动导出的报告（用户选择），但**默认日志不记录任何名称/路径**（AC-P-03）；编码检测在 worker 内存中进行，不写盘、不上传。
+- 误判纠正：v0.3 UI 在状态栏显示当前编码与来源，编码菜单列出候选（置信度），选择后重解码并记住会话内的包级选择；误判不破坏 raw 字节（字节级还原 100%）。
 
 ## 4. 文件名编码与本地化
 
-- **ZIP 文件名（默认顺序冻结）**：读取时 ① 若通用标志位 bit 11 置位 → 按 UTF-8（非法序列→替换并标记 `EncodingIssue`，**不**回退猜测）；② 未置位且原始字节是合法 UTF-8 → 按 UTF-8（很多中文工具不设 bit11 但写 UTF-8）；③ 否则默认按 **CP437**。**P0 编码识别与切换**：UI 显示当前编码，可一键切换 UTF-8/GBK/GB18030/CP437（另预置 Shift_JIS、EUC-KR）重解码；**不自动猜 GBK**（避免误判；自动探测列 P1；切换记入设置 P1）。**P0 验收口径**：UTF-8 与 CP437 中文名默认可读；GBK 无标志名手动切换后名称字节级还原正确；任何非法序列一律显示 `EncodingIssue` 标记、不静默替换。`ArchPath { raw, display, encoding }` 保留原始字节，展示不丢信息。写入时非 ASCII 名一律 UTF-8 并置 bit 11。
+- **ZIP 文件名（v2.0：v0.2 手动，v0.3 自动）**：读取时 ① 若通用标志位 bit 11 置位 → 按 UTF-8（非法序列→替换并标记 `EncodingIssue`，**不**回退猜测）；② 未置位且原始字节是合法 UTF-8 → 按 UTF-8（很多中文工具不设 bit11 但写 UTF-8）；③ 否则 v0.2 默认 **CP437**，可一键切换 UTF-8/GBK/GB18030/Big5/CP437/Shift_JIS/EUC-KR 重解码；**v0.3 起自动检测**（chardetng+encoding_rs，置信度 ≥0.75 才采用，否则回退 CP437 并标来源；UI 显示来源/置信度，可一键纠正；准确率 ≥95% @ 05 §4.2 语料）。`ArchPath { raw, display, encoding, source }` 保留原始字节，展示不丢信息。写入时非 ASCII 名一律 UTF-8 并置 bit 11；编辑 raw-copy 未改条目保留原名称字节。详见 §3.12、07 §3.2。
 - **TAR**：GNU/PAX（UTF-8）或 ustar 字段；UTF-8/ASCII 为主，非 UTF-8 罕见；保留 raw。
 - **7z**：UTF-16LE；转 Rust String（lossy 替换 lone surrogate）。
 - **压缩输出**：始终 UTF-8（ZIP bit 11；TAR PAX）。
-- **i18n**：界面 zh-CN（完整）、en（完整）；文案 key 管理；日期/数字按 locale；P2 其他语言。CPUI 内置 i18n（Fluent）可复用，但应用文案由自有 i18n 表管理（避免绑定 GUI 库的翻译机制——锁版本迁移成本）。
+- **i18n**：界面 zh-CN（完整）、en（完整）；文案 key 管理；日期/数字按 locale；其他语言 v1.2+（P1，按社区需求）。CPUI 内置 i18n（Fluent）可复用，但应用文案由自有 i18n 表管理（避免绑定 GUI 库的翻译机制——锁版本迁移成本）。
 
 ## 5. 跨平台抽象（`archive-platform`）
 
@@ -227,19 +270,20 @@ pub trait FileSystem {
 - **原子替换**：见 §3.5；`atomic_replace` 由平台实现：Linux/macOS 同卷 `rename(2)` 原子；Windows 目标已存在时优先 `ReplaceFileW`（文档化的替换 API，保留 ACL/备用流语义需核对文档），不可用时回退 `MoveFileExW(MOVEFILE_REPLACE_EXISTING)` 并在失败时可解释；验收不假设 Windows 替换严格原子（AC-S-06/AC-S-08）。
 - **临时目录**：同盘（target 下隐藏目录）；清理策略。
 - **默认目录/配置目录**：`project_dirs`（或 `directories`/`dirs`）为 P1/P0 设置与日志目录（许可待核，04 §3）。
-- **Shell/桌面集成**（P1，见 05 里程碑 M3）：
-  - **Windows**：安装器写 HKCU 经典 verbs（"解压到…"）；Win11 顶层菜单需 Sparse MSIX 包（或 `IExplorerCommand` 注册；Ziplyn 用 Sparse MSIX + HKCU verbs 的思路可参考，不抄代码）[待验证 S-5]。注意 MSIX 签名/证书与安装体验；卸载清理。
-  - **macOS**：`CFBundleDocumentTypes`（文件关联）、`Services`/`NSApplicationDelegate application:openFile:` 接收打开请求（CPUI 的 SingleInstance 不覆盖 "Open With"/Dock drop，需 Spike S-5）；Quick Actions（P1）；Dock 拖放到图标要验证。
-  - **Linux**：`.desktop` MIME 关联 + 文件管理器脚本/扩展（Nautilus/Dolphin/KDE 差异）；`FileManager1` D-Bus 可选；AppImage 与 deb 两种分发的关联差异。
-- **拖出缓存**：`~/.cache/kestrel/dragout/<taskid>/`（或 `dirs::cache_dir`）；退出/定时清理；磁盘空间检查。
+- **Shell/桌面集成**（**P0**：v0.3 基础，v1.0 增强；07 §3.3、AC-F-15/AC-P-08）：
+  - **Windows**：v0.3 安装器写 HKCU 经典 verbs（"解压到…"/"在此解压"/"智能解压"/"添加到压缩包…"），无提权，卸载清理；v1.0 Win11 顶层菜单经签名的 Sparse MSIX + `IExplorerCommand`（S-Shell-1 验证签名/安装/升级体验；不可行则经典菜单展开项，不阻塞，不自动装证书）。文件关联（.zip/.7z/.rar/.tar/.gz…）v0.3 可选、v1.0 默认询问。
+  - **macOS**：v0.3 `CFBundleDocumentTypes` + `NSServices`（服务菜单）+ `application:openFile:`/Open with/Dock drop 接收（CPUI SingleInstance 覆盖度 S-Shell-1 验证）；v1.0 Finder 扩展（Quick Actions；HP 构建用 Swift/ObjC shim，PR 保留 Services 级可用性）；`NSFilePromise` 仅拖出（v1.0）。
+  - **Linux**：v0.3 `.desktop` MIME 关联 + Actions（自定义动词，`Exec=` 用参数数组）；AppImage 与 deb 的关联安装差异；无 root 写入 `~/.local/share`；不提供 Nautilus/Dolphin 原生扩展（P2）。
+- **拖出缓存**：`<cache>/dragout/<session>/<task_id>/`（`dirs::cache_dir`/系统临时目录下自有命名空间；S-4 校准）；默认配额 1 GiB（可配 256 MiB–8 GiB）；LRU + 退出清理 + 配额提示；磁盘空间检查；与媒体"系统打开"缓存共用管理器（§3.10、07 §3.5）。
+- **拖放流式（v1.1 Win / v1.1 macOS；v1.0 只交付缓存拖出）**：OS 拖放源实现（Windows `IDataObject`+`IStream`；macOS `NSFilePromise`）**归属 `archive-platform` 的 `-win`/`-macos` 平台模块（`virtual_drag`）**；`desktop-cpui` 仅提供拖放触发、进度与取消 UI 事件，不承载拖放源；数据读取由 `archive-app::dragout::open_stream` 提供；若 SPIKE-DRAG-1 判定上游 CPUI 提供 `DragOut::virtual_files` 更优，须在 03/07/08 三处同步改口径后再实施（默认所有权 = `archive-platform`）。Linux 仅缓存（无标准虚拟文件拖放协议）。
 - **打开文件（默认程序）**：`opener` crate（许可待核）。
-- **单实例**：`cpui-desktop` SingleInstance（0.4.3，lib.rs 明确 Windows/macOS）；若 S-5 显示不满足文件关联打开，应用层另做单实例转发（平台相关，P1）。
+- **单实例**：`cpui-desktop` SingleInstance（0.4.3，lib.rs 明确 Windows/macOS）；若 S-5 显示不满足文件关联/Services/菜单打开，应用层另做单实例转发（命令行参数经本地 IPC 交给运行中的 GUI；v0.3 起 P0，AC-F-Shell-1/2）；壳扩展/动词以独立进程 `desktop-cpui --extract …` 或由单实例转发，命令参数数组化、不经 shell（07 §3.3）。
 
 ### 5.1 打包与分发（`cargo-packager`，证据见 tech-research §1.4、§1.6）
 
 | 平台 | 产物（P0） | 签名/公证 | 备注 |
 |---|---|---|---|
-| Windows 10/11 x64 | NSIS `.exe`（安装器）；可选 MSI（`wix`，P1） | Authenticode（证书待验证）；未签名可运行但有 SmartScreen 警告 | Sparse MSIX（Win11 菜单可选包）P1，需 MSIX 签名 |
+| Windows 10/11 x64 | NSIS `.exe`（安装器）+ 便携 zip；HP/PR 两包；可选 MSI（`wix`，P1） | Authenticode（证书待验证）；未签名可运行但有 SmartScreen 警告 | Sparse MSIX（Win11 顶层菜单）v1.0 增强（条件 S-Shell-1，需 MSIX 签名）；v0.3 起经典 HKCU verbs |
 | macOS 13+（arm64 优先，x64 待 CI 成本） | `.app` 打包为 dmg | Developer ID + notarytool 公证 + staple（证书待验证）；无证书则临时 ad-hoc，仅开发分发 | CPUI 0.4.3 平台要求 macOS 13+（Verified）；arm64/x86_64 构建 |
 | Linux x86_64 | `.deb` + AppImage | 无签名（P1：GPG 发布签名/校验和） | 构建环境 glibc ≥2.28（Debian 10/AlmaLinux 8 或容器），避免高版本 glibc 符号；CJK 字体（fonts-noto-cjk）依赖需声明/检测 |
 
@@ -247,13 +291,13 @@ pub trait FileSystem {
 - **更新**：P1/P2 可选"检查更新"（HTTPS 获取签名清单/校验和，用户可关闭；不自带后台服务）；`cargo-packager-updater` 评估但不默认启用。
 - **可复现/供应链**：提交 `Cargo.lock`、`rust-toolchain.toml`（1.93.x）、构建脚本记录工具链版本；发布产物附 SHA-256；SBOM（cargo-cyclonedx）；第三方许可（cargo-about）。
 - **NOTICE/商标**：分发 CPUI 需随附其 LICENSE 与 NOTICE/归属（渲染器源自 Winc 等）并遵守 TRADEMARKS（衍生分发改名政策）——由 cargo-about 生成并人工核对；不把 CPUI 名称作产品名。产品名 Kestrel 商标检索待验证。
-- **纯 Rust 档分发**：`pure-rust` 构建（仅关闭/替换 C zstd；bzip2 已是纯 Rust）作为可选发布物（Linux musl 静态包候选），P0 仅构建验证，发布 P2。未过 S-8 时该档不含 zstd，分发页与"关于"页写明能力差异。
+- **双模式分发（v2.0）**：每个平台发布两种变体（HP 默认 `Kestrel-hp`、PR `Kestrel-rust`，PR 为一等变体：v0.2 公开预览、v0.3 合规/审计推荐；目标目录/pipeline 与 HP 同套，仅编解码实现不同）。PR 无 C/C++ 编解码依赖；zstd 读可用（ruzstd）、**zstd 写关闭直到 G4**、7z 写入以 S-9 为条件、RAR 按 S-10 或路径 2。分发页与"关于"页/`--version --json` 显示构建模式、能力差异（`CodecCaps`）与 G 表摘要；不足不静默降级。Linux musl 静态包为 PR 候选，v1.x 评估。
 
 ## 6. 日志/隐私与合规（与 02 §8、04 §5 一致）
 
 - 默认无遥测、无广告、无账号；离线可用。
 - 本地日志与导出诊断均脱敏；用户可一键清空。
-- 许可：SBOM 两层许可（封装 vs 内嵌 C/C++）；默认构建不含 UnRAR 派生件；CI 的 `cargo-deny`/`cargo-audit`/自定义依赖树断言（04 §6）。
+- 许可（v2.0）：SBOM **分变体**两层许可（封装 vs 内嵌 C/C++）；HP 默认含 libdeflate(MIT)/zstd(BSD-3)（及按 S-COD 判定的 brotli/lz4/liblzma），PR 默认零 C 编解码；两变体均不含 UnRAR 派生件与 bzip2-sys（路径 2 的独立 unrar 组件除外，单独许可文件）；CI 的 `cargo-deny`/`cargo-audit`/自定义依赖树断言（04 §6 / 06 §7.3 / AC-P-01）。
 
 ---
 

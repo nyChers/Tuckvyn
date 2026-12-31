@@ -1,5 +1,6 @@
 # 复审记录：设计（design 分支）
 
+> 更名注（2026-12-31）：原文产品工作代号 Kestrel 已于 2026-12-31 正式定名为 **Tuckvyn**，产品名与标识已统一替换；复审结论与日期不变。
 > 记录方式：每轮提交后逐条核对 `review/v1-review-design.md` 与 `review/tech-research-review.md` 的 P1/P2，更新状态。只记录核对依据，不改写作者文档。
 
 ## 第 1 轮复审 — design@76855e4（含 bcb1c9c tech-research v1.2、76855e4 02/03 v1.1）
@@ -24,7 +25,7 @@ tech-research v1.2 评审结论：**通过**。TR-P1 全部关闭，无新增 P1
 | 编号 | 状态 | 依据 |
 |---|---|---|
 | D-P1-1 bzip2 事实 | **部分关闭（00/01 未改）** | 02 §1.5/§2.1 表与注、03 §1/§1.1/§5.1 已翻转（「标准版与 pure-rust 档均用纯 Rust bzip2；pure-rust 档仅 zstd 差异；禁用 bzip2-rs」）；但 00-prd.md（§6 H7「默认构建链接 C 后端（zstd/bzip2）」）与 01-mvp.md（§2.1 默认构建「C 后端 zstd/bzip2 允许」、§3 #2 备注）在 76855e4 中**未更新** |
-| D-P1-2 路径 TOCTOU/回滚措辞 | **未关闭** | 03 §3.1(4)/§3.2 未见 `openat`/`O_NOFOLLOW`/`FILE_FLAG_OPEN_REPARSE_POINT`/句柄相对写入；02 §4.3.2 第 4 步仍为「创建临时根 `target_root/.kestrel-partial-<taskid>/`…逐条目 rename」，未处理穿越既有组件；03 §3.3/§3.5/§3.6 仍写「超限回滚」「已有产物回滚」「回滚当前条目/任务」，与 02 §4.3.2 第 5–7 步「已完成条目保留并报告」未统一 |
+| D-P1-2 路径 TOCTOU/回滚措辞 | **未关闭** | 03 §3.1(4)/§3.2 未见 `openat`/`O_NOFOLLOW`/`FILE_FLAG_OPEN_REPARSE_POINT`/句柄相对写入；02 §4.3.2 第 4 步仍为「创建临时根 `target_root/.tuckvyn-partial-<taskid>/`…逐条目 rename」，未处理穿越既有组件；03 §3.3/§3.5/§3.6 仍写「超限回滚」「已有产物回滚」「回滚当前条目/任务」，与 02 §4.3.2 第 5–7 步「已完成条目保留并报告」未统一 |
 | D-P1-3 验收可执行性 | **未关闭** | 01-mvp.md 未变（AC-F-01/02/04 三平台互读、AC-P-03 日志 vs 02 §8/§4.2 记显示名、AC-S-03「拒绝或安全改名」vs 03 §3.1「拒绝并报告」、00 §7 7z AES-256 P0 无条件、AC-S-08 弱/跨进程锁 P1）；03 §3.1(5) 仍为「拒绝或安全改名…设计：拒绝并报告」并存 |
 | D-P1-4 P0 承诺/样本 | **未关闭** | 01 未变；03 §1 7z 行 L30 仍「读：按 crate 特性（默认含 bzip2/ppmd/compress）」未标是否 P0 验收；ZIP 读 L18 LZMA/XZ P0、L16 Bzip2、L14? ZipCrypto/AES-128 无样本 |
 | D-P1-5 04/05/REVISION | **部分关闭** | 02/03 已于 76855e4 提交（不再是未提交文件）；04-tech-selection.md、05-roadmap-and-testing.md、REVISION.md 仍不存在，02 §2.1「见 04 §3.1」、03「04 §3」「05 §4/§6」引用仍悬空 |

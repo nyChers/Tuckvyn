@@ -1,4 +1,4 @@
-# 00 · PRD：跨平台桌面压缩工具（内部代号 Kestrel）
+# 00 · PRD：跨平台桌面压缩工具（Tuckvyn）
 
 - 版本：v2.0 rev4（2026-12-31，第二轮设计 + reviewer-r2 评审修订：双模式、功能优先级按 B r2 证据修正、版本路线与 AI 工作量；rev4 修 D-R2-15..18 旧口径残留）　状态：设计 v2.0 rev4，待评审
 - 上游输入：用户需求与澄清（Rust + CPUI、替代 Bandizip、纯 Rust 优先、先研究不实现）；分析员 A r2《hatchzip-analysis.md》（`docs/analysis-a`，commit 8776785）；分析员 B r2《feature-demand-and-rust-ecosystem.md》（`docs/analysis-b`，commit 89fdeac/dcf2ffb）；预研 [tech-research.md](./tech-research.md)。评审意见见 [analysis-review.md](./analysis-review.md) 与 [REVISION.md](./REVISION.md) §9。
@@ -27,7 +27,7 @@
 
 不做"什么格式都能解"的万能工具，也不做 Bandizip Pro 的逐项克隆；做**日常 90% 场景下放心、快速、跨平台一致**的那一个。**范围定位（v2.0 rev2）**：优先级 **P0 = v1.0 必须**（按证据收窄）。v1.0 包含：打开/浏览/解压/创建/测试、Shell 右键/关联（Win11 顶层菜单 v1.0 GA 项）、拖出缓存基线、智能解压、编码检测（手动 v0.2/自动 v0.3）、MOTW、深色/高 DPI、批量、测试报告、CLI、双模式构建；**预览、包内编辑、流式拖出、分卷、SFX 读、MCP、便携、密码本、哈希清单、有限修复列为 P1/P2（v1.1/v2.0，证据见 07 §0/§1）**；"替代 Bandizip 日常基线"在 v1.0 达成（含 RAR 只读与右键；付费差异点不在 v1.0）；**并行性能对等进入 v1.0 目标**（HP 模式，ZIP/TAR 非固实条目级并行，v0.4 起；固实 7z 并行仍在 v1.x 评估，不承诺）。
 
-> 命名：Kestrel 为内部代号，发布前需商标检索（待验证）。界面与文档不借用 Bandizip、7-Zip、WinRAR 等名称/图标做背书。
+> 命名：正式名称为 **Tuckvyn**（2026-12-31 用户选定，原工作代号 Kestrel）；商标与域名正式检索仍待办（待验证）。界面与文档不借用 Bandizip、7-Zip、WinRAR 等名称/图标做背书。
 
 ## 2. 目标用户与 JTBD
 

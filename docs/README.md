@@ -1,8 +1,8 @@
-# 文档总索引 · Rust 跨平台桌面压缩工具（代号 Kestrel）
+# 文档总索引 · Rust 跨平台桌面压缩工具 Tuckvyn
 
 > 阶段：**研究与架构设计**（用户要求先研究分析、输出架构文档，**尚未开始实现**，仓库内无产品代码）。
-> 定稿基线：`dev@4bdef96`（设计 `docs/design@f0c7746` v2.0 rev5；分析 A `docs/analysis-a@533a31f`；分析 B `docs/analysis-b@0a99d5a`；评审记录 `review/notes@acdd07d`；四路已由评审员合入 dev，总览与索引由 Lead 补充后合入 main）。命名建议另见 [naming-proposal.md](./naming-proposal.md)（2026-12-31 初筛，未做正式商标检索）。
-> 日期：2026-12-29 至 2026-12-31（Asia/Hong_Kong）。**Kestrel 为暂定工作代号**；2026-12-31 命名初筛建议更名（首选 Tsummo），正式命名与商标检索仍待用户确认；不使用任何竞品名称/图标。
+> 定稿基线：`dev@4bdef96`（设计 `docs/design@f0c7746` v2.0 rev5；分析 A `docs/analysis-a@533a31f`；分析 B `docs/analysis-b@0a99d5a`；评审记录 `review/notes@acdd07d`；四路已由评审员合入 dev，总览与索引由 Lead 补充后合入 main）。命名建议另见 [naming-proposal.md](./naming-proposal.md)（2026-12-31 初筛；用户于 2026-12-31 选定 **Tuckvyn** 为正式名称，未做正式商标检索）。
+> 日期：2026-12-29 至 2026-12-31（Asia/Hong_Kong）。**正式名称为 Tuckvyn**（2026-12-31 用户选定，原工作代号 Kestrel 退役）；命名初筛曾推荐 Tsummo、Tuckvyn 位列第二。全仓库文档、CLI 与标识已统一更名为 Tuckvyn/tuckvyn；正式商标与域名检索仍待办；不使用任何竞品名称/图标。
 
 ## 从哪里开始
 
@@ -10,7 +10,7 @@
 - **评审/决策者** → 总览 → [design/README.md](./design/README.md) 一页结论 → [06-dual-mode.md](./design/06-dual-mode.md) → [07-feature-plan.md](./design/07-feature-plan.md) → [08-ai-delivery-plan.md](./design/08-ai-delivery-plan.md) → [review/r2-review.md](../review/r2-review.md) 定稿结论。
 - **实现者** → 总览 → [02-architecture.md](./design/02-architecture.md) → [03-security-and-formats.md](./design/03-security-and-formats.md) → [06-dual-mode.md](./design/06-dual-mode.md) → [07-feature-plan.md](./design/07-feature-plan.md) → [04-tech-selection.md](./design/04-tech-selection.md) → [05-roadmap-and-testing.md](./design/05-roadmap-and-testing.md)（M0/Spike 先行）→ [08-ai-delivery-plan.md](./design/08-ai-delivery-plan.md) WBS。
 - **研究复核** → 两份独立分析（A/B 互不参看草稿完成初版，之后交叉评审与修订）：[分析 A](./analysis-a/competitor-analysis.md) 及 [HatchZip 专项](./analysis-a/hatchzip-analysis.md)、[分析 B](./analysis-b/competitor-analysis.md) 及 [功能需求与 Rust 生态](./analysis-b/feature-demand-and-rust-ecosystem.md)，证据分别在 A §12/§14 与 [B 证据清单](./analysis-b/evidence.md)。
-- **命名决策** → [命名建议 naming-proposal.md](./naming-proposal.md)：5 个初筛推荐（Tsummo、Tuckvyn、Caskove、Kistoro、Pakkari 条件保留）、Kestrel 淘汰理由、已淘汰名称、方法与局限。
+- **命名决策** → [命名建议 naming-proposal.md](./naming-proposal.md)：**用户选定 Tuckvyn**；5 个初筛推荐（Tsummo、Tuckvyn、Caskove、Kistoro、Pakkari 条件保留）、Kestrel 淘汰理由、已淘汰名称、方法与局限。
 
 ## 设计文档（docs/design，定稿基线 @f0c7746）
 
@@ -35,7 +35,7 @@
 | 文件 | 内容 | 版本 |
 |---|---|---|
 | [analysis-a/competitor-analysis.md](./analysis-a/competitor-analysis.md) | 竞品全景（Bandizip、7-Zip、NanaZip、ZipLark、Ziplyn、Keka、PeaZip、WinRAR、WinZip、BetterZip、BreeZip、The Unarchiver 等）、功能矩阵、定价、许可、更新与评价、Rust 生态、CPUI 专项、机会点与风险、证据 E1–E63 | v3.2（@533a31f） |
-| [analysis-a/hatchzip-analysis.md](./analysis-a/hatchzip-analysis.md) | HatchZip 专项：仓库/发布/架构、原地解压与 journal/tail 机制、空间模型、安全公告与教训、对 Kestrel 的取舍与门槛 A1–A12 | v1（第二轮） |
+| [analysis-a/hatchzip-analysis.md](./analysis-a/hatchzip-analysis.md) | HatchZip 专项：仓库/发布/架构、原地解压与 journal/tail 机制、空间模型、安全公告与教训、对 Tuckvyn 的取舍与门槛 A1–A12 | v1（第二轮） |
 | [analysis-a/review-notes.md](./analysis-a/review-notes.md) | A 的交叉评审（第一轮 0 P0/4 P1/8 P2）与第二轮对设计/生态的补充 | v3.2 |
 | [analysis-a/REVISION.md](./analysis-a/REVISION.md) | A 各版本修订记录 | v3.2 |
 | [analysis-b/competitor-analysis.md](./analysis-b/competitor-analysis.md) | 独立竞品分析（事实为主）、功能矩阵、定价/许可/合规风险、更新与评价、Rust 生态边界、机会点与安全策略、风险 | v3（@0a99d5a） |
@@ -61,7 +61,7 @@
 
 | 文件 | 内容 | 状态 |
 |---|---|---|
-| [naming-proposal.md](./naming-proposal.md) | 用公开渠道初筛替代 Kestrel 的候选名：推荐 Tsummo、Tuckvyn、Caskove、Kistoro、Pakkari（条件）；Kestrel 淘汰；Foldvyn/Hakori 等出局；方法与局限 | 2026-12-31 命名建议；非法律意见、未查官方商标库；等用户选定后再统一更名 |
+| [naming-proposal.md](./naming-proposal.md) | 用公开渠道初筛替代工作代号 Kestrel 的候选名：推荐 Tsummo、Tuckvyn、Caskove、Kistoro、Pakkari（条件）；Kestrel 淘汰；Foldvyn/Hakori 等出局；方法与局限 | **2026-12-31 用户选定 Tuckvyn，文档与标识已统一更名**；非法律意见、未查官方商标库；正式商标/域名检索待办 |
 
 ## 协作与版本约定
 

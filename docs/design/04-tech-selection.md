@@ -210,7 +210,7 @@
 | Linux | `.deb` + AppImage（glibc ≤2.28 基线） | cargo-packager | 依赖 `libgtk`? CPUI 纯 CPU 但文件对话框/系统集成可能依赖 X11/Wayland 库**待验证**；AppImage 打包 | S-13：glibc 2.28 旧发行版构建、Wayland/X11、桌面文件关联（P1） |
 
 - CPUI 自身只提供打包指引[B]；安装器/更新器/自动更新（P2）由我们自建；更新需 HTTPS + 签名校验（05 §2 风险）。
-- **发布物（v2.0）**：每平台两种变体——**HP `Kestrel-hp`（默认）** 与 **PR `Kestrel-rust`（纯 Rust，一等产物；v0.2 预览起）**；"关于"页与 `--version --json` 展示构建模式、`CodecCaps` 与 G 表摘要（03 §2.3、06 §6/§7）。Linux musl 静态包为 PR 候选（v1.x）。
+- **发布物（v2.0）**：每平台两种变体——**HP `Tuckvyn-hp`（默认）** 与 **PR `Tuckvyn-rust`（纯 Rust，一等产物；v0.2 预览起）**；"关于"页与 `--version --json` 展示构建模式、`CodecCaps` 与 G 表摘要（03 §2.3、06 §6/§7）。Linux musl 静态包为 PR 候选（v1.x）。
 - 构建可复现：锁 `Cargo.lock`、固定工具链、SBOM 分变体（`cargo-cyclonedx` 或 `cargo-sbom`）、第三方许可清单（`cargo-about`）；CI 产出 `licenses.html`/`NOTICE`（分变体）；PR 构建断言零 C 编解码 crate（AC-P-01）。
 
 ---
@@ -226,7 +226,7 @@
 6. 淘汰清单：`sevenz-rust` 0.6.1、`lzma-rs`、`xz2`、crates.io `unar`、`legacy-zip`、`bzip2-rs`、`bzip2-sys`、`lz4`（C，仅 PR 禁止；HP 视 S-COD-4）、PR 中的 `liblzma`/`zstd-sys`/`libdeflater`/`brotli-sys`/`lz4-sys`。
 7. 双变体许可：HP 新增默认 C 依赖（libdeflate MIT、zstd BSD-3，及门槛判定的 brotli MIT/lz4 BSD-2/liblzma MIT/Apache）各附许可文本与 NOTICE；PR SBOM 与 `cargo tree` 断言无 C 编解码 crate；SBOM 以构建变体分档发布（06 §7.3）。
 
-**CPUI 许可（Apache-2.0）**：分发时保留 LICENSE 与版权声明，若上游存在 NOTICE 文件则随附其内容；修改 CPUI 源码（若打补丁）需标注修改；**不得使用 CPUI 名称/logo 暗示背书**（商标，待品牌确认；产品名 Kestrel 需商标检索）。
+**CPUI 许可（Apache-2.0）**：分发时保留 LICENSE 与版权声明，若上游存在 NOTICE 文件则随附其内容；修改 CPUI 源码（若打补丁）需标注修改；**不得使用 CPUI 名称/logo 暗示背书**（商标，待品牌确认；产品名 Tuckvyn 需商标检索）。
 
 **Ziplyn/ZipLark 参考边界**：只读它们的公开 README/许可/交互；**不复制代码**（Ziplyn MIT、ZipLark MIT；MIT 允许再分发但须保留声明，本设计按独立实现政策不引用其代码与资产）。两者的 RAR 读取都走官方 UnRAR/libunrar 类组件，本设计**不通过参考/借用它们间接取得 UnRAR 派生实现**。本设计不依赖它们作为运行时组件。
 

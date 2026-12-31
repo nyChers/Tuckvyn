@@ -79,7 +79,7 @@ v0.1.0-alpha（内部）只交付：ZIP/TAR/.gz 读写、.bz2/.xz/.zst 读、7z 
 
 - **7z 包内直接编辑（F-04）**：单卷、add/delete/rename/替换（=删除+添加）；固实包整块重写并明示耗时/空间；恢复记录丢失明示；SPIKE-EDIT-7Z 结论前置。
 - **有限修复（F-08）**：ZIP 结构级（扫描本地头重建中央目录/EOCD；未损坏条目 raw-copy 到 `<name>.repaired.zip`；损坏/不可解条目列报告；加密条目原样保留）；7z 恢复记录修复若上游支持；RAR 不修复；永不覆盖原文件。
-- **MCP（F-12）**：`kestrel mcp` stdio JSON-RPC；只读工具 `list_archive/inspect_archive/test_archive/preview_entry`（路径白名单、输出限额、无网络监听、不调用 shell）；写工具（`extract_archive` 需 allowlist + `--allow-write`；`edit_archive` 需 `--allow-write --yes` 且与 GUI 互斥）**默认关闭、显式开启、每次确认、本地审计日志（不含内容与密码）**；需求低/未验证（B r2 §2.11）。
+- **MCP（F-12）**：`tuckvyn mcp` stdio JSON-RPC；只读工具 `list_archive/inspect_archive/test_archive/preview_entry`（路径白名单、输出限额、无网络监听、不调用 shell）；写工具（`extract_archive` 需 allowlist + `--allow-write`；`edit_archive` 需 `--allow-write --yes` 且与 GUI 互斥）**默认关闭、显式开启、每次确认、本地审计日志（不含内容与密码）**；需求低/未验证（B r2 §2.11）。
 - **SFX 读（F-10）**：扫描前缀 stub 定位 ZIP/RAR/7z 签名并解压（只读）；不执行/不信任 stub；不捆绑 7-Zip SFX stub（LGPL）；SFX 创建不做，v2 研究自研或明确放弃。
 - **媒体元数据/用系统程序打开（F-02）**：容器/时长/编码名；有界预览缓存、退出清理并明示临时文件。
 - 包内搜索、跨包差异、重复文件、SHA-256 清单可视化（哈希清单本体 v1.1）、安全报告 UI 增强；外部后端（用户显式配置的 7z/unrar CLI 作为工具调用；**不是**隐式/自动下载后端；不改变默认分发）；自动更新（HTTPS + 签名清单，无遥测）；更多格式（ISO/CAB/LZH 等，按需求）；插件/扩展接口；7z 恢复记录修复（若上游支持）；SFX 创建（若研究通过）；移动端不考虑。

@@ -1,8 +1,8 @@
-# 00 · 最终总览：Rust 跨平台桌面压缩工具「Kestrel」研究与架构结论
+# 00 · 最终总览：Rust 跨平台桌面压缩工具「Tuckvyn」研究与架构结论
 
 > 性质：**研究与架构设计交付**，不含产品实现代码，不构成实现验收。
 > 基线：`dev@0ea9882`（即 `docs/design@f0c7746` v2.0 rev5；分析 A `docs/analysis-a@533a31f`；分析 B `docs/analysis-b@0a99d5a`；评审记录 `review/notes@acdd07d`；四路已由评审员合入 dev，并由 Lead 在 dev 上补充本总览与文档索引后合入 main）。
-> 日期：2026-12-30（第一轮）、2026-12-31（第二轮：HatchZip 专项、功能需求与纯 Rust 生态、双模式设计、AI 交付计划；另含**命名初筛建议**）。产品代号 **Kestrel** 为暂定工作代号，命名初筛建议更名、首选 **Tsummo**（见 [naming-proposal.md](./naming-proposal.md)），正式命名与商标检索待用户确认；不使用任何竞品名称/图标。
+> 日期：2026-12-30（第一轮）、2026-12-31（第二轮：HatchZip 专项、功能需求与纯 Rust 生态、双模式设计、AI 交付计划；另含**命名初筛建议**）。用户于 2026-12-31 选定正式名称 **Tuckvyn**（原工作代号 Kestrel 退役；命名初筛曾推荐 Tsummo，Tuckvyn 位列第二，见 [naming-proposal.md](./naming-proposal.md)）。全仓库文档、CLI 与标识已统一更名为 Tuckvyn/tuckvyn；正式商标与域名检索仍待办；不使用任何竞品名称/图标。
 > 本轮没有运行构建、原型、基准或任何竞品实测；文中所有性能数字、门槛与互通结论均为**待实测目标**（方法见 [05-roadmap-and-testing.md](./design/05-roadmap-and-testing.md) §4、[06-dual-mode.md](./design/06-dual-mode.md) §5）。
 
 ---
@@ -68,7 +68,7 @@
 | **v0.1.0-alpha（内部）** | 引擎与骨架 | workspace、格式/安全/平台底座、双模式端口、CPUI 骨架、内部 dev CLI |
 | **v0.2.0-alpha（公开）** | 可试用 | 核心归档操作（打开/浏览/解压/创建/测试）；手动编码切换；RAR 只读（S-10 通过则默认，否则路径 2 opt-in）；解压前空间预算预检（O6）；PR 预览构建 |
 | **v0.3.0-beta** | 日常基线 | Shell 基础（Win 经典菜单 / macOS Services / Linux .desktop）、文本/hex 预览、拖出缓存、智能解压、编码自动检测、测试、深色/高 DPI、MOTW、批量 |
-| **v0.4.0-beta** | 并行与 CLI | 并行解压、`kestrel` 产品 CLI（beta） |
+| **v0.4.0-beta** | 并行与 CLI | 并行解压、`tuckvyn` 产品 CLI（beta） |
 | **v0.5.0-rc** | 硬化 | 无障碍、稳定性、Win11 顶层菜单与 macOS Finder 扩展、i18n 定稿 |
 | **v1.0.0 GA** | 替代日常 | 上述全部 + 双模式 + CLI GA；目标“Bandizip 级日常 + 7-Zip 级读写 + 安全默认” |
 | **v1.1.0** | 差异化 | 图片预览、ZIP 包内编辑（原子重写）、Win/macOS 流式“无临时文件”拖出、分卷读 + ZIP 分卷写、便携版、密码本、哈希清单、单流扩展写、**低磁盘原地解压实验 PoC（默认关闭）** |
@@ -230,7 +230,7 @@ apps/desktop-cpui ──► archive-app ──► archive-core / archive-securit
 | Q5 | `libbz2-rs-sys` 文本、HP 新增 C 依赖（libdeflate/zstd/brotli/lz4/liblzma）许可与 NOTICE | 合规与 SBOM | S-11 分变体 |
 | Q6 | 包内编辑与原地解压的原子性/崩溃恢复门槛 | 功能进入版本 | SPIKE-EDIT-7Z、S-14（03 §3.9–3.11） |
 | Q7 | H1 用户敏感度与功能排序未验证 | 定位与商业模式 | 用户研究 |
-| Q8 | 产品名、商标、商业模式未定；已出命名初筛建议（Tsummo 首选；Kestrel 建议淘汰；[naming-proposal.md](./naming-proposal.md)） | 品牌与分发 | 用户选定后做正式商标/域名检索并统一更名；初筛非法律意见 |
+| Q8 | 产品名已定：**Tuckvyn**（2026-12-31 用户选定；原工作代号 Kestrel 退役）；正式商标与域名、商业模式待办；已出命名初筛建议（Tsummo 初筛首选、Tuckvyn 第二；[naming-proposal.md](./naming-proposal.md)） | 品牌与分发 | 做正式商标/域名检索并注册；文档与标识已统一更名；初筛非法律意见 |
 | Q9 | AI 工时/日历/Token 为估算非承诺 | 排期与预算 | 08 CP 校准、超支控制 |
 | R-1 | 所有性能/互通阈值未实测；本轮无代码/构建/基准 | 数字不得当事实 | M0/M1 实测回填 |
 | R-2 | 第三方 A 级自述（sirocco、libzstd-rs-sys 等）未独立复核 | 选型依据 | S-COD 复测 |
@@ -243,7 +243,7 @@ apps/desktop-cpui ──► archive-app ──► archive-core / archive-securit
 | 文档 | 内容 |
 |---|---|
 | [docs/README.md](./README.md) | 全量文档索引、阅读路径、版本与证据约定 |
-| [naming-proposal.md](./naming-proposal.md) | 命名建议：5 个推荐、Kestrel 淘汰理由、已淘汰名称、方法与局限（2026-12-31 初筛） |
+| [naming-proposal.md](./naming-proposal.md) | 命名建议：5 个推荐、Kestrel 淘汰理由、已淘汰名称、方法与局限（2026-12-31 初筛）；用户已选定 Tuckvyn 并完成文档与标识统一更名 |
 | [design/README.md](./design/README.md) | 设计索引与一页结论（v2.0 rev5） |
 | [design/00-prd.md](./design/00-prd.md) · [01-mvp.md](./design/01-mvp.md) | PRD 与 MVP/验收标准（AC） |
 | [design/02-architecture.md](./design/02-architecture.md) · [03-security-and-formats.md](./design/03-security-and-formats.md) | 总体架构/接口/数据流；格式矩阵、安全模型、原地解压协议 |

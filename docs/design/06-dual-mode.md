@@ -85,7 +85,7 @@ pub trait CodecProvider: Send + Sync + 'static {
 ```
 
 - `CodecEncoder` = 写端（`Write` + 显式 `finish()`，`finish` 必须成功才可提交）与 `CodecDecoder` = 读端（`Read` + `finish()` 校验流末尾）。所有读写经 `archive-security` 的配额/取消包装，**编解码器本身不接触文件系统**。
-- 端口不暴露任何具体 crate 类型；`archive-codec` 只给 `kestrel_codec()` 门面与 `caps()`。
+- 端口不暴露任何具体 crate 类型；`archive-codec` 只给 `tuckvyn_codec()` 门面与 `caps()`。
 - 可用性以 `caps` 为准：例如 PR 构建早期 `zstd_encode=false`、`zstd_decode=true`（默认 ruzstd 兜底；S-COD-2 通过后可切 `zstd 0.14.6 + rust-backend` 预发布实现）；`archive-format-zip`/`archive-app` 读取 `caps()` 决定 UI 是否置灰、CLI 是否返回 `E_UNSUPPORTED_FEATURE`，**绝不静默回退或静默失败**。
 - 并行接口（`ParallelOps`）只被 HP 中已验证支持块并行的实现填充（lzma-rust2 的 Mt 读写器、zstd C 的 `CStream` 多线程、x86 多线程不存在于纯 Rust 时退化为条目级并行）。条目级并行在 `archive-app`，与模式无关。
 
@@ -96,7 +96,7 @@ pub trait CodecProvider: Send + Sync + 'static {
 - **单流容器（.gz/.bz2/.xz/.zst/.lz4/.br）与 TAR**：完全由我们控制，直接走端口，无问题。
 - **ZIP 容器（读/写/加密）**：采用"容器保留、编解码外置"：
   - 读取：用 `zip` 解析结构/metadata/加密头，取**原始压缩字节流**（`ZipArchive::by_index_raw` / `ZipFile::compressed_data` 一类 raw 接口）后交给端口解码；若 9.10.1 的 raw 接口不完整（例如 AES 条目只暴露解密后流），读取路径对 AES 条目改由 `archive-codec` 的 `AesOps` 解 WinZip AES 记录（salt、2 字节校验、密文、10 字节 HMAC）后再交端口。
-  - 写入：优先用 `zip` 的"写入已压缩数据的条目"能力（`raw_copy_file`/shallow copy 一类接口）；若 9.10.1 不支持注入任意预压缩载荷，则在工作区维护**最小 fork `zip-kestrel`**（MIT，保留 LICENSE/NOTICE，仅替换压缩与加解密调用点，结构、Zip64、编码标志、extra field 处理不动；上游提 Codec trait PR；RustSec 公告逐条跟补丁，fork 差异登记在 `docs/design` 的 fork 说明并随版本发布）。
+  - 写入：优先用 `zip` 的"写入已压缩数据的条目"能力（`raw_copy_file`/shallow copy 一类接口）；若 9.10.1 不支持注入任意预压缩载荷，则在工作区维护**最小 fork `zip-tuckvyn`**（MIT，保留 LICENSE/NOTICE，仅替换压缩与加解密调用点，结构、Zip64、编码标志、extra field 处理不动；上游提 Codec trait PR；RustSec 公告逐条跟补丁，fork 差异登记在 `docs/design` 的 fork 说明并随版本发布）。
   - 编辑（07）：未改动条目一律 raw-copy（不重压缩），新/改条目经端口；这要求 fork 或 raw 写入口，已在 v0.4 编辑特性前完成。
 - **7z 容器**：`sevenz-rust2` 的 LZMA/LZMA2/BZip2/PPMd/DEFLATE 是纯 Rust（lzma-rust2、bzip2）实现，HP 模式的 LZMA/XZ 最优也是 lzma-rust2、BZip2 最优是 libbz2-rs-sys，**因此 7z 容器在两种模式下使用同一实现，不构成模式差异**。真正需要 C 注入的 7z 可选项只有 ZSTD（`sevenz-rust2` 的 zstd feature）：PR 模式中 `sevenz-rust2` 的 zstd（其 `zstd` 特性是 `dep:zstd`，即 C）由 ruzstd 的 read-only 能力替换或禁用写（或 S-COD-2 通过后换 `zstd+rust-backend`），HP 模式直接用 C zstd（需 `sevenz-rust2` 的 feature 切换或 fork 同 zip 模式）；该分支在 v0.3 前以 SPIKE-COD-0 结论为准。
 - **SPIKE-COD-0（v0.1，K-0.1-15，3 AI 活跃小时）**：验证上述 raw 读写入口在 `zip 9.10.1`/`sevenz-rust2 0.30.0` 的实际可用性，**并验证特性组合子项（DB-R2-14）**：`zip` 9.10.1 `default-features=false` + `zstd-rs` 特性、`sevenz-rust2` `zstd = dep:zstd`、以及 PR 侧 `zstd 0.14.6 + rust-backend`（libzstd-rs-sys 预发布）三组合的编译/依赖解析/能力断言；输出"直接复用 / 最小 fork / 自研记录层"三选一结论与差异清单。**结论前，不得在文档/发布说明中声称端口已解耦。**
@@ -107,8 +107,8 @@ pub trait CodecProvider: Send + Sync + 'static {
 
 | 变体 | 产物名（示例） | cargo feature | 说明 |
 |---|---|---|---|
-| 高性能模式（默认） | `Kestrel-<ver>-win-x64.exe` / `Kestrel-<ver>.dmg` / `kestrel_<ver>_amd64.deb` | app: `--features mode-hp`（默认 feature） | 静态链接 §4 的 C 编解码库；默认下载；发布说明标注"高性能模式" |
-| 纯 Rust 模式 | `Kestrel-rust-<ver>-...` | app: `--no-default-features --features mode-rust` | 无任何 C/C++ 编解码/第三方本地代码；同版本号；"关于"页显示 `PureRust` 与能力缺口 |
+| 高性能模式（默认） | `Tuckvyn-<ver>-win-x64.exe` / `Tuckvyn-<ver>.dmg` / `tuckvyn_<ver>_amd64.deb` | app: `--features mode-hp`（默认 feature） | 静态链接 §4 的 C 编解码库；默认下载；发布说明标注"高性能模式" |
+| 纯 Rust 模式 | `Tuckvyn-rust-<ver>-...` | app: `--no-default-features --features mode-rust` | 无任何 C/C++ 编解码/第三方本地代码；同版本号；"关于"页显示 `PureRust` 与能力缺口 |
 
 Feature 结构（crate 级）：
 
@@ -148,13 +148,13 @@ lz4_flex = { version = "1.0.1", features = ["frame"] }
 
 - 互斥与缺省在编译期强制：`#[cfg(all(feature="mode-hp", feature="mode-rust"))] compile_error!("...")`；两者都未开同样 `compile_error!`。
 - **feature 写法与共享归属（D-R2-11）**：`apps` 层只有 `mode-hp`/`mode-rust` 两个互斥 feature（`mode-hp = ["dep:archive-codec-hp"]`、`mode-rust = ["dep:archive-codec-rust"]`）；`archive-codec-hp` 与 `archive-codec-rust` 各自**普通依赖** `archive-codec-common`（无需 feature 切换）；共享纯 Rust 实现只从 common 导入，HP 仅对 Deflate/Zstd（及 S-COD 判定后的 Brotli/LZ4/LZMA）追加 C 绑定替换，不复制 common 的实现。PR 的 `cargo tree` 断言应阻断 C 绑定 crate（`zstd-sys`/`libdeflater`/`brotli-sys`/`lz4-sys`/`liblzma-sys`/`bzip2-sys` 等），**不阻断** `archive-codec-common` 及其纯 Rust 依赖。
-- **不发布"双后端同二进制"**：运行时切换 provider 需要同时链接 C 与纯 Rust 实现，违背 PR 构建的洁净声明并增大体积，v1.x 不做；仅 `archive-codec-conformance`/bench 测试构建允许 `--cfg kestrel_bench_both` 同时编入，用于同机对比。
+- **不发布"双后端同二进制"**：运行时切换 provider 需要同时链接 C 与纯 Rust 实现，违背 PR 构建的洁净声明并增大体积，v1.x 不做；仅 `archive-codec-conformance`/bench 测试构建允许 `--cfg tuckvyn_bench_both` 同时编入，用于同机对比。
 - `sevenz-rust2`、`zip`、`tar`、`encoding_rs`、`image` 等容器/功能 crate 的压缩 feature 由 provider 决定是否启用；PR 构建须经 `cargo tree -e features` 断言不含任何 C 编解码 crate（§7）。
 
 ### 3.2 运行时探测（不是运行时切模式）
 
 - **CPU 特性**：AES-NI/PCLMULQDQ/AVX2/AVX-512/BMI2 由各 crate 运行时探测（zlib-rs、libdeflate、zstd、aes、crc32fast 均有）；分发包**禁止** `-C target-cpu=native`，保证跨机可执行。
-- **能力探测**：`kestrel_codec().caps()` 是 UI/CLI 的唯一事实源；"关于"页/`--version --json` 输出 `mode`、`capabilities`、`backend_ids`（含版本）。
+- **能力探测**：`tuckvyn_codec().caps()` 是 UI/CLI 的唯一事实源；"关于"页/`--version --json` 输出 `mode`、`capabilities`、`backend_ids`（含版本）。
 - **降级**：PR 构建缺省 `zstd_encode=false` 时，压缩格式选择里不出现 Zstd；打开 ZIP-ZSTD 条目可读（ruzstd），创建/转换为 Zstd 返回 `E_UNSUPPORTED_FEATURE: zstd_encode (pure-rust build)`。HP 构建不会因 CPU 缺 AVX-512 而失去功能，只会变慢。
 - **不做的事**：不自动下载/加载系统 DLL/dylib/so 作为"隐式后端"；外部工具后端（用户自装 7z/unrar）是 P2 的显式功能，与双模式正交。
 
@@ -220,7 +220,7 @@ lz4_flex = { version = "1.0.1", features = ["frame"] }
 | **R1 差距收敛** | v0.3–v0.4 | PR 构建公开推荐（合规/审计场景）；Deflate/Brotli 差距与对策确定 | **判定 G1/G2/G8（v0.4）**。Deflate 差距若 >10%：先向 zlib-rs 上游提 SIMD/算法补丁（人工提交，遵守上游 AI 贡献政策，§5.4），并**评估 sirocco 0.4.3 / libdeflate_nrp 0.4.0 两条更便宜的路径**（都太新：需 fuzz + 第三方复现；libdeflate_nrp 待 MSRV 1.100 与项目 1.93 对齐后再谈）；最后才评估自研 libdeflate 级 Deflate 编码器（估算 150–250 AI 活跃小时，仅当上游 6 个月内无望且两条新路都不达标） |
 | **R2 补齐非 Zstd** | v0.5–v1.0 | 除 Zstd 写外 PR 全功能 | **判定 G9/G10（v1.0）**：Brotli 压缩、LZ4 复测；不达标则 HP 保留 C 实现、PR 如实标注差距，不进入 R4 达标清单 |
 | **R3 Zstd 破局** | v1.1–v1.2 | 候选取证；Zstd 读/写能力判定 | **判定 G3/G4（v1.2，S-COD-2）**：若 `zstd 0.14.6 + rust-backend`（Trifecta libzstd-rs-sys 预发布）已发布、许可合适、审计+fuzz 通过且 G3/G4 达标 → PR 在 Zstd 读/写上追平并开放 `zstd_encode`；未达标维持 PR Zstd 只读。`zstd-rs` 0.1.0（Avarok，自述慢 1.5–2.3×）保留观察；**不**自研 Zstd 编码器（除非上游失败且产品决定投入）。**R3 只判 G3/G4 与是否开放 PR Zstd 写，不决定默认切换** |
-| **R4 切换默认** | v1.3 最早（判定数据来自 R3 v1.2）；否则 v2.0 | 当且仅当 G1–G12 **全部**达标且连续两个 minor 保持、S-COD 复测无回归、安全审计无未关闭高危 | **仅在 R3 判定通过、且 §5.3 六条硬条件全过时触发**：下一 minor 把默认下载切为 PR 构建（`Kestrel` 默认 = 纯 Rust）；HP 变体改名 `Kestrel-hp` 作为可选加速/兼容后端；发布说明与"关于"页明示。若到 v2.0 仍未触发 → 按本节末「终局口径」收束（HP 保持默认，PR 作为可选变体保留；不设新日期） |
+| **R4 切换默认** | v1.3 最早（判定数据来自 R3 v1.2）；否则 v2.0 | 当且仅当 G1–G12 **全部**达标且连续两个 minor 保持、S-COD 复测无回归、安全审计无未关闭高危 | **仅在 R3 判定通过、且 §5.3 六条硬条件全过时触发**：下一 minor 把默认下载切为 PR 构建（`Tuckvyn` 默认 = 纯 Rust）；HP 变体改名 `Tuckvyn-hp` 作为可选加速/兼容后端；发布说明与"关于"页明示。若到 v2.0 仍未触发 → 按本节末「终局口径」收束（HP 保持默认，PR 作为可选变体保留；不设新日期） |
 | **R5 移除 C** | v2.x | PR 为唯一默认；HP 若仅剩 Zstd 且无用户需求则归档 | 仅在 R4 已触发后：删除 `archive-codec-hp` 或降为不发布的可选构建；保留 C 后端源码归档直到下一个 major |
 
 **唯一 G→判定阶段→08 版本→动作映射（D-R2-03；§5.2 的「判定阶段」列与本表一致，冲突以本表为准）**：
@@ -263,7 +263,7 @@ lz4_flex = { version = "1.0.1", features = ["frame"] }
 ### 5.4 上游贡献与自研边界
 
 - **优先上游**：zlib-rs（Trifecta）、libzstd-rs（Trifecta）、ruzstd（killingspark/zstd-rs）、libbz2-rs-sys、lzma-rust2 的优化 PR。贡献遵守各上游政策（例：ruzstd README 要求 AI 生成贡献必须由人类阅读、验证、决定并**由人类**发起 PR 与沟通——我们的流程是：AI 产出补丁与 benchmark → 人类维护者复核 → 人类提交/对话）。
-- **自研触发条件**：仅当某算法门槛在对应阶段判定失败，且上游路线图无可接受时间点（>6 个月）时，才评估自研实现或自研 SIMD。评估顺序：贡献补丁给上游 → 自研同许可 crate（如 `kestrel-deflate`）→ 失败退路（保持 HP 默认）。
+- **自研触发条件**：仅当某算法门槛在对应阶段判定失败，且上游路线图无可接受时间点（>6 个月）时，才评估自研实现或自研 SIMD。评估顺序：贡献补丁给上游 → 自研同许可 crate（如 `tuckvyn-deflate`）→ 失败退路（保持 HP 默认）。
 - 自研代码不得复制 GPL/LGPL/UnRAR 派生源码；参考公开论文/规范与 CPU 指令集手册；审计要求同 `archive-codec` 端口（fuzz、Miri、ASan 对 C 不适用但对自研 Rust 的 unsafe 必跑）。
 
 ## 6. 默认模式与用户体验
@@ -342,7 +342,7 @@ lz4_flex = { version = "1.0.1", features = ["frame"] }
 
 - **AC-DM-01**：`cargo build --locked` 两变体构建成功；`cargo tree` 断言 HP 含且仅含 §4 所列 C 编解码 crate，PR 零 C 编解码 crate；`cargo test` 两变体全绿。
 - **AC-DM-02**：同一组 ZIP/AES/7z/gz/bz2/xz 样本，两变体的列表、解压内容、错误码、拒绝原因逐字节/逐字段一致（除能力缺失导致的 `UnsupportedFeature`）。
-- **AC-DM-03**：`kestrel --version --json` 输出 `mode`、`capabilities`、`backend_ids`；"关于"页一致。
+- **AC-DM-03**：`tuckvyn --version --json` 输出 `mode`、`capabilities`、`backend_ids`；"关于"页一致。
 - **AC-DM-04**：PR 构建在 Zstd 读上可用（ruzstd），写操作被能力门禁拦截并给出明确文案；HP 构建 Zstd 写可用。
 - **AC-DM-05**：§5.2 的 G1–G12 每项在发版报告中有参考机实测值与相对 C 的百分比；未达项在 PR 构建能力表与发布说明如实标注。
 - **AC-DM-06**：`archive-format-*`/`archive-app`/`archive-security` 无直接压缩库依赖（CI grep 与 `cargo tree` 证明）；模式差异代码仅位于 `archive-codec-{rust,hp}` 与 feature 表，源行占比 <1%（tokei 报告）。

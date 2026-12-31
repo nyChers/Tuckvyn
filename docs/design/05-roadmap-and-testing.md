@@ -285,7 +285,7 @@ steps:
 11. **性能数字**：HP 的 150 MB/s、70%/60%、100k ≤1.5 s、取消 ≤200 ms、RSS 目标待 S-12/S-1 校准；PR 的 G 表数据待 S-COD 首轮；HP 增量体积 ≤3.5 MB（S-COD-6）。
 12. **AI 估算**：08 的 AI 活跃工时/三档日历/token 预算均为估算非承诺；CP-0..CP-4 校准；模型/路由切换后重校准（08 §4/§5/§6）。
 13. **H1 用户需求验证**（是否真的替代 Bandizip 日常）不在本设计阶段完成；影响商业模式与优先级；B 分析员证据显示 RAR 只读/低磁盘原地解压/包内编辑/媒体预览是需求，但产品取舍以 07 §2 为准。
-14. **许可证与商标**：Kestrel 名称检索；CPUI 商标/署名口径；`libbz2-rs-sys` 文本法务确认（S-11）；HP 新增 C 依赖许可（libdeflate MIT/zstd BSD-3/brotli MIT/lz4 BSD-2/liblzma）与 NOTICE 分变体。
+14. **许可证与商标**：Tuckvyn 名称检索；CPUI 商标/署名口径；`libbz2-rs-sys` 文本法务确认（S-11）；HP 新增 C 依赖许可（libdeflate MIT/zstd BSD-3/brotli MIT/lz4 BSD-2/liblzma）与 NOTICE 分变体。
 15. **AC 变更**：v2.0 新增/修订的 AC（AC-P-01 双变体、AC-P-05、AC-P-07、AC-P-08、AC-F-06b/Enc-1/12/12b/13/14..21、Edit-1..3、CLI/MCP、AC-S-10..13、AC-Q-04/05）见 01 §4；旧 AC 编号延续，冲突以 01 v2.0 为准。
 16. **用户反馈/分析质疑**：analyst-a-r2、analyst-b-r2 的最终文档（docs/analysis-a/hatchzip-analysis.md、docs/analysis-b/feature-demand-and-rust-ecosystem.md）落盘后需并入并在 REVISION 记录回应；其质疑未闭环前，06/07/08 的相应假设标注为待验证。
 ---

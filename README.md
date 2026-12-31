@@ -1,4 +1,4 @@
-# 跨平台桌面压缩工具「Kestrel」— 研究与架构文档
+# 跨平台桌面压缩工具「Tuckvyn」— 研究与架构文档
 
 用 Rust 构建跨平台桌面归档管理器，长期目标替代 Bandizip 的日常使用。本仓库当前处于**研究与架构设计阶段**：两轮独立竞品分析（含 HatchZip 专项、功能需求与 Rust 生态）、PRD/MVP、架构、安全与格式、技术选型、双模式架构、功能规划、AI 交付计划、路线与测试、多轮评审记录与最终总览；**暂无产品实现代码**（按用户要求，先完成研究与架构设计再进入实现）。
 
@@ -8,7 +8,7 @@
 - [文档总索引 docs/README.md](./docs/README.md) — 全部文档、评审记录、阅读路径与版本约定
 - [设计索引 docs/design/README.md](./docs/design/README.md) — 设计主干（v2.0 rev5，定稿基线 `design@f0c7746`）
 - [第二轮评审记录 review/r2-review.md](./review/r2-review.md) — 问题关闭总表、设计定稿结论与合入记录
-- [命名建议 docs/naming-proposal.md](./docs/naming-proposal.md) — Kestrel 工作名淘汰理由与替代候选（Tsummo、Tuckvyn、Caskove、Kistoro、Pakkari；2026-12-31 初筛）
+- [命名建议 docs/naming-proposal.md](./docs/naming-proposal.md) — 原工作名 Kestrel 淘汰理由与替代候选（Tsummo、Tuckvyn、Caskove、Kistoro、Pakkari；2026-12-31 初筛）；用户于 2026-12-31 选定 **Tuckvyn** 为正式名称
 
 ## 核心结论（详见总览）
 
@@ -20,11 +20,11 @@
 - **安全不外包**：自研解压计划器与写入管道；拒绝路径穿越与链接；配额按实际输出计数；禁 `zip::extract()`；高风险功能（包内编辑/流式拖出/原地解压）各有独立原子或恢复协议与 kill-point 测试。
 - **估算**：v1.0 约 697 AI 活跃小时、日历低/中/高 14.0/18.0/25.0 周；v1.1 905 h；v2.0 1,168 h / 中档约 29.5 周（均为估算非承诺，详见 08）。
 - **状态**：第二轮评审定稿通过（P0 1/1、P1 7/7、P2 16/16 全关闭）；实现未开始，所有性能/互通为待实测目标，先做 M0/Spike（S-1..S-14、S-COD-0..6、S-Shell-1、SPIKE-DRAG-1、SPIKE-EDIT-7Z）。
-- **命名**：Kestrel 为暂定工作代号，2026-12-31 初筛建议淘汰并推荐 Tsummo（次选 Tuckvyn、Caskove）；正式商标检索与更名待用户确认（详见总览 Q8 与命名建议）。
+- **命名**：正式名称定为 **Tuckvyn**（2026-12-31 用户选定，原工作代号 Kestrel）；命名初筛曾推荐 Tsummo（Tuckvyn 位列第二）。本仓库文档、CLI 与标识已统一更名为 Tuckvyn/tuckvyn；正式商标与域名检索仍待办（详见总览 Q8 与命名建议）。
 
 ## 基线
 
 - `dev@0ea9882`：评审员合入的第二轮最终文档（设计 `docs/design@f0c7746` v2.0 rev5；分析 A `docs/analysis-a@533a31f`；分析 B `docs/analysis-b@0a99d5a`；评审记录 `review/notes@acdd07d`）。
 - Lead 在 dev 上更新 `docs/00-final-overview.md`、`docs/README.md`、根 `README.md` 后合入 `main`。
 - 2026-12-31 命名初筛：`docs/naming-proposal.md`（分析员 A/B 独立筛查 + 评审员复核 + Lead 综合）；未做官方商标检索，不构成法律意见。
-- 日期：2026-12-30（第一轮）、2026-12-31（第二轮）（Asia/Hong_Kong）；产品代号暂定；所有竞品价格为当日快照，引用见各文档证据表。
+- 日期：2026-12-30（第一轮）、2026-12-31（第二轮）（Asia/Hong_Kong）；产品正式名称 Tuckvyn（2026-12-31 用户选定，原工作代号 Kestrel）；所有竞品价格为当日快照，引用见各文档证据表。

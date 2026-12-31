@@ -1,5 +1,6 @@
 # 交叉评审意见（分析员 A）
 
+> 更名注（2026-12-31）：原文产品工作代号 Kestrel 已于 2026-12-31 正式定名为 **Tuckvyn**，产品名与标识已统一替换；评审意见内容与日期不变。
 > 评审人：竞品分析员 A（analyst-a） · 日期：2026-12-30 · 分支：`docs/analysis-a` · 状态：**B v1 与技术预研已完成评审（§2–§5）；A v2 已获评审员复审通过（r1-re-review-a.md @8e0110f，P1 6/6、P2 10/10 关闭，仅 N1）；A v3 已提交（N1 修正 + bzip2 证据回填，见 §6）；主设计 v1 待提交后追加 §2.3**
 >
 > 评审对象（只读，不修改对方文档）：
@@ -204,7 +205,7 @@
 
 **A-D-P2-6 S-9 统一"失败率>0"触发过于一刀切（`05-roadmap-and-testing.md` §2 S-9；`03-security-and-formats.md` §1.2；`04-tech-selection.md` §4）** — 7z 读方法 P0 集合若某冷门方法单样本失败，现文字"失败率>0 → 记录 + 降 P1 或评估 C++"可能导致整个 7z 写入 P0 被一票否决或诱入 C++。关闭条件：S-9 写明"P0 必需方法（LZMA2/DEFLATE）任一失败 → 7z 写入 P0 条件不满足；其他方法失败 → 仅该方法降 P1 并同步 03 §1.2 与 AC-F-02/03，不触发整体 C++ 评估；数据损坏/静默错误一律阻断"。
 
-**A-D-P2-7 同盘暂存根对网络盘/同步盘的边界未列入环境矩阵（`03-security-and-formats.md` §3.5 L165/L172；`05-roadmap-and-testing.md` §4.2/§4.4）** — `.kestrel-partial-<task_id>` 出现在目标目录（云同步/版本控制目录会被同步/索引；SMB/NFS 上隐藏语义不保证）；若目标在 SMB/NFS 上 `openat/O_NOFOLLOW/renameat`/句柄相对改名不完整，安全管道可能无法工作却未测试。关闭条件：05 §4.2/§4.4 增"网络盘（SMB，至少一例）"条款：检测到网络文件系统 → 明确提示暂不支持安全解压或仅解压到本地，不得静默降级；03 §3.5 加一行"暂存根对同步盘可见性已知限制（UI 不承诺目标目录不出现该隐藏目录）"。
+**A-D-P2-7 同盘暂存根对网络盘/同步盘的边界未列入环境矩阵（`03-security-and-formats.md` §3.5 L165/L172；`05-roadmap-and-testing.md` §4.2/§4.4）** — `.tuckvyn-partial-<task_id>` 出现在目标目录（云同步/版本控制目录会被同步/索引；SMB/NFS 上隐藏语义不保证）；若目标在 SMB/NFS 上 `openat/O_NOFOLLOW/renameat`/句柄相对改名不完整，安全管道可能无法工作却未测试。关闭条件：05 §4.2/§4.4 增"网络盘（SMB，至少一例）"条款：检测到网络文件系统 → 明确提示暂不支持安全解压或仅解压到本地，不得静默降级；03 §3.5 加一行"暂存根对同步盘可见性已知限制（UI 不承诺目标目录不出现该隐藏目录）"。
 
 **A-D-P2-8 CI 断言对象（crate vs feature）措辞（`05-roadmap-and-testing.md` §4.6 `assert-no: [bzip2-sys, unrar, libunrar, legacy-zip]`、AC-P-01）** — `legacy-zip`、`bzip2-rs` 是 zip 的 feature 不是 crate；`unrar` 是 crate，`unrar-sys` 才是 C 绑定。关闭条件：断言拆为"crate 断言（`cargo tree -e features -i <crate>`：bzip2-sys、zstd-sys[pure-rust 档]、unrar-sys、7z C++ 不存在）"与"feature 断言（`cargo tree -e features`/`cargo metadata`：未启用 legacy-zip、bzip2-rs；`deflate` 的 zopfli/zlib-rs 属预期，见 A-D-P1-2）"两组并附预期输出样例。
 

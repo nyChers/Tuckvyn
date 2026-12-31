@@ -1,5 +1,6 @@
 # 第二轮独立评审（R2）：分析 A @8776785 / 分析 B @dcf2ffb / 设计 @55b0ffc
 
+> 更名注（2026-12-31，评审定稿后）：原文产品工作代号 Kestrel 已由用户正式定名为 **Tuckvyn**，产品名与标识已统一替换；评审结论与日期不变。
 - 评审员：reviewer-r2（独立评审员）　日期：2026-12-31（Asia/Hong_Kong）
 - Tree / Task：`tree-e3ddd575585dcb72` / 团队 `task-16`（review-v2）
 - 评审基线（已 `git merge main --no-edit` 后核对）：`main = b3d740b`；`dev = 52a339c`
@@ -201,7 +202,7 @@
 - **A `@533a31f`（仅 `docs/analysis-a`：`REVISION.md`、`hatchzip-analysis.md`，+525 行级修订）**：A-R2-01 关闭——G5（`:305`）改为「写 part → flush/fsync 文件 → 回读逐字节/CRC-32 校验 → rename 到最终名 → **fsync 上层目录** → 原子写 journal → fsync journal → 才截断归档 → fsync 归档」；A1（`:318`）kill 点顺序同九步（含 rename 后、fsync 目录前/后）；新增 A1b（`:319`）与 §8.4.1（`:332–340`）「rename 后、journal 前」恢复用例（最终名校验相符 → 补记 committed 并继续；不符/不存在 → 不动文件转 recover 三选一）；A4（`:322`）改为「峰值预测 ≥ 实测（不出现负余量），过报率阈值由 S-14 标定（设计初值 10%，以 S-14 实测为准）」→ A-R2-02 关闭。另交 §8.6 确认回执（`:363–402`）：对照设计 `@55b0ffc` 03 §3.11 / 07 §3.6 逐条 ✅/⚠️/❌，指出 D-R2-01、D-R2-08 以及 G8/A5/A10/A11 的 4 项「未见明文」UI/验收细节（保留归档按钮直达普通解压、首屏预检所需/可用/预计峰值、取消 ≤1s 与 `.part` 残留可识别清理、与普通解压并发同归档/输出目录保护 + 无跟随句柄测试、`check` <1s）。
 - **B `@0a99d5a`（仅 `docs/analysis-b/review-notes-r2.md`）**：B-R2-01 关闭——DB-R2-18（`:36`）许可证据升级为「crates.io `0.0.1-prerelease.2` + Cargo.toml 双证已核（2026-12-31），BSD-3-Clause，去 [待验证]」；B-R2-02 关闭——新增 §6「对 design@55b0ffc（rev2）的逐条复核」表（`:47–78`），逐条给出 DB-R2-01..18 关闭/未关闭与依据，并明确剩余项 DB-R2-12/18 许可行与候选、DB-R2-14 特性组合（后由设计 rev3 落盘，REVISION §9.5）；B-R2-03 关闭——F-08 结论与设计 P2/v2.0 排期相容（能力优先级 P1，排期 P2/v2.0），§6 同时确认 DB-R2-09/11 等关闭。B 指出「F-01..F-22」笔误已在 B 侧/设计侧修为 F-01..F-21。
 - **设计 `@0c38380`（rev3，11 个 `docs/design/*.md`）**：D-R2-01..14 全部关闭，复核证据：
-  - D-R2-01：03 §3.11（`:226–236`）写入 ⓪写前 intent（tmp→fsync→rename→fsync 目录）→ 写 `.part` → fsync file → 回读逐字节/CRC-32 → rename → fsync 目录 → 原子写 journal claim → fsync journal → 截断到批起点 → fsync 归档；recover R1（已 claim 且校验相符→保留）/R2（未 claim 但最终名存在：校验相符→补记 committed 后继续，不符→不动文件转三选一）/R3（未 claim 且不存在→按计划重做）/R4（intent 缺失→转三选一）；07 §3.6 第 4 条（`:155`）与 03 同序；第 6 条（`:157`）先拒绝清单含加密/链接/输出已存在/分卷/solid/SFX/路径穿越/保留名/ADS/折叠名/`.kestrel*`/unit>50% 可用/FAT32/exFAT；第 8 条（`:159`）recover 三选一；第 9 条（`:160`）A1b 文案；05 `:50` S-14 列 A1b 与「rename 后、journal 前 / journal 写一半」kill 点；01 `:183` AC-S-10 指向 A §8.4 A1–A12（含 A1b/§8.4.1）+ §8.3 G1–G12；A 回执 4 项细节（G8/A5/A10/A11）以明文落入 03 §3.11、07 §3.6 第 9 条、05 S-14 → **D-R2-14 关闭**。
+  - D-R2-01：03 §3.11（`:226–236`）写入 ⓪写前 intent（tmp→fsync→rename→fsync 目录）→ 写 `.part` → fsync file → 回读逐字节/CRC-32 → rename → fsync 目录 → 原子写 journal claim → fsync journal → 截断到批起点 → fsync 归档；recover R1（已 claim 且校验相符→保留）/R2（未 claim 但最终名存在：校验相符→补记 committed 后继续，不符→不动文件转三选一）/R3（未 claim 且不存在→按计划重做）/R4（intent 缺失→转三选一）；07 §3.6 第 4 条（`:155`）与 03 同序；第 6 条（`:157`）先拒绝清单含加密/链接/输出已存在/分卷/solid/SFX/路径穿越/保留名/ADS/折叠名/`.tuckvyn*`/unit>50% 可用/FAT32/exFAT；第 8 条（`:159`）recover 三选一；第 9 条（`:160`）A1b 文案；05 `:50` S-14 列 A1b 与「rename 后、journal 前 / journal 写一半」kill 点；01 `:183` AC-S-10 指向 A §8.4 A1–A12（含 A1b/§8.4.1）+ §8.3 G1–G12；A 回执 4 项细节（G8/A5/A10/A11）以明文落入 03 §3.11、07 §3.6 第 9 条、05 S-14 → **D-R2-14 关闭**。
   - D-R2-02：02 `:254`、03 `:277`、07 `:12`/§3.5 平台行、05 `:53`/`:18–19` 全部统一为「v1.1 流式（Win/macOS）；v1.0 仅缓存拖出」。
   - D-R2-03：06 §5.2 G1–G13「责任阶段」列（`:199–211`）改为 R0·v0.2（G5–G7、G11–G13）/R1·v0.4（G1、G2、G8）/R2·v1.0（G9、G10）/R3·v1.2（G3、G4）；06 §5.3 新增唯一映射表（`:220–242`：R1 v0.3–v0.4 判 G1/G2/G8；R2 v0.5–v1.0 判 G9/G10；R3 v1.1–v1.2 判 G3/G4；R4 只做默认切换、不判 G），`v0.6` 已删；08 §1 版本对照同步。
   - D-R2-04：08 新增 K-0.5-05（`:114`，Win11 Sparse MSIX + IExplorerCommand + 签名配合，18h）、K-0.5-06（`:115`，macOS Finder 扩展 SF-10，10h）；F-03 34→58h；00/01/README 工时同步。
@@ -236,7 +237,7 @@
 
 ### 第 5 轮（2026-12-31，定稿与合入）
 
-- P0/P1 全关闭（1/1、7/7），P2 16/16 关闭。**设计定稿通过：`docs/design@f0c7746`（Kestrel v2.0 rev5）**。无阻塞遗留项；待验证项（S-COD/S-14 实测、C-1/C-2/C-3、Spike 结论、H1、S-13、法务与 A 级未复核数据）已写入假设表/门槛/退路与 CP 校准点，不阻塞定稿，后续阶段须在对应 CP 前闭合（见 §5）。
+- P0/P1 全关闭（1/1、7/7），P2 16/16 关闭。**设计定稿通过：`docs/design@f0c7746`（Tuckvyn v2.0 rev5）**。无阻塞遗留项；待验证项（S-COD/S-14 实测、C-1/C-2/C-3、Spike 结论、H1、S-13、法务与 A 级未复核数据）已写入假设表/门槛/退路与 CP 校准点，不阻塞定稿，后续阶段须在对应 CP 前闭合（见 §5）。
 - 合入 `dev`：`docs/analysis-a@533a31f`、`docs/analysis-b@0a99d5a`、`docs/design@f0c7746`、`review/notes`（含本文件），全部无冲突；**`main` 未动**（`b3d740b`）。记录见 §7。
 
 ### 4.5 问题关闭总表（按编号）
@@ -272,13 +273,13 @@
 
 ## 5. 设计定稿结论
 
-**通过（2026-12-31，reviewer-r2）**——设计定稿快照 **`docs/design@f0c7746`（Kestrel v2.0 rev5）**。
+**通过（2026-12-31，reviewer-r2）**——设计定稿快照 **`docs/design@f0c7746`（Tuckvyn v2.0 rev5）**。
 
 - **关闭情况**：P0 1/1 关闭；P1 7/7 关闭（设计 D-R2-02..06、D-R2-15；A-R2-01）；P2 16/16 关闭（设计 12、A 1、B 3），逐条依据见 §4.5。
 - **关键定稿口径**：v1.0 = 日常基线 + 双模式（HP 默认），AI 活跃 697 h、日历低/中/高 14.0/18.0/25.0 周；v1.0 不含低磁盘 in-place、ZIP 编辑、流式拖出、分卷、SFX 读、MCP、便携、密码本、哈希清单（分别落 v1.1/v1.2/v2.0）。v2.0 累计 1,168 AI 活跃 h。低磁盘：v1.1 仅实验 PoC（`lowspace-poc` 独立 feature、默认不含、显式开启+二次确认）+ v2.0 GA 门槛（G1–G12/A1–A12/S-14 全过；未达则永久不做）。纯 Rust 默认为**条件目标**：最早 v1.3，否则 v2.0 评估；到 v2.0 未达标保持 HP 默认、PR 长期可选、不设新默认切换日期。每算法最优 = 目标，以 S-COD-1..6 同机复测认证为准；G1–G13 的判定阶段/版本/动作见 06 §5.3 唯一映射表。
 - **假设与估算透明性**：AI 活跃 h × 1.43（评审/返工/重试系数，来自 1.3 上调的实测记录）；token 2.15M 输入 / 0.19M 输出 每小时（1.5M×1.43、0.135M×1.43）；日历换算 = AI 活跃 h×1.6 → 小时 ×2.0 → 日历（每活跃日 16.5h、每工作日 144h、每周 40h）；校准点 CP-0..CP-4 与 M0/M1/每发布回写，偏差 >25% 或 CP-3 剩余 >30h 触发范围回退（不压缩测试/安全）；v0.1–v2.0 逐版本工时/token/周数可复算（评审员独立复算见 §4 第 2 轮）。
 - **不阻塞定稿的待验证项**（已写入文档假设/门槛/退路，实施阶段对应 CP 前闭合）：S-COD-1..6 同机基准（sirocco 0.4.3 / libdeflate_nrp 0.4.0 / zstd 0.14.6+rust-backend 0.0.1-prerelease.2 / lzma-rust2 / Brotli / LZ4 / AES）；S-14 安全实测（NTFS/APFS/ext4/btrfs；XFS/ZFS 待入矩阵）；C-1（Zstd 纯 Rust 2027 前不达标）/C-2（G1 存疑）/C-3（LZMA/BZip2/AES 仅 A 级自述）；SPIKE-COD-0/SPIKE-EDIT-7Z/SPIKE-DRAG-1 结论；H1 用户研究；S-13 证书签名；`rars`/UnRAR 与 `libbz2-rs-sys` 文本法务；Trifecta dashboard 等 A 级未复核数据不得当验收承诺。
-- **合规/许可口径**：HP 默认 C 白名单（libdeflate 1.27.1 / zstd 1.6.0；brotli/lz4 按 S-COD-4/5 判定）；PR 零 C 编解码（`cargo tree` 断言）；候选许可 sirocco MIT OR Apache-2.0、libdeflate_nrp MIT（MSRV 1.100 与项目 1.93 冲突）、libzstd-rs-sys BSD-3-Clause（crates.io+Cargo.toml 双证；预发布须 Cargo.lock 钉死 + SBOM 标注）、libbz2-rs-sys 为 bzip2-1.0.6（纯 Rust 实现，法务确认待 S-11）；只借鉴 HatchZip 公开机制思想，不复制其代码/测试/文档文本，不引入其 UnRAR 路径；`rars` 过 S-10 四门槛前不得称「纯 Rust RAR 读取」，RAR 写入不做；Kestrel 商标检索为发布前待办。
+- **合规/许可口径**：HP 默认 C 白名单（libdeflate 1.27.1 / zstd 1.6.0；brotli/lz4 按 S-COD-4/5 判定）；PR 零 C 编解码（`cargo tree` 断言）；候选许可 sirocco MIT OR Apache-2.0、libdeflate_nrp MIT（MSRV 1.100 与项目 1.93 冲突）、libzstd-rs-sys BSD-3-Clause（crates.io+Cargo.toml 双证；预发布须 Cargo.lock 钉死 + SBOM 标注）、libbz2-rs-sys 为 bzip2-1.0.6（纯 Rust 实现，法务确认待 S-11）；只借鉴 HatchZip 公开机制思想，不复制其代码/测试/文档文本，不引入其 UnRAR 路径；`rars` 过 S-10 四门槛前不得称「纯 Rust RAR 读取」，RAR 写入不做；Tuckvyn 商标检索为发布前待办。
 - **范围/一致性**：00–08 与 README/REVISION 的版本口径（v0.1–v2.0、v1.1 流式、v2.0 SFX/有限修复/7z 编辑、ZIP 编辑 v1.1）、G 编号/判定阶段、工时（697/1,168）、F 项（21 项）与 token 汇总已一致；三分支仅 `.md`，无产品实现代码。复审中唯一新增的结构性问题是 D-R2-01（已在 rev3 关闭），此后各轮均为旧口径/追溯清理，未改范围、架构、工时或门槛。
 
 ## 6. 实现验收结论

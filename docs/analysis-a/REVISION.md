@@ -1,5 +1,6 @@
 # 修订记录（竞品分析员 A）
 
+> 更名注（2026-12-31）：本文件为历史修订记录。原文产品工作代号 Kestrel 已于 2026-12-31 正式定名为 **Tuckvyn**，产品名与标识已统一替换，修订内容与日期不变。
 分支：`docs/analysis-a`　范围：`docs/analysis-a/`　作者：竞品分析员 A
 
 ## v1 — 2026-12-29（独立交付）
@@ -70,7 +71,7 @@
 ## v3.2 — 2026-12-31（第二轮研究：HatchZip 深度分析，团队 task-13 / Timeline tree-e3ddd575585dcb72）
 
 - **触发**：Lead 第二轮任务（团队 task-13「HatchZip（github.com/xevrion/hatchzip、hatchzip.dev）深度分析」）。分支 `docs/analysis-a` 从 dev 拉出，工作树 `D:\Code\ZIP\.worktrees\analysis-a`，先 `git merge main --no-edit` 并入第一轮定稿（已是最新，基线 `b3d740b`）。
-- **新增文件**：`hatchzip-analysis.md`（约 13 节：摘要 T1–T7、产品概览/元数据/规模、功能矩阵、技术机制、许可与安全、更新节奏/路线图、与 Kestrel v1 对比、机会点 O6–O9、§8 低磁盘/原地解压模式建议 G1–G12 与验收门槛 A1–A12、§9 对架构师意见、风险 R1–R10、证据 E64–E82、未验证 U1–U10、修订记录）。
+- **新增文件**：`hatchzip-analysis.md`（约 13 节：摘要 T1–T7、产品概览/元数据/规模、功能矩阵、技术机制、许可与安全、更新节奏/路线图、与 Tuckvyn v1 对比、机会点 O6–O9、§8 低磁盘/原地解压模式建议 G1–G12 与验收门槛 A1–A12、§9 对架构师意见、风险 R1–R10、证据 E64–E82、未验证 U1–U10、修订记录）。
 - **修订 `competitor-analysis.md`（v3.2）**：§1.2 新增 J8；§3.2/§4.1/§4.2 新增 HatchZip 行；§7.1 新增更新节奏；§10 新增 O6「解压前空间预算提示」并调整优先序；§11.1 新增三条风险（竞品/定位、安全/设计、合规）；§12 新增 E64–E71（摘要）；§13 增 v3.2 行；新增 §15 索引节（细节见 `hatchzip-analysis.md`）。未改源码、未改 B 或架构师文档。
 - **核心结论**：① 核实许可为 **MIT OR Apache-2.0 + `LICENSE-UNRAR` 1,976B**（GitHub API 仅识别 Apache-2.0），`vendor/unrar-ng-sys`（C++）+ zstd C 库 → 不是纯 Rust；② 平台 Win 10/11 x64（未签名）、macOS（签名+公证）、Linux；Android 0.2.1 测试版；GUI 框架 **Slint ~1.19.1**；③ 仅解压器的说法只在 0.1.x 成立：0.2.0 起有 `pack`（ZIP/7z/zst、AES-256 可选），0.2.1 起有 `convert`/`edit`（仅 ZIP，需整包副本空间）；无分卷写入、无 RAR/7z 编辑、无 MCP；④ in-place 机制：tail-first per 格式 unit、边解压边 `ftruncate`/`SetEndOfFile`、saved tail `.hatchzip-tail`、journal `<archive>.hatchzip`（版本 3–20）、`.hatchzip-folders`/`.hatchzip-part`/`.hatchzip-replaced`、profile 绑定、崩溃恢复+`restore` 重封+`--salvage`；加密包不可就地、solid RAR 仅 keep；⑤ 磁盘空间语义：峰值≈输出+最大 unit+余量（作者自测含归档 2.37–2.44GB 解出 2.31GB；ZIP 13.3s vs bsdtar 7.3s 更慢，紧盘场景仍需保守记账，多次记账短 3.2KB–38MB）；⑥ 2 个月 9 条已发布安全公告（4 High），集中于 sidecar/journal 信任、链接逃逸、折叠名、截断覆盖，均在 v0.1.3–v0.1.11 修复，首响 7 天，有 fuzz/CodeQL/cargo-deny/Dependabot/Scorecard；⑦ 建议：**v1（P0）不吸纳 in-place**；v1 先做 O6 空间预算预检；v1.x 后段或 v2.0 按 §8 门槛作为默认关闭的 opt-in「低磁盘解压模式」评估，不达标永久不做。
 - **未验证项**：benchmark 数字未复现（B 级）；Windows 未签名 SmartScreen、macOS 公证、Linux 包与 Android 测试版未安装实测；9 条 GHSA 详情页正文未逐条全文抓取（依据仓库 `security-triage.md` 汇总表）；`docs/benchmarks.md` 与 `docs/assurance-case.md` 自述性质；hashing 算法（GitHub API 未返回）未核；完整 `docs/formats.md` 逐格式细节未逐段引用；R1–R10 细节见 `hatchzip-analysis.md` §11。

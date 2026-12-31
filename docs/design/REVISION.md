@@ -1,5 +1,6 @@
 # 修订记录（docs/design 分支）
 
+> 更名注（2026-12-31）：本文件为历史修订记录。用户于 2026-12-31 选定正式名称 **Tuckvyn**，原工作代号 Kestrel 退役；历史条目中的产品名与标识（命令、临时前缀、构建名等）已统一替换为 Tuckvyn/tuckvyn，评审结论与日期不变。
 > 分支 `docs/design`，worktree `D:\Code\ZIP\.worktrees\design`，基线 `dev`。本文件逐条记录每轮评审意见的处理状态；只记录设计文档变更，不含产品代码。
 > 最后更新：2026-12-31（v2.0 rev2：第二轮设计 v2——双模式/功能版图/AI 交付计划，并逐条回应 analyst-a-r2 `8776785` §8 与 analyst-b-r2 `89fdeac`/`dcf2ffb` DB-R2-01..18，见 §9；§1–§8 保留 v1.x–v2.0 第一轮记录）。
 
@@ -27,7 +28,7 @@
 | 编号 | 问题 | 处理 | 落点 |
 |---|---|---|---|
 | D-P1-1 | bzip2 事实错误扩散（把 bzip2 当 C 后端、pure-rust 档降级 bz2） | 全局改口径：默认 `bzip2` 0.6.1 = 纯 Rust（`libbz2-rs-sys`）；`bzip2-rs` = C，禁用；**标准构建 C 后端仅 zstd（+ opt-in unrar/7z C++）；pure-rust 档仅关 zstd，保留 bz2**；两档显式 zip 特性清单；`libbz2-rs-sys` 许可 bzip2-1.0.6 待法务确认 + NOTICE；H7、AC-P-04、风险表、能力矩阵同步 | 00 §6 H7；01 §2.1/§3 #2/AC-P-04；02 §1.5/§2.1/表下注；03 §1 Bzip2/tar.bz2/单流 bz2 行、§1.1、§5.1；04 §2/§3/附录 A |
-| D-P1-2 | 安全路径 TOCTOU：只做前置 `symlink_metadata`，无写入期 no-follow；"回滚"与"逐条 rename、已完成保留"冲突 | 选定方案：**私有暂存根（`$TMP/kestrel-tasks/<task_id>/`，自有 owner 标记文件）+ 句柄相对 no-follow 写入（`openat`/`O_NOFOLLOW|O_DIRECTORY`/`renameat`；Windows `FILE_FLAG_OPEN_REPARSE_POINT` + 校验 reparse tag）+ 提交段逐条 rename**；前置校验只做快速失败、不提供 TOCTOU 保护；写入期保护来自内核 no-follow 语义。措辞改为"提交前失败删临时根、目标旧文件不变；提交阶段失败已提交条目保留并报告，不声称整任务回滚"；增加预置符号链接父目录/并发替换/提交中途强杀样本 | 03 §3.1(4)/§3.2/§3.5；02 §3/§7；01 AC-S-06；05 §4.4 |
+| D-P1-2 | 安全路径 TOCTOU：只做前置 `symlink_metadata`，无写入期 no-follow；"回滚"与"逐条 rename、已完成保留"冲突 | 选定方案：**私有暂存根（`$TMP/tuckvyn-tasks/<task_id>/`，自有 owner 标记文件）+ 句柄相对 no-follow 写入（`openat`/`O_NOFOLLOW|O_DIRECTORY`/`renameat`；Windows `FILE_FLAG_OPEN_REPARSE_POINT` + 校验 reparse tag）+ 提交段逐条 rename**；前置校验只做快速失败、不提供 TOCTOU 保护；写入期保护来自内核 no-follow 语义。措辞改为"提交前失败删临时根、目标旧文件不变；提交阶段失败已提交条目保留并报告，不声称整任务回滚"；增加预置符号链接父目录/并发替换/提交中途强杀样本 | 03 §3.1(4)/§3.2/§3.5；02 §3/§7；01 AC-S-06；05 §4.4 |
 | D-P1-3 | 01 验收不可执行/冲突（互读 100% 无环境；日志 vs 显示名；拒绝或改名；7z AES 条件；AC-S-08 锁不可判定） | (1) 兼容矩阵执行表：产物跨平台生成、Windows 参考 VM 固定版本验证（7-Zip 26.06、Bandizip 8.03、WinRAR 7.30 仅 RAR P1 夹具）；(2) 统一：**日志默认 info 不记文件名/路径/密码/卷标**（只记 task id/格式/计数/错误码/耗时，文件名仅 debug 且经脱敏）→ 改 02 §4.2/§8 与 AC-P-03 一致；(3) 冻结拒绝规则：路径穿越/绝对路径/含 Windows 保留名或非法字符/ADS/链接一律**拒绝并报告，不改写**，确定性可判定；(4) 7z AES-256/固实 P0 写入标注 **S-9 条件**（不过则降级 P1）；(5) AC-S-08 改为确定期望：同目标并发任务由**单实例任务队列串行化**（S-7）；若 S-7 失败→跨进程文件锁提前到 P0，期望"第二个进程取得锁失败并给出明确提示，不写目标" | 01 AC-F-01/02/04、AC-P-03、AC-S-03/08；02 §4.2/§8；03 §3.1/§3.5；05 §4.1/§4.2 |
 | D-P1-4 | P0 验收未覆盖 P0 读承诺（ZIP XZ/PPMd/AES-128；7z BZIP2/PPMd/DEFLATE/LZ4/ZSTD 读） | 03 §1.2 给出"格式×方法×加密×P 级×AC 编号"总表；每条 P0 读方法配 1 个外部工具样本 + 1 个损坏样本；AC-F-02 补 XZ/PPMd/AES-128；7z 读方法按 S-9 验证定 P0/P1（未证即降级并同步 03 表）；`AE-1`（WinZip AES-128）并入本条 | 03 §1/§1.2/§1.3；01 AC-F-02/04、§7 表；05 §4.3 夹具清单 |
 | D-P1-5 | 04/05/REVISION 未提交、02/03 未提交、交叉引用无法核对 | 02/03 已提交 `76855e4`；00–03 v1.1 `c83df27`；本轮提交 04/05/REVISION 与 03/00/01 收口 | 本文件 §1 |
@@ -41,7 +42,7 @@
 | D-P2-1 | ZIPX 归因改为"多方法 ZIP 扩展（WinZip 提出），跨工具兼容不一致，我们不承诺写"，删"Bandizip 扩展格式" | 00 §3.3、03 §2.3、技术调研 §2 |
 | D-P2-2 | 精确化 9 条 RustSec 归类（0429 unbounded-allocation/DOS、0547 panic/allocation；其余为 extract() 符号链接/权限/路径处理/解析差分）；写明"路径/链接/名称规则 P0 不可关闭；配额可配，关闭需显式且 UI 提示风险" | 03 §3.3、02 §4.3.2 |
 | D-P2-3 | 删 ADS 括号误写；大小写按目标文件系统探测（macOS 可格式化 APFS 大小写敏感）；Unicode NFD/NFC 归一化碰撞纳入 `CaseCollision` 检测；AC-S-03 加样本 | 03 §3.1、01 AC-S-03、05 §4.4 |
-| D-P2-4 | 启动清扫仅清带自有 owner 标记的 `*.kestrel-partial-*` 目录，只清自身命名空间；临时根位于系统临时目录下自有命名空间（取舍写入 03 §3.5）；并发公式统一 `min(4, max(1, cores-1))` | 03 §3.5；02 §3/§7 |
+| D-P2-4 | 启动清扫仅清带自有 owner 标记的 `*.tuckvyn-partial-*` 目录，只清自身命名空间；临时根位于系统临时目录下自有命名空间（取舍写入 03 §3.5）；并发公式统一 `min(4, max(1, cores-1))` | 03 §3.5；02 §3/§7 |
 | D-P2-5 | 术语统一：`SecurityPolicy`（OnReject/冲突行为 `ConflictPolicy`）；AppEvent 补 `ConflictDetected`、`PasswordRequired`、`PasswordResult`；密码：UI 层 `SecretString`、worker `SecretBytes = Zeroizing<Vec<u8>>`，入队边界即转，不跨层混用（B D-B-S-7：建议的单一 `SecretBytes` 贯穿——裁决为**分层**：`secrecy::SecretString` 仅 UI 输入封装，任务/格式层统一 `SecretBytes`，不使 UI 依赖暴露于引擎；已在 02 §5 注） | 02 §4.1/§4.3.2/§5 |
 | D-P2-6 | 05 §1 给出人日分解（Spike 8–10、引擎 18–24、安全管道 10–14、应用层 8–10、CPUI 壳 16–20、平台 5–8、打包 5–7、测试 QA 10–14、文档法务 3–5；M0 1.5 周、M1 4 周、M2 4.5 周、M3 4 周；P0 约 83–112 人日）；标注"占位，M0 末校准"；风险 R-1..R-15 含 CPUI/sevenz-rust2/rars 法务/签名四红线与范围裁剪顺序 | 05 §1/§1.1/§6 |
 | D-P2-7 | 性能基线统一：**7-Zip 26.06 为主、Bandizip 8.03 为可选参考（不计入门槛）**；PRD 与 MVP AC-Q 同一口径 | 00 §4、01 AC-Q-02、05 §4.2 |
@@ -192,7 +193,7 @@ A v3.1 对主设计 02–05 的交叉评审（@3c1d6a8 §7，2026-12-30）四条
 - **A 消息四点逐条确认**：
   1. **顺序与持久化与恢复（采纳 A §8.4.1 修订版，D-R2-01）**：03 §3.11 / 07 §3.6 第 4 条：`⓪ 写前 intent 原子落盘（tmp→fsync→rename→fsync 目录）→ 写 .part → flush/fsync 文件 → 读回逐字节/CRC-32(AES) 校验 → 原子 rename 到最终名 → fsync 目录 → 原子写 journal 的 claim/committed（tmp→fsync→rename→fsync 目录）→ fsync journal → 才 ftruncate 归档 → fsync 归档`；核心不变量「数据持久化并校验前不 claim；归档永不先于 journal 持久化被截断」。**rename 后 journal 前（A1b）崩溃**：最终名存在且按 `run_id`/计划清单 + 归档身份 + CRC 读回校验相符 → **补记 committed（原子写 journal + fsync）后继续，绝不覆盖、不静默丢弃已校验输出**；不符或不存在 → 不动该文件，转 `recover` 三选一（继续重做该 unit / restore / 放弃并保留剩余归档）；启动前已存在的用户文件仍按 G3 拒绝。
   2. **优先级与版本（采纳）**：v1.0（P0）不做 in-place，只做 O6「解压前空间预算预检」（v0.2 起）；v1.1 仅实验 PoC（独立 feature `lowspace-poc`、默认关闭、显式打开+二次确认、独立引擎/独立不变量/独立 UI、不削弱 v1 验收）；正式 GA 门槛 v2.0，未过则永久不做。07 §3.6 已写成门控，不把 v1.1 当承诺交付。
-  3. **先拒绝清单（采纳）**：加密条目/加密头、符号/硬链接/特殊文件、输出已存在、跨文件系统/网络盘/只读卷/云同步目录、分卷（split ZIP/多卷 7z/RAR）、压缩 tar/单流、solid 7z/RAR、SFX 前缀、路径穿越/保留名/ADS、`.kestrel*` 名、大小写/Unicode 折叠冲突、重名、unit>可用 50%、FAT32/exFAT 等全部写入 03 §3.11/07 §3.6；格式/FS 白名单（ZIP stored/deflate 单文件+未压缩 TAR；**NTFS/APFS/ext4/btrfs** + 分配单元/元数据/hole-punch 能力检测；**XFS/ZFS 须先纳入 S-14 实测矩阵并通过后才开放**；FAT32/exFAT 拒绝理由更正为「分配单元/元数据/崩溃一致性未验证且不在 S-14 矩阵，无 hole-punch 仅为附加理由」）[待验证：A9 FS 矩阵实测]。
+  3. **先拒绝清单（采纳）**：加密条目/加密头、符号/硬链接/特殊文件、输出已存在、跨文件系统/网络盘/只读卷/云同步目录、分卷（split ZIP/多卷 7z/RAR）、压缩 tar/单流、solid 7z/RAR、SFX 前缀、路径穿越/保留名/ADS、`.tuckvyn*` 名、大小写/Unicode 折叠冲突、重名、unit>可用 50%、FAT32/exFAT 等全部写入 03 §3.11/07 §3.6；格式/FS 白名单（ZIP stored/deflate 单文件+未压缩 TAR；**NTFS/APFS/ext4/btrfs** + 分配单元/元数据/hole-punch 能力检测；**XFS/ZFS 须先纳入 S-14 实测矩阵并通过后才开放**；FAT32/exFAT 拒绝理由更正为「分配单元/元数据/崩溃一致性未验证且不在 S-14 矩阵，无 hole-punch 仅为附加理由」）[待验证：A9 FS 矩阵实测]。
   4. **信任锚（采纳）**：journal/tail/进度写用户私有 profile（非归档旁 sidecar）；sidecar 一律不信任、不作授权来源；绑定 OS 生成的不可伪造身份（DPAPI/Credential Manager、Keychain、Secret Service；最低 0600+UID）；resume/restore 仅当 token+archive 身份+output 路径+journal CRC/版本全匹配才受理；不跟随链接；不因 journal 声明删除/覆盖目标文件；必须提供 `restore`（tail+journal 重封剩余前缀并重开核对）；空间记账按 FS 分配单元+元数据保守过报；「归档已消耗但输出未完成」必须可 restore 或继续。
 - **复审**：A 若发现 03 §3.11 与 G1–G12/A1–A12 的逐条措辞仍有缺口，请在定稿前按「文件+条款号」指出，架构师在下一轮补；本轮不再变更版本闸门。
 

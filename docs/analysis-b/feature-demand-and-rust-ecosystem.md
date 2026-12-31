@@ -23,7 +23,7 @@
 
 ### 2.0 总览
 
-| 功能 | 需求/热度信号（数量） | 证据等级 | 竞品现状（要点） | 对 Kestrel 的建议 |
+| 功能 | 需求/热度信号（数量） | 证据等级 | 竞品现状（要点） | 对 Tuckvyn 的建议 |
 |---|---|---|---|---|
 | 深色模式 | 7-Zip 仓库 "dark mode" 命中 8 条；#54 13 评论 17👍、#205 18 评论 10👍、#2 11👍、#73 8👍、#134 5👍 [B] | B | WinRAR 7.30 有 Dark/跟随系统；NanaZip 有；PeaZip 有；Bandizip 有主题色；7-Zip 官方 history 未见 [A/C] | **P0 追平**（低成本、高可见度） |
 | Shell 右键菜单（含 Win11） | "context menu" 命中 25 条；#4 Win11 右键 21 评论 19👍 [B] | B | WinRAR/NanaZip/Bandizip 已适配 Win11 菜单 [A]；NanaZip 用 Fluent/Mica | **P0 追平**（Windows 主场景） |
@@ -207,7 +207,7 @@
 
 **ZIP 容器**
 - `zip` 9.10.1：默认特性已含 AES（RustCrypto）、bzip2、deflate64、deflate（zlib-rs+zopfli）、lzma、ppmd、zstd（C）；本次核实 `zstd-rs` 特性 = `zstd` + `zstd/rust-backend`（即 libzstd-rs-sys 预发布）。
-- 编码：`zip` 容器层另有 `legacy-zip`（默认关）等；文件名编码检测（CP437/CP936/UTF-8 标志）不是 `zip` 自动完成的 → Kestrel 需自带检测与手动覆盖层（§2.6）。
+- 编码：`zip` 容器层另有 `legacy-zip`（默认关）等；文件名编码检测（CP437/CP936/UTF-8 标志）不是 `zip` 自动完成的 → Tuckvyn 需自带检测与手动覆盖层（§2.6）。
 - 安全：第一轮已列 9 条 RustSec（≥9.0.5、显式 header consistency、不调用 `extract()`），本文不重复；本轮无新公告核查。
 
 ---

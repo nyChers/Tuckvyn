@@ -1,6 +1,6 @@
 # 06 · 双模式架构：高性能模式与纯 Rust 模式
 
-> 版本：v2.0 rev4（2026-12-31，评审修订；rev4 仅与 D-R2-15..18 相关口径同步，无内容变更）· 状态：第二轮设计，待评审 · 关联：00 §3.2/§6、01 §2、02 §2/§4/§5、03 §1.1、04 §0/§2/§3、05 §2/§4、07、08、reviewer-r2 r2-review
+> 版本：v2.0 rev5（2026-12-31，评审修订；rev5 仅 C-3 依据列补 S-COD-3（含 G7），G7 行已与 05 S-COD-3 对齐）· 状态：第二轮设计，待评审 · 关联：00 §3.2/§6、01 §2、02 §2/§4/§5、03 §1.1、04 §0/§2/§3、05 §2/§4、07、08、reviewer-r2 r2-review
 > 口径变更提示：本文取代 v1.x 中"默认构建唯一 C 后端为 zstd-sys、pure-rust 档只是关闭 zstd"的单后端口径。v1.x 的纯 Rust 优先原则保留为"纯 Rust 是一等交付变体 + 条件满足后切换默认（条件目标，非时间承诺，§5.3）"的长期路线，不再描述为"默认构建只有一处 C"。
 
 ## 0. 一页结论
@@ -355,7 +355,7 @@ lz4_flex = { version = "1.0.1", features = ["frame"] }
 |---|---|---|---|
 | C-1 | Zstd 纯 Rust 在 2027 年前无法在编码上达 C 的 90%（G4）——**rev2 改为待验证**：`libzstd-rs-sys` 预发布（2026-06-01 公告）官方 dashboard 压缩 cycles 0.98–1.01×（≈C），但编码侧清理未完成、预发布；2027 Q1 路线图无一手核实 | Trifecta dashboard（2026-12-19 快照，A 级未独立复核）+ 博客 2026-06-01 | S-COD-2 直接测 `zstd 0.14.6 + rust-backend`（编+解，参照 zstd 1.6.0）；发布版+许可+审计+fuzz 前不 GA；若达标可提前给 PR 开 Zstd 写 |
 | C-2 | Deflate 纯 Rust 可在默认级别达 libdeflate 的 90%（G2）——**存疑**：按 sirocco 自述反推 zlib-rs 解码约 libdeflate 的 51–80%，G1≥95% 很可能不达标、G2 也悬 | `zlib-rs` 自述不含 libdeflate 对比；`sirocco 0.4.3` 自述解压比 libdeflate 1.26 快 25–95%、比 zlib-rs 0.6 快 55–155%，压缩 L1 477 MB/s≈2.6×zlib、L9 134 MB/s≈6.4×zlib（A 级自述，2026-10 新建未审计）；`libdeflate_nrp 0.4.0` 与 libdeflate 逐字节一致但 MSRV 1.100 与 1.93 冲突（观察） | S-COD-1（v0.2，K-0.2-07）复测对象：zlib-rs 0.6.10、sirocco 0.4.3、libdeflate_nrp 0.4.0（观察）；自研 150–250h 前先评估 sirocco/libdeflate_nrp 两条更便宜路径 |
-| C-3 | LZMA/XZ、BZip2、AES 纯 Rust 已达标（G5–G7、G11）——**目标/待 S-COD 认证**（当前仅 A 级自述，见 §4 认证状态） | 官方自述（A 级），未在本项目参考机复测 | S-COD-3/5（v0.2，K-0.2-07） |
+| C-3 | LZMA/XZ、BZip2、AES 纯 Rust 已达标（G5–G7、G11）——**目标/待 S-COD 认证**（当前仅 A 级自述，见 §4 认证状态） | 官方自述（A 级），未在本项目参考机复测 | S-COD-3（含 G7）/5（v0.2，K-0.2-07） |
 | C-4 | Brotli、LZ4 纯 Rust 与 C 差距 ≤10%（G8–G10）——LZ4 有 lz4_flex 自述 bench 持平或更快；Brotli README 无 C 对比数据，仍未知 | `lz4_flex` 1.0.1 README bench（A 级自述）；Brotli 无直接数据 | S-COD-4/5（v0.2，K-0.2-07）自测 |
 | C-5 | `zip` 9.10.1 的 raw 读写入口足以支撑端口；否则最小 fork 成本可接受 | 未核实（API 细节待 S-COD-0） | SPIKE-COD-0（v0.1，K-0.1-15） |
 | C-6 | HP 增量体积 ≤3.5MB、PR 构建无隐藏 C 编译 | [推断] | S-COD-6（v0.2，K-0.2-07） |

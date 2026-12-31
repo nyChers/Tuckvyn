@@ -1,7 +1,7 @@
 # 设计文档索引（docs/design）
 
 > 项目：用 Rust 构建跨平台桌面压缩工具（替代 Bandizip 方向）　产品代号：**Kestrel**（暂定，正式命名待立项后确定，不使用任何竞品名称/图标）
-> 分支：`docs/design`　作者：产品架构师　访问日期：2026-12-29；预研修订 2026-12-30；**第二轮修订 2026-12-31（v2.0 rev2：双模式 + 功能版图 + AI 交付计划；按 analyst-a-r2/b-r2 证据调档；reviewer-r2 评审修订 v2.0 rev3：06/07/08 与 00–05 同步，FS 白名单、原地解压恢复规则、G 表映射、工时 697 h）**
+> 分支：`docs/design`　作者：产品架构师　访问日期：2026-12-29；预研修订 2026-12-30；**第二轮修订 2026-12-31（v2.0 rev2：双模式 + 功能版图 + AI 交付计划；按 analyst-a-r2/b-r2 证据调档；reviewer-r2 评审修订 v2.0 rev3：06/07/08 与 00–05 同步，FS 白名单、原地解压恢复规则、G 表映射、工时 697 h；复审 rev4：D-R2-15..18 旧口径清理，无范围/架构变更）**
 > 阶段：**研究/设计文档，不含产品实现代码，不复用竞品源码**
 
 ## 阅读顺序
@@ -10,18 +10,18 @@
 |---|---|---|---|
 | 0 | [tech-research.md](./tech-research.md) | 技术预研 v1.4：CPUI 评估与证据、Rust 压缩库矩阵、7z 写入策略、RAR 边界、许可/打包约束、Spike S-1..S-13 | 已提交（v1.4，2026-12-30；Spike 编号冻结，新增项见 05 §2/06 §5） |
 | 1 | [analysis-review.md](./analysis-review.md) | 对分析员 A v1–v3、B v1–v2 的书面评审意见（P0/P1/P2、逐条依据、设计采纳映射、事实更正） | v2（第一轮）；第二轮：A `hatchzip-analysis.md`（r2，commit 8776785）+ B `feature-demand-and-rust-ecosystem.md`（r2，commit 89fdeac/dcf2ffb），已并入，逐条回应见 REVISION §9 |
-| 2 | [00-prd.md](./00-prd.md) | 目标用户、场景/JTBD、竞品取舍、PRD 需求、非目标、假设与验证 | **v2.0 rev3** |
-| 3 | [01-mvp.md](./01-mvp.md) | MVP 范围与 P0/P1/P2 优先级、不做清单、验收标准（Given/When/Then + 指标） | **v2.0 rev3** |
-| 4 | [02-architecture.md](./02-architecture.md) | 总体架构、workspace/crates、进程与线程模型、任务/取消/背压、关键数据流、接口/数据模型、错误模型、可观测性、可测试性 | **v2.0 rev3**（含 CodecProvider 端口） |
-| 5 | [03-security-and-formats.md](./03-security-and-formats.md) | 格式与编解码策略（读写矩阵/回退）、安全模型（Zip Slip/链接/炸弹/权限/临时文件/原子写/密码）、跨平台抽象、打包分发 | **v2.0 rev3** |
-| 6 | [04-tech-selection.md](./04-tech-selection.md) | 综合技术选型：CPUI 主选与退路决策表、GUI 对比、双模式与 C/C++ 边界、MSRV、7z/RAR 决定、许可合规与 SBOM | **v2.0 rev3**（双模式选型） |
-| 7 | [05-roadmap-and-testing.md](./05-roadmap-and-testing.md) | Spike 清单、测试策略、性能目标与基准方法、风险登记表、AC 追踪（路线/排期以 08 为准，WBS 降级为历史参照） | **v2.0 rev3** |
-| 8 | [06-dual-mode.md](./06-dual-mode.md) | **高性能模式 vs 纯 Rust 模式**：CodecProvider 边界、构建变体/feature flags、按算法目标选择表（待 S-COD 认证）、纯 Rust 收敛路线与 benchmark 门槛（G 表；唯一映射见 §5.3）、许可/体积/性能风险 | **v2.0 rev3** |
-| 9 | [07-feature-plan.md](./07-feature-plan.md) | 基于证据的功能优先级与目标版本：预览/媒体、Shell 右键、包内编辑、拖出解压、智能解压、编码检测、测试/修复、分卷/SFX、CLI/MCP；CPUI 缺口与降级、安全/一致性/原子性（含低磁盘原地解压取舍与恢复规则） | **v2.0 rev3** |
-| 10 | [08-ai-delivery-plan.md](./08-ai-delivery-plan.md) | 版本迭代路线图 v0.1→v1.0→后续；按版本/模块/任务拆解；AI 活跃工时、三档日历、token 预算与假设、校准检查点、超支控制（**估算非承诺**） | **v2.0 rev3** |
-| 11 | [REVISION.md](./REVISION.md) | 设计文档各轮修订记录（含对评审员/分析员意见的逐条回应） | **v2.0 rev3（§1–§8 第一轮 v2.0；§9 第二轮 rev2/rev3 + reviewer-r2 D-R2-01..14 逐条处置）** |
+| 2 | [00-prd.md](./00-prd.md) | 目标用户、场景/JTBD、竞品取舍、PRD 需求、非目标、假设与验证 | **v2.0 rev4** |
+| 3 | [01-mvp.md](./01-mvp.md) | MVP 范围与 P0/P1/P2 优先级、不做清单、验收标准（Given/When/Then + 指标） | **v2.0 rev4** |
+| 4 | [02-architecture.md](./02-architecture.md) | 总体架构、workspace/crates、进程与线程模型、任务/取消/背压、关键数据流、接口/数据模型、错误模型、可观测性、可测试性 | **v2.0 rev4**（含 CodecProvider 端口） |
+| 5 | [03-security-and-formats.md](./03-security-and-formats.md) | 格式与编解码策略（读写矩阵/回退）、安全模型（Zip Slip/链接/炸弹/权限/临时文件/原子写/密码）、跨平台抽象、打包分发 | **v2.0 rev4** |
+| 6 | [04-tech-selection.md](./04-tech-selection.md) | 综合技术选型：CPUI 主选与退路决策表、GUI 对比、双模式与 C/C++ 边界、MSRV、7z/RAR 决定、许可合规与 SBOM | **v2.0 rev4**（双模式选型） |
+| 7 | [05-roadmap-and-testing.md](./05-roadmap-and-testing.md) | Spike 清单、测试策略、性能目标与基准方法、风险登记表、AC 追踪（路线/排期以 08 为准，WBS 降级为历史参照） | **v2.0 rev4** |
+| 8 | [06-dual-mode.md](./06-dual-mode.md) | **高性能模式 vs 纯 Rust 模式**：CodecProvider 边界、构建变体/feature flags、按算法目标选择表（待 S-COD 认证）、纯 Rust 收敛路线与 benchmark 门槛（G 表；唯一映射见 §5.3）、许可/体积/性能风险 | **v2.0 rev4** |
+| 9 | [07-feature-plan.md](./07-feature-plan.md) | 基于证据的功能优先级与目标版本：预览/媒体、Shell 右键、包内编辑、拖出解压、智能解压、编码检测、测试/修复、分卷/SFX、CLI/MCP；CPUI 缺口与降级、安全/一致性/原子性（含低磁盘原地解压取舍与恢复规则） | **v2.0 rev4** |
+| 10 | [08-ai-delivery-plan.md](./08-ai-delivery-plan.md) | 版本迭代路线图 v0.1→v1.0→后续；按版本/模块/任务拆解；AI 活跃工时、三档日历、token 预算与假设、校准检查点、超支控制（**估算非承诺**） | **v2.0 rev4** |
+| 11 | [REVISION.md](./REVISION.md) | 设计文档各轮修订记录（含对评审员/分析员意见的逐条回应） | **v2.0 rev4（§1–§8 第一轮 v2.0；§9 第二轮 rev2/rev3/rev4 + reviewer-r2 D-R2-01..18 逐条处置）** |
 
-## 一页结论（TL;DR，v2.0 rev3）
+## 一页结论（TL;DR，v2.0 rev4）
 
 1. **双模式（新）**：每个平台发布两个一等变体——**HP 高性能（默认）**：按算法目标选择（待 S-COD 认证；Deflate→libdeflate；Zstd→C zstd 1.6.0；LZMA/XZ、BZip2、AES/CRC 用 Rust 实现；Brotli/LZ4 由 S-COD-4/5 判定是否切 C；Store 直通）；**PR 纯 RUST**：零第三方 C/C++ 编解码（Deflate→zlib-rs；Zstd 只读 ruzstd、**写关闭直到 G4**；LZMA→lzma-rust2；BZip2→libbz2-rs-sys；Brotli→brotli；LZ4→lz4_flex；AES/CRC→RustCrypto）。容器/安全管道与编解码之间是自研 **`CodecProvider` 端口**（`archive-codec`）；变体由互斥 feature `mode-hp`/`mode-rust` 决定，CI 分变体断言（PR 无 C 编解码）。**旧"默认仅 C zstd"口径废止**。详见 [06-dual-mode.md](./06-dual-mode.md)（rev3：HP/PR 共享 `archive-codec-common`；G 表判定阶段与 08 版本一一映射、R4 只做默认切换、终局为条件目标；见 06 §5.3）。
 2. **UI 用 Rust + CPUI，锁定 `=0.4.3`**（升级仅 0.4.x 且过 S-1..S-6 回归与 REVISION）；CPUI 只在 `desktop-cpui`，核心/格式/安全/应用层不依赖 CPUI 类型；退路 T1–T5 见 04 §1。
@@ -40,7 +40,7 @@
 - 本轮**未运行**任何竞品或原型（无性能实测、无 CPUI 实机验证、无 7z/RAR 互通实测）；所有性能数字与验收阈值均为**待实测目标**，有基准方法（05 §4、06 §5），不是既成事实。
 - 术语：**P0=v1.0 必须（GA 范围）**；P1=v1.1 及后续（明确不阻塞 v1.0）；P2=更远/机会性；Won't=明确不做。版本映射见 07 §2；旧 v1.x 的 P0/P1/P2 口径由 07 §2 重述（旧 P1 的 RAR/右键/拖出缓存/编码自动 现为 P0；旧 P2 的 CLI/并行 现为 P0；图片预览=P1/v1.1；包内编辑=P1（ZIP v1.1）/P2（7z v2.0）；MCP=P2/v2.0；旧 Won't 的包内编辑、单 C 后端已改）。
 
-## 当前未决问题（截至 v2.0 rev3）
+## 当前未决问题（截至 v2.0 rev4）
 
 | # | 未决问题 | 影响 | 处理方式 | 责任 |
 |---|---|---|---|---|

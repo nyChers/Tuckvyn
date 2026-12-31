@@ -1,6 +1,6 @@
 # 04 · 技术选型：CPUI 主方案、依赖矩阵与 C/C++ 边界
 
-- 版本：v2.0（2026-12-31）　状态：设计 v2.0（双模式），随主设计评审
+- 版本：v2.0 rev4（2026-12-31）　状态：设计 v2.0 rev4（双模式；rev4 仅旧口径清理 D-R2-15..18），随主设计评审
 - 相关：[06-dual-mode.md](./06-dual-mode.md)（编解码实现与双模式，**以此为最终口径**）｜[07-feature-plan.md](./07-feature-plan.md)｜[08-ai-delivery-plan.md](./08-ai-delivery-plan.md)｜[tech-research.md](./tech-research.md)｜[00-prd.md](./00-prd.md)｜[01-mvp.md](./01-mvp.md)｜[02-architecture.md](./02-architecture.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[05-roadmap-and-testing.md](./05-roadmap-and-testing.md)
 - 证据标记：**[A]** 一手/已核（访问 2026-12-29，或注明 2026-12-30 复核）；**[B]** 仓库自述/二级核验，未独立复现；**[推断]** 判断；**[待验证]** 未实测，进 05 §2 Spike。
 - 本文只做**选型决策**与**边界**；格式能力矩阵与安全规则以 [03-security-and-formats.md](./03-security-and-formats.md) 为准，验收以 [01-mvp.md](./01-mvp.md) §4 为准。

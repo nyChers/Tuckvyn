@@ -1,6 +1,6 @@
 # 07 · 特色功能规划：证据、平台路径、风险与目标版本
 
-> 版本：v2.0 rev3（2026-12-31，评审修订）· 状态：第二轮设计，待评审 · 关联：00 §3、01 §2、02 §4、03 §3–§5、04 §1、05 §2/§4、06、08、analysis-b r2、analysis-a r2、reviewer-r2 r2-review
+> 版本：v2.0 rev4（2026-12-31，评审修订；rev4：虚拟拖放所有权统一 archive-platform，D-R2-17）· 状态：第二轮设计，待评审 · 关联：00 §3、01 §2、02 §4、03 §3–§5、04 §1、05 §2/§4、06、08、analysis-b r2、analysis-a r2、reviewer-r2 r2-review
 > 本文取代 v1.x 中"包内编辑=P2（且不做原地修改）"、"拖出=预解压到缓存目录"、"智能解压 P1"、"CLI/MCP=P2 产品化"的口径；优先级与目标版本以本文与 08 为准。旧功能的主体验（打开/浏览/解压/创建/测试/编码切换/密码）不变。
 > 估算口径：每项"AI 活跃工时（h）"= AI 代理实际执行的小时数，不含人类评审等待；与 08 的 WBS 逐项对账（v1.0 总量 **697 h**，rev3；F↔K 对账见 §2.2）。**所有工时为估算不是承诺。**
 > **rev2（按 analyst-b-r2《feature-demand-and-rust-ecosystem.md》commit 89fdeac 的证据）**：预览、包内编辑、流式'无临时文件'拖出、分卷、SFX 读、MCP、便携、密码本、哈希清单、有限修复 的 P 级与目标版本下调/后移（P1/P2 → v1.1/v2.0）；引用改为 B r2 真实章节（§2.x）；深色/Win11 右键/智能解压/编码/测试/CLI 是竞品标配追平项（不包装为差异化）；需求表述如实分档（见 §0/§1/§2）。
@@ -167,7 +167,7 @@
 
 | 平台 | 系统机制 | 可行性 | 我们的路径 | 降级 |
 |---|---|---|---|---|
-| **Windows** | OLE `IDataObject`：`CFSTR_FILEDESCRIPTORW`（文件清单/名字/大小）+ `CFSTR_FILECONTENTS`（按条目返回 `IStream`，Explorer 拉取时我们解压该条目并流式写入 Explorer 的缓冲区）→ Explorer 自行写到目标目录，**无需中间文件** | 可行，成熟机制（WinRAR/7-Zip 类软件用虚拟文件；部分目标程序如某些 IDE 只接受 `CF_HDROP` → 需同时提供 `CF_HDROP` 仅对缓存路径场景；纯虚拟文件在 Explorer/桌面复制场景工作） | v1.1：`archive-platform` 增加 `virtual_drag` 模块，Rust 用 `windows` crate 定义 `IDataObject`/`IEnumFORMATETC`/`IStream`（COM STA，对象在 UI 线程；`GetData` 立即返回流对象，`IStream::Read` 在工作线程解码，错误经 `IStream` 返回；取消=Explorer 丢弃流→任务取消）。**CPUI 不知情**：CPUI 事件触发后由平台层接管拖放源（或贡献 CPUI 的 `DragOut::virtual_files`，二选一，SPIKE-DRAG-1 定）。 | 任何失败（加密未解锁、solid 随机访问慢、超时、目标程序只认 `CF_HDROP`）→ 回退到 v0.3 缓存路径拖出并提示 |
+| **Windows** | OLE `IDataObject`：`CFSTR_FILEDESCRIPTORW`（文件清单/名字/大小）+ `CFSTR_FILECONTENTS`（按条目返回 `IStream`，Explorer 拉取时我们解压该条目并流式写入 Explorer 的缓冲区）→ Explorer 自行写到目标目录，**无需中间文件** | 可行，成熟机制（WinRAR/7-Zip 类软件用虚拟文件；部分目标程序如某些 IDE 只接受 `CF_HDROP` → 需同时提供 `CF_HDROP` 仅对缓存路径场景；纯虚拟文件在 Explorer/桌面复制场景工作） | v1.1：**所有权归 `archive-platform-win`**（`virtual_drag` 模块），Rust 用 `windows` crate 定义 `IDataObject`/`IEnumFORMATETC`/`IStream`（COM STA，对象在 UI 线程；`GetData` 立即返回流对象，`IStream::Read` 在工作线程解码，错误经 `IStream` 返回；取消=Explorer 丢弃流→任务取消）。**`desktop-cpui` 仅负责触发/进度/取消 UI 事件，不承载拖放源**；若 SPIKE-DRAG-1 判定上游 CPUI 提供 `DragOut::virtual_files` 更优，须在 03/07/08 三处同步改口径后再实施（默认所有权 = `archive-platform`）。 | 任何失败（加密未解锁、solid 随机访问慢、超时、目标程序只认 `CF_HDROP`）→ 回退到 v0.3 缓存路径拖出并提示 |
 | **macOS** | `NSFilePromiseProvider`/`NSFilePromiseWriteDataCompletionHandler`（AppKit）；Finder 等目标请求时写数据到目标 URL；`objc2` 可定义 Objective-C 类（纯 Rust FFI 到 AppKit），或小 Swift shim（仅 HP） | 可行；`NSFilePromise` 需目标应用支持（Finder/预览/多数 Cocoa 应用）；**App Store 沙箱外**分发无需沙箱；使用 `NSFilePromise` 的拖出在 Finder 中不产生临时文件 | v1.1（SPIKE-DRAG-1 在 v0.2 出结论后实现；不早于 v1.0 发布）：`archive-platform-macos` 的 `FilePromiseSource`，`objc2`/`objc2-app-kit`；若判定 objc2 定义类不可行 → Swift shim（HP 构建；PR 构建保留缓存路径并如实说明）。 | 目标不接受 promise → 缓存路径拖出 |
 | **Linux** | X11 `Xdnd`/Wayland `data_device` 只传 MIME 数据；文件管理器接受 `text/uri-list`（必须本地路径）；无 `NSFilePromise`/虚拟文件对应物；GVfs 无公开流式写入拖放 API | **不可行（标准协议内）** | 不投入；保留缓存路径拖出（有界缓存 + 清理）并标注"Linux 拖出会使用临时缓存" | 唯一路径 |
 

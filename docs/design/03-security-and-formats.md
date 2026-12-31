@@ -1,6 +1,6 @@
-# 03 · 格式与编解码策略、安全模型、跨平台抽象（v2.0 rev3）
+# 03 · 格式与编解码策略、安全模型、跨平台抽象（v2.0 rev4）
 
-- 版本：v2.0 rev3（2026-12-31，评审修订；第二轮 rev2：按第二轮分析员证据与 00/01/06/07/08 rev2 对齐功能分档——预览分档、编辑 P1 ZIP v1.1/P2 7z v2.0、拖出流式 P1 v1.1、密码本/分卷 P1 v1.1、MCP P2 v2.0；双模式编解码边界、编码自动检测升级 P0、原地解压安全规则、RAR 与 7z P 级调整、壳集成/CLI/MCP 落点；rev3：§3.11 增写前 intent + A §8.4.1 恢复规则 + A1b kill 点、FS 白名单/XFS-ZFS/FAT32 口径对齐 A §8.3/§8.4、流式拖出统一 v1.1、双模式共享 `archive-codec-common`、每算法最优改为目标选择待 S-COD 认证）　相关：[tech-research.md](./tech-research.md)｜[02-architecture.md](./02-architecture.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[06-dual-mode.md](./06-dual-mode.md)｜[07-feature-plan.md](./07-feature-plan.md)
+- 版本：v2.0 rev4（2026-12-31，评审修订；rev4：虚拟拖放所有权统一 archive-platform 平台模块、CPUI 仅触发事件（D-R2-17）；第二轮 rev2：按第二轮分析员证据与 00/01/06/07/08 rev2 对齐功能分档——预览分档、编辑 P1 ZIP v1.1/P2 7z v2.0、拖出流式 P1 v1.1、密码本/分卷 P1 v1.1、MCP P2 v2.0；双模式编解码边界、编码自动检测升级 P0、原地解压安全规则、RAR 与 7z P 级调整、壳集成/CLI/MCP 落点；rev3：§3.11 增写前 intent + A §8.4.1 恢复规则 + A1b kill 点、FS 白名单/XFS-ZFS/FAT32 口径对齐 A §8.3/§8.4、流式拖出统一 v1.1、双模式共享 `archive-codec-common`、每算法最优改为目标选择待 S-COD 认证）　相关：[tech-research.md](./tech-research.md)｜[02-architecture.md](./02-architecture.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[06-dual-mode.md](./06-dual-mode.md)｜[07-feature-plan.md](./07-feature-plan.md)
 - v2.0 变更摘要：① §1.1 编解码边界改为双模式（HP/PR）并指向 06 §4/§7；② RAR 只读升 P0（S-10 或路径 2）；③ §3.7 密码本 P1（v1.1；OS keychain，默认关闭）；④ §3.8 预览分档（文本/hex P0 v0.3；图片 P1 v1.1；媒体元数据 P2 v2.0）；⑤ 新增 §3.9 编辑安全、§3.10 拖出/系统打开安全、§3.11 原地解压安全（v1.1 仅实验 PoC，GA 门槛 v2.0）、§3.12 编码检测与名称隐私；⑥ §4 ZIP 编码 v0.3 自动检测；⑦ §5 壳集成/拖出/单实例更新；⑧ §5.1 双模式分发与 PR 能力表；rev2：版本分档对齐 01/07（编辑 P1 v1.1/P2 v2.0、MCP P2 v2.0），并吸收 GS 系列与 A §8 安全不变量。
 - 证据：库版本/许可的逐条来源见 [tech-research.md](./tech-research.md) §2、§6（访问日期 2026-12-29/30）；本文只引用结论与设计影响。未实测项以 **[待验证]** 标注。
 
@@ -275,7 +275,7 @@ pub trait FileSystem {
   - **macOS**：v0.3 `CFBundleDocumentTypes` + `NSServices`（服务菜单）+ `application:openFile:`/Open with/Dock drop 接收（CPUI SingleInstance 覆盖度 S-Shell-1 验证）；v1.0 Finder 扩展（Quick Actions；HP 构建用 Swift/ObjC shim，PR 保留 Services 级可用性）；`NSFilePromise` 仅拖出（v1.0）。
   - **Linux**：v0.3 `.desktop` MIME 关联 + Actions（自定义动词，`Exec=` 用参数数组）；AppImage 与 deb 的关联安装差异；无 root 写入 `~/.local/share`；不提供 Nautilus/Dolphin 原生扩展（P2）。
 - **拖出缓存**：`<cache>/dragout/<session>/<task_id>/`（`dirs::cache_dir`/系统临时目录下自有命名空间；S-4 校准）；默认配额 1 GiB（可配 256 MiB–8 GiB）；LRU + 退出清理 + 配额提示；磁盘空间检查；与媒体"系统打开"缓存共用管理器（§3.10、07 §3.5）。
-- **拖放流式（v1.1 Win / v1.1 macOS；v1.0 只交付缓存拖出）**：OS 拖放源实现（Windows `IDataObject`+`IStream`；macOS `NSFilePromiseProvider`）位于 `apps/desktop-cpui` 平台模块，数据读取由 `archive-app::dragout::open_stream` 提供；Linux 仅缓存（无标准虚拟文件拖放协议）。
+- **拖放流式（v1.1 Win / v1.1 macOS；v1.0 只交付缓存拖出）**：OS 拖放源实现（Windows `IDataObject`+`IStream`；macOS `NSFilePromise`）**归属 `archive-platform` 的 `-win`/`-macos` 平台模块（`virtual_drag`）**；`desktop-cpui` 仅提供拖放触发、进度与取消 UI 事件，不承载拖放源；数据读取由 `archive-app::dragout::open_stream` 提供；若 SPIKE-DRAG-1 判定上游 CPUI 提供 `DragOut::virtual_files` 更优，须在 03/07/08 三处同步改口径后再实施（默认所有权 = `archive-platform`）。Linux 仅缓存（无标准虚拟文件拖放协议）。
 - **打开文件（默认程序）**：`opener` crate（许可待核）。
 - **单实例**：`cpui-desktop` SingleInstance（0.4.3，lib.rs 明确 Windows/macOS）；若 S-5 显示不满足文件关联/Services/菜单打开，应用层另做单实例转发（命令行参数经本地 IPC 交给运行中的 GUI；v0.3 起 P0，AC-F-Shell-1/2）；壳扩展/动词以独立进程 `desktop-cpui --extract …` 或由单实例转发，命令参数数组化、不经 shell（07 §3.3）。
 

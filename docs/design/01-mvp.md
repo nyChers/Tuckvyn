@@ -1,6 +1,6 @@
-# 01 · 范围、优先级与验收标准（v2.0 rev3）
+# 01 · 范围、优先级与验收标准（v2.0 rev4）
 
-- 版本：v2.0 rev3（2026-12-31，第二轮 + reviewer-r2 修订：双模式、功能优先级按 B r2 证据修正、AI 路线）　相关：[00-prd.md](./00-prd.md)｜[02-architecture.md](./02-architecture.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[05-roadmap-and-testing.md](./05-roadmap-and-testing.md)｜[06-dual-mode.md](./06-dual-mode.md)｜[07-feature-plan.md](./07-feature-plan.md)｜[08-ai-delivery-plan.md](./08-ai-delivery-plan.md)
+- 版本：v2.0 rev4（2026-12-31，第二轮 + reviewer-r2 修订（rev4 仅 D-R2-15..18 旧口径清理）：双模式、功能优先级按 B r2 证据修正、AI 路线）　相关：[00-prd.md](./00-prd.md)｜[02-architecture.md](./02-architecture.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[05-roadmap-and-testing.md](./05-roadmap-and-testing.md)｜[06-dual-mode.md](./06-dual-mode.md)｜[07-feature-plan.md](./07-feature-plan.md)｜[08-ai-delivery-plan.md](./08-ai-delivery-plan.md)
 - 原则：**先窄而正确，再宽**（v0.1 的窄范围见 §2.1.1）；产品优先级"P0"自 v2.0 起重定义为 **v1.0 必须交付**，不再等同于 v0.1 的 MVP 子集。功能细节、平台路径与风险见 07；版本与工作量见 08。**rev2 起 P0 = 经证据验证的日常基线**（标配项追平；付费差异点/未量化需求项移入 P1/P2，见 07 §0/§1）。
 
 ## 0. v2.0 修订摘要（冲突处以本节与 06/07/08 为准）

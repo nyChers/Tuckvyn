@@ -1,6 +1,6 @@
 # 08 · 版本迭代路线图与 AI 主导实现的工作量、日历与 token 预算
 
-> 版本：v2.0 rev3（2026-12-31，评审修订）· 状态：第二轮设计，待评审 · 关联：05（旧里程碑/人日口径，本文取代其排期部分）、06、07、01 §2、REVIEW
+> 版本：v2.0 rev4（2026-12-31，评审修订；rev4 仅 D-R2-15..18 口径同步）· 状态：第二轮设计，待评审 · 关联：05（旧里程碑/人日口径，本文取代其排期部分）、06、07、01 §2、REVIEW
 > **重要声明：本文所有数字是估算，不是承诺。** 估算基于 2026-12-31 的依赖版本与团队假设；每个版本在检查点（§5）用实测数据重估，超支按 §6 处理。
 > **rev2（按 analyst-b-r2《feature-demand-and-rust-ecosystem.md》，commit 89fdeac）**：把需求证据弱的项目从 v1.0 移出——图片/媒体预览、包内直接编辑、流式"无临时文件"拖出、分卷读写、SFX 读、MCP、便携版、密码本、哈希清单、有限修复——目标版本改为 v1.1/v2.0（详见 07 §2 与 §6）；v1.0 只保留**标配基线**（核心归档、右键、智能解压、编码、拖出缓存基线、测试、深色/高 DPI、CLI、安全默认、双模式）。因此 v1.0 AI 活跃工时由 826 h 下调为 **652 h**（v1.1 110→208 h，v2.0 增 7z 编辑/修复/MCP/SFX 等 → v2.0 累计 1,123 h）。数字重排见 §0/§1/§2/§3/§4/§6/§7/§8。
 > **rev3（评审员 R2 首轮 D-R2-04/06/07/09 修订）**：补 shell 增强 WBS（K-0.5-05 Win11 Sparse MSIX+IExplorerCommand 18 h、K-0.5-06 macOS Finder 扩展 10 h，共 28 h，随 v1.0 GA 交付）与 Spike 行（K-0.1-15 SPIKE-COD-0 3 h；K-0.2-09 SPIKE-EDIT-7Z 6 h + SPIKE-DRAG-1 8 h）；v0.1 298→301 h、v0.2 114→128 h、v0.5 70→98 h，**v1.0 由 652 h → 697 h**（v1.1 905、v2.0 1168），三档日历与 token 预算同步重算；token 每小时口径改为 **2.15M 输入 / 0.19M 输出**（1.5M×1.43、0.135M×1.43）；K-1.1-02 已注明固实包图片预览约束（DB-R2-04）。所有数字为估算，不是承诺。
@@ -128,7 +128,7 @@
 | K-1.1-01 | v1.1 | archive-inplace | F-18 低磁盘原地解压 ZIP/TAR **实验 PoC**（独立 feature `lowspace-poc`、默认不含；独立模块/profile 内 journal+OS 身份绑定/check/UI/二次确认/restore/kill-point）；不承诺 GA | 48 |
 | K-1.1-02 | v1.1 | app/desktop-cpui | F-02 图片预览（PNG/JPEG/GIF 首帧/WebP/BMP，白名单、像素/内存限额、worker、CPUI 纹理；K-8）+ 文本/hex 查看器打磨；**固实 7z/RAR 图片预览需整块解压**：按 07 §3.1 预算/耗时评估，默认不预览或明示约束+需确认 | 24 |
 | K-1.1-03 | v1.1 | app/format-zip | F-04 ZIP 包内编辑（原子重写、raw-copy、校验、加密、互斥、UI；AC-F-Edit-1..5/7） | 34 |
-| K-1.1-04 | v1.1 | archive-platform-win / -macos | F-05 流式"无临时文件"拖出：Windows `IDataObject`（16）+ macOS `NSFilePromise`（10）；先过 SPIKE-DRAG-1，Linux 保持缓存降级 | 26 |
+| K-1.1-04 | v1.1 | archive-platform-win / -macos | F-05 流式"无临时文件"拖出：Windows `IDataObject`（16）+ macOS `NSFilePromise`（10）；**所有权 = `archive-platform` 的 `-win`/`-macos` `virtual_drag`，CPUI 仅触发/进度/取消事件**；先过 SPIKE-DRAG-1（v0.2 出结论，K-0.2-09），Linux 保持缓存降级 | 26 |
 | K-1.1-05 | v1.1 | format-zip/format | F-09 分卷：读（ZIP/RAR/7z 多卷补齐）（12）+ ZIP 分卷写（8） | 20 |
 | K-1.1-06 | v1.1 | platform/app | F-14 便携版 Windows zip（8）+ F-16 哈希清单/粘贴比对/导出（6）+ F-15 密码本（OS keychain，默认关）（10） | 24 |
 | K-1.1-07 | v1.1 | 平台 | 壳层兼容性修复、beta 反馈修复 | 12 |

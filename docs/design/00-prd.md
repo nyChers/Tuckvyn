@@ -1,6 +1,6 @@
 # 00 · PRD：跨平台桌面压缩工具（内部代号 Kestrel）
 
-- 版本：v2.0 rev3（2026-12-31，第二轮设计 + reviewer-r2 评审修订：双模式、功能优先级按 B r2 证据修正、版本路线与 AI 工作量；取代 v1.x 冲突口径）　状态：设计 v2.0 rev3，待评审
+- 版本：v2.0 rev4（2026-12-31，第二轮设计 + reviewer-r2 评审修订：双模式、功能优先级按 B r2 证据修正、版本路线与 AI 工作量；rev4 修 D-R2-15..18 旧口径残留）　状态：设计 v2.0 rev4，待评审
 - 上游输入：用户需求与澄清（Rust + CPUI、替代 Bandizip、纯 Rust 优先、先研究不实现）；分析员 A r2《hatchzip-analysis.md》（`docs/analysis-a`，commit 8776785）；分析员 B r2《feature-demand-and-rust-ecosystem.md》（`docs/analysis-b`，commit 89fdeac/dcf2ffb）；预研 [tech-research.md](./tech-research.md)。评审意见见 [analysis-review.md](./analysis-review.md) 与 [REVISION.md](./REVISION.md) §9。
 - 相关文档：[01-mvp.md](./01-mvp.md)（范围与验收）｜[02-architecture.md](./02-architecture.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[05-roadmap-and-testing.md](./05-roadmap-and-testing.md)｜[06-dual-mode.md](./06-dual-mode.md)（双模式）｜[07-feature-plan.md](./07-feature-plan.md)（功能优先级）｜[08-ai-delivery-plan.md](./08-ai-delivery-plan.md)（AI 交付计划）｜[REVISION.md](./REVISION.md)
 - 证据标记：**[A]** 一手/已核（含本轮复抓，含访问日期 2026-12-29/30）；**[B]** 官方仓库元数据或分析员二级核验；**[假设]** 待验证，写明验证方式；**[待验证]** 已知缺口。
@@ -8,7 +8,11 @@
 ---
 
 ## 0. v2.0 修订摘要（2026-12-31，冲突处以本节与新文档为准）
-> **rev2（按 analyst-b-r2 证据 + 08 rev2）**：功能分档回归证据——v1.0 = 日常基线（Shell 右键、智能解压、编码、拖出缓存、测试、深色/高DPI、MOTW、批量、CLI、双模式）；图片预览、包内编辑、流式无临时文件拖出、分卷、SFX 读、MCP、便携、密码本、哈希清单、有限修复 → P1/P2 的 v1.1/v2.0。v1.0 估算 826→**652 h**，日历低/中/高 13.5 / 17.0 / 24.0 周（08 §2.8/§3）。标配项不包装为差异化（B r2 §2.0/§9.2）；低磁盘原地解压口径同第 5 条（v1.1 仅实验 PoC，GA v2.0）。`n> **rev3（reviewer-r2 D-R2-01..14 + A/B r2 复核）**：v1.0 由 652 h 上调为 **697 h**（补 Shell 增强 WBS 28 h、Spike 17 h），日历低/中/高 **14.0 / 18.0 / 25.0 周**；v2.0 累计 **1,168 h / 中档 29.5 周**（08 rev3）。纯 Rust 默认改为**条件目标**（06 §5.3：最快 v1.3、否则 v2.0 评估；未达标保持 HP 默认，不设新日期）。低磁盘原地解压：写前 intent + rename 后/journal 前崩溃恢复补记规则、FS 白名单收窄为 NTFS/APFS/ext4/btrfs（XFS/ZFS 须先纳入 S-14 矩阵；FAT32/exFAT 拒绝理由=分配单元/元数据/崩溃一致性未验证）（03 §3.11、07 §3.6）。
+> **rev2（按 analyst-b-r2 证据 + 08 rev2）**：功能分档回归证据——v1.0 = 日常基线（Shell 右键、智能解压、编码、拖出缓存、测试、深色/高DPI、MOTW、批量、CLI、双模式）；图片预览、包内编辑、流式无临时文件拖出、分卷、SFX 读、MCP、便携、密码本、哈希清单、有限修复 → P1/P2 的 v1.1/v2.0。v1.0 估算 826→**652 h**，日历低/中/高 13.5 / 17.0 / 24.0 周（08 §2.8/§3）。标配项不包装为差异化（B r2 §2.0/§9.2）；低磁盘原地解压口径同第 5 条（v1.1 仅实验 PoC，GA v2.0）。
+
+> **rev3（reviewer-r2 D-R2-01..14 + A/B r2 复核）**：v1.0 由 652 h 上调为 **697 h**（补 Shell 增强 WBS 28 h、Spike 17 h），日历低/中/高 **14.0 / 18.0 / 25.0 周**；v2.0 累计 **1,168 h / 中档 29.5 周**（08 rev3）。纯 Rust 默认改为**条件目标**（06 §5.3：最快 v1.3、否则 v2.0 评估；未达标保持 HP 默认，不设新日期）。低磁盘原地解压：写前 intent + rename 后/journal 前崩溃恢复补记规则、FS 白名单收窄为 NTFS/APFS/ext4/btrfs（XFS/ZFS 须先纳入 S-14 矩阵；FAT32/exFAT 拒绝理由=分配单元/元数据/崩溃一致性未验证）（03 §3.11、07 §3.6）。
+
+> **rev4（reviewer-r2 复审 D-R2-15..18）**：仅旧口径清理——00 §3.3 分卷/SFX/有限修复版本对齐 07/08；H5 对齐 H10/06 C-1；H12 SPIKE 改 v0.2；02:181 密码本 v1.1；03/07/08 虚拟拖放所有权统一 archive-platform；见 REVISION §9.6。
 
 1. **双模式**：新增 [06-dual-mode.md](./06-dual-mode.md)。默认发布 = **高性能模式（HP）**：每个算法按目标选择实现（待 S-COD 认证），含 C 编解码库（Deflate→libdeflate、Zstd→zstd C 等）；**纯 Rust 模式（PR）**为同代码库的一等构建变体（零第三方 C/C++ 编解码），自 v0.3 起公开推荐给合规/审计场景；收敛目标为纯 Rust 成为默认（**条件目标**，门槛见 06 §5；G1–G4 证据 rev2 更新：sirocco/libdeflate_nrp 新候选、zstd+rust-backend 预发布≈C、C-2 存疑；最快 v1.3、否则 v2.0 评估；到 v2.0 仍未达标则 HP 保持默认、PR 为可选变体，不设新日期；预发布路径通过许可/审计/fuzz 可提前开 PR Zstd 读写）。旧"默认构建唯一 C 后端 zstd-sys / pure-rust 档仅关闭 zstd"**作废**（H7、01 §2/AC-P-01、02 §2.1、03 §1.1、04 §2/§3、05 §4.6 已同步修订）。
 2. **包内直接编辑：P1 差异化（rev2；不阻塞 v1.0）**：ZIP v1.1、7z v2.0；实现=原子重写（读旧包→同目录临时新包→校验→fsync→原子替换），**不是**原包字节就地修改；RAR 仍只读。证据（B r2 §2.3）：Bandizip 仅 ZIP/ZIPX（Pro 能力）、BetterZip $35 属付费差异点；7-Zip 仓库 "modify archive" 14 条中唯一相关 #202 0 评论 → 公开需求信号弱（[推断]）。旧"包内编辑 P2"作废，v2 早期"进入 P0"口径亦由 rev2 取代（见 01 §2、02 §4.3.7、07 §3.4）。
@@ -68,8 +72,8 @@
 
 ### 3.3 明确不追的能力（及理由）
 - **ZIPX 写入**：ZIPX 是 Bandizip/其他工具的多方法 ZIP 扩展，跨工具兼容不一致、方法集不稳定；只承诺标准 ZIP 方法集（含标准注册的方法读取），不承诺 ZIPX 写，也不承诺读全部 ZIPX 专有组合。
-- **密码恢复/杀毒**：不做。**损坏压缩包修复**：不做"数据恢复"（加密/压缩流内损坏不可恢复），只做 v1.1 有限结构修复（ZIP 重建中央目录/EOCD，raw-copy 未损条目；7z 恢复记录修复视上游能力 P2）；`测试 + CRC/哈希校验 + 损坏条目报告` 自 v0.3 起为 P0，不再是"替代品"而是基础能力。
-- **40+/200+ 格式**：每增一格式是一份解析器攻击面与维护成本；**v1.0 聚焦 ZIP、TAR（tar.gz/xz/bz2/zst 读写）、单流（.gz/.bz2/.xz/.zst 读，.gz 写；其余写 v1.x）、7z（单卷）、RAR 只读（rars 过 S-10）**；lz4 读 v0.3；SFX 读 v0.5；分卷读 v0.3–v0.4、ZIP 分卷写 v0.4；7z 分卷写 v1.1；其他格式不做/P2 评估。
+- **密码恢复/杀毒**：不做。**损坏压缩包修复**：不做"数据恢复"（加密/压缩流内损坏不可恢复），只做 v2.0 有限结构修复（ZIP 重建中央目录/EOCD，raw-copy 未损条目；7z 恢复记录修复视上游能力 P2）；`测试 + CRC/哈希校验 + 损坏条目报告` 自 v0.3 起为 P0，不再是"替代品"而是基础能力。
+- **40+/200+ 格式**：每增一格式是一份解析器攻击面与维护成本；**v1.0 聚焦 ZIP、TAR（tar.gz/xz/bz2/zst 读写）、单流（.gz/.bz2/.xz/.zst 读，.gz 写；其余写 v1.x）、7z（单卷）、RAR 只读（rars 过 S-10）**；lz4 读 v0.3（随核心）；**SFX 读 v2.0；分卷读（ZIP/RAR/7z 多卷）与 ZIP 分卷写 v1.1；7z 分卷写 v1.2 仅评估**；其他格式不做/P2 评估（与 07 F-09/F-10、08 K-2.0-05、01 §2 一致）。
 - **RAR 写入**：不进 P0/P1/P2（成熟度 + 专有算法法务评估；见 03 §2、04 §5）。
 - **移动端、云同步、AI 聊天式操作**：超出桌面归档器范围。
 - **RAR 包内编辑、SFX 创建（v1.x 不做）、Linux 无临时文件拖出、视频/音频解码播放**：不做/降级（07 §2.1）。
@@ -103,14 +107,14 @@
 | H2 | CPUI 可承载 100k 行列表、三平台拖入/拖出、文件对话框、中文 IME | CPUI 0.4.3 API 与修复记录[A]；无实测 | S-1..S-6（v0.1） |
 | H3 | `sevenz-rust2` 0.30 读写与 7-Zip 26.06/Bandizip 8.03 互读满足 P0 条件目标（LZMA2 + AES-256，含固实；加密头/多卷/恢复记录不承诺） | 文档/README[B]，未实测 | S-9（v0.1）；**S-9 未通过则 7z 写入相关 P0 场景降为 P1/已知限制** |
 | H4 | `rars` 0.13.6 读取可进入 P1 默认构建：①与 UnRAR 对照 ≥99% 归档零静默错误/无 panic（语料 N≥300，05 §4）②crate 与仓库 LICENSE 文本一致、依赖树无 UnRAR 派生、`default-features=false` 不含 `write` ③`cargo tree` 无 C/C++ 构建依赖 ④法务对 RAR 专有算法与分发书面签署意见；通过前不得称"纯 Rust RAR 读取" | 自述[B]，未实测；四门槛为设计裁决 | S-10（v0.2 前）；任一未过转路径 2（`unrar` opt-in 独立组件；**默认分发 = 默认构建二进制 + 默认安装流程，默认不安装任何 UnRAR 派生组件**；若随安装器提供须默认不勾选、用户显式选择、随附 UnRAR 许可/restriction 文本与 SBOM 分项、法务签字；法务否决路径 2 → 回产品层重议"替代 Bandizip"目标），不得静默砍掉 RAR 读取 |
-| H5 | 纯 Rust / C 后端性能均达 05 §4 目标；**纯 Rust 各算法最终达 C 最优的 G 表门槛（06 §5.2，Zstd 编码是最大缺口）** | 部分有官方自述（lzma-rust2、libbz2-rs-sys、zlib-rs），Zstd 纯 Rust 明显落后（ruzstd 1.4–3.5× 慢；libzstd-rs 编码器 2027 Q1 路线图）；[待验证] | S-COD-1..6（05 §2、06 §9）；CP-5 季度复测 |
+| H5 | 纯 Rust / C 后端性能均达 05 §4 目标；**纯 Rust 各算法最终达 C 最优的 G 表门槛（06 §5.2，Zstd 编码是最大缺口）** | 部分有官方自述（lzma-rust2、libbz2-rs-sys、zlib-rs）；Zstd 纯 Rust 解码 ruzstd 自述 1.4–3.5× 慢（A 级），但候选 `zstd 0.14.6 + rust-backend`（=`libzstd-rs-sys` 0.0.1-prerelease.2）dashboard 压缩 cycles 0.98–1.01×、解压 1.03–1.09×（≈C，A 级未复核；编码侧清理未完成、预发布）；`zstd-rs` 0.1.0 自述慢 1.5–2.3× 保留观察；「2027 Q1 路线图」无一手核实（与 H10、06 §5.2 C-1 一致）；[待验证] | S-COD-1..6（06 §2.3、06 §5.2/§9；v0.2 首轮）；CP-4 年度/季度复测 |
 | H6 | cargo-packager + 签名/公证三平台可交付（Win11 右键需 Sparse MSIX，另验证） | 文档[A]；未实测 | S-13、S-5（v0.1/v1.0） |
 | H7 | **双模式**：HP 默认构建含 libdeflate（MIT）、zstd C（BSD-3）、按 S-COD 判定可能含 brotli C（MIT）/lz4 C（BSD-2），LZMA/XZ、BZip2、AES 两模式均为纯 Rust（lzma-rust2、libbz2-rs-sys、RustCrypto）；PR 构建零第三方 C/C++ 编解码；两模式许可与交叉编译成本可接受（06 §7） | 许可宽松[A]；bzip2 后端已核对[A]；C 库体积增量与 S-COD 实测未做[待验证] | S-11/S-COD-0..6；许可法务确认（bzip2-1.0.6 NOTICE） |
 | H8 | "更广格式"不是用户迁移首因 | 无证据 | H1 访谈中一并验证 |
 | H9 | 存在对"零 C 编解码、可复现构建"构建的真实需求（合规/审计/嵌入式/供应链敏感用户），足以支撑 PR 变体长期维护 | [推断]；Ziplyn/HatchZip 等 Rust 工具未提供双模式；B 调研中的供应链/纯 Rust 讨论为间接信号 | CP-4 看 PR 构建下载占比与 issue；不作为 v1.0 阻塞 |
 | H10 | 纯 Rust 在 Zstd 编码上 2027 年前不能达 C 90%——**rev2 改为待验证**：libzstd-rs-sys 预发布（2026-06-01 公告）官方 dashboard 压缩 cycles 0.98–1.01×（≈C），但编码侧清理未完成、预发布；2027 Q1 路线图无一手核实 | ruzstd 自述 + Trifecta dashboard（2026-12-19 快照，A 级未复核） | S-COD-2 直接测 zstd 0.14.6 + rust-backend（编+解，参照 zstd 1.6.0）；发布版+许可+审计+fuzz 前不 GA |
 | H11 | 低磁盘原地解压（HatchZip 式）有真实但小众的高风险需求，且可以做到可接受的崩溃一致性 | HatchZip 4.3k star/社区传播、9 条安全公告 6 条与 in-place/sidecar/截断相关[A]；崩溃一致性门槛未验证 | S-14 设计/安全评审 + A1–A12；v1.1 仅实验 PoC；不达标则 v1.1 不提供实验开关且永久不做（GA 门槛 v2.0） |
-| H12 | Windows IDataObject 虚拟文件拖出与 macOS NSFilePromise 拖出可行（无临时文件），Linux 不可行 | 机制为公开 OS API[A]；CPUI 0.4.3 无此 API[B]；实现成本未验证 | SPIKE-DRAG-1（v0.4 前，v1.1 交付；P1 不阻塞 v1.0）；不达标则保留缓存拖出并在文档说明 |
+| H12 | Windows IDataObject 虚拟文件拖出与 macOS NSFilePromise 拖出可行（无临时文件），Linux 不可行 | 机制为公开 OS API[A]；CPUI 0.4.3 无此 API[B]；实现成本未验证 | SPIKE-DRAG-1（v0.2 出结论，K-0.2-09；v1.1 交付；P1 不阻塞 v1.0）；不达标则保留缓存拖出并在文档说明 |
 
 ## 7. 范围边界摘要（详见 01-mvp）
 

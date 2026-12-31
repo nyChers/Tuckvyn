@@ -1,6 +1,6 @@
-# 02 · 总体架构（v2.0 rev3）
+# 02 · 总体架构（v2.0 rev4）
 
-- 版本：v2.0 rev3（2026-12-31，评审修订；第二轮：双模式 codec 端口、并行数据流、编辑/预览/拖出/原地解压、编码检测、壳集成与 MCP 的架构落点；rev2：按第二轮分析员证据与 00/01/06/07/08 rev2 对齐功能分档版本——编辑 P1 v1.1/P2 v2.0、MCP P2 v2.0、预览分档、拖出流式 P1 v1.1；rev3：共享纯 Rust 实现抽为 `archive-codec-common`（HP/PR 同源）、macOS 流式改 v1.1、每算法最优改目标选择待 S-COD 认证）
+- 版本：v2.0 rev4（2026-12-31，评审修订；rev4：密码本 v1.1、虚拟拖放所有权统一 archive-platform（D-R2-15..17）；第二轮：双模式 codec 端口、并行数据流、编辑/预览/拖出/原地解压、编码检测、壳集成与 MCP 的架构落点；rev2：按第二轮分析员证据与 00/01/06/07/08 rev2 对齐功能分档版本——编辑 P1 v1.1/P2 v2.0、MCP P2 v2.0、预览分档、拖出流式 P1 v1.1；rev3：共享纯 Rust 实现抽为 `archive-codec-common`（HP/PR 同源）、macOS 流式改 v1.1、每算法最优改目标选择待 S-COD 认证）
 - 配套：[00-prd.md](./00-prd.md)｜[01-mvp.md](./01-mvp.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[05-roadmap-and-testing.md](./05-roadmap-and-testing.md)｜[06-dual-mode.md](./06-dual-mode.md)｜[07-feature-plan.md](./07-feature-plan.md)｜[08-ai-delivery-plan.md](./08-ai-delivery-plan.md)
 - 本文所有 trait/struct 为设计契约与签名级说明（非实现代码）；与 06 冲突处，双模式细节以 06 为准；与 07 冲突处，功能流程以 07 为准。
 
@@ -178,7 +178,7 @@ pub enum TaskState { Queued, Running, Cancelling, Done(TaskOutcome), Failed(Task
 ```
 
 - 任务 ID 单调递增；UI 持 `TaskId → 显示模型`。
-- 密码：`PasswordRequired`（含 for_write/hint）→ `resume_with_password(task_id, secret)`；入队即转 `Zeroizing<Vec<u8>>`；不落盘不落日志；"记住在本次会话"仅内存（可选 keychain 密码本 v0.4）。
+- 密码：`PasswordRequired`（含 for_write/hint）→ `resume_with_password(task_id, secret)`；入队即转 `Zeroizing<Vec<u8>>`；不落盘不落日志；"记住在本次会话"仅内存（可选 keychain 密码本 v1.1，F-15 / K-1.1-06）。
 - 调度：交互任务优先；预览/哈希最低；同目标目录任务与同归档编辑互斥（AC-S-08、AC-F-Edit-7）；预览/拖出与编辑并发时编辑使旧包句柄保持有效（重写新包后 rename，旧句柄继续读旧包）——设计说明：编辑提交后新任务需重新打开。
 - 能力门禁在入队前/任务初始化时检查（`CodecCaps`、格式能力、S-9/S-10 开关）；不可用直接返回 `E_UNSUPPORTED_FEATURE` + UI 置灰/说明，不创建任务。
 

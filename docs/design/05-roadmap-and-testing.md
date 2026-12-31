@@ -2,7 +2,7 @@
 
 - 版本：v2.0（2026-12-31）　状态：设计 v2.0，随主设计评审（第二轮）
 - 相关：[00-prd.md](./00-prd.md)｜[01-mvp.md](./01-mvp.md)｜[02-architecture.md](./02-architecture.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[04-tech-selection.md](./04-tech-selection.md)｜**双模式/功能版本/AI 计划：[06-dual-mode.md](./06-dual-mode.md)｜[07-feature-plan.md](./07-feature-plan.md)｜[08-ai-delivery-plan.md](./08-ai-delivery-plan.md)**｜[tech-research.md](./tech-research.md)（Spike 原始条目 §3）
-- 证据标记：**[A]** 一手/已核；**[B]** 仓库自述，未独立复现；**[推断]** 判断；**[待验证]** 未实测。**本文所有日期/人日/性能数字均为计划值或目标值，须由 M0 实测校准；不是既成事实。**
+- 证据标记：**[A]** 一手/已核；**[B]** 仓库自述，未独立复现；**[推断]** 判断；**[待验证]** 未实测。**本文所有日期/人日/性能数字均为计划值或目标值，须由 v0.1/v0.2 Spike 与 S-COD 实测校准；不是既成事实。**
 - 本文不含实现代码。Spike 产出在实现阶段落到 `docs/spikes/`（脚本、样本、数据、结论各一份），本阶段只定义方法与判据。
 
 ---
@@ -23,14 +23,14 @@
 
 ## 2. Spike 清单（S-1..S-13；与 tech-research §3 一致，编号冻结）
 
-> S-1..S-6、S-13 是 CPUI 与交付专项；S-7 平台集成；S-8 安全管道与 CodecProvider 正确性（禁 extract 等；各编码后端的正确性/性能归 S-COD）；S-9 7z（**HP 与 PR 两变体**）；S-10 RAR（**P0 门槛**）；S-11 依赖审计（分变体）；S-12 HP 性能门槛与 PR G 表；**S-COD-0..6 编解码门槛（06 §5，v0.2 起每季度复测）**；S-14 原地解压安全评审（v1.1 仅实验 PoC；GA 复评 v2.0）；S-Shell-1 壳集成（v0.3/v1.0）；SPIKE-EDIT-7Z（7z 编辑，v0.5）；SPIKE-DRAG-1（Windows 流式拖出，v0.4）。**判据为通过线初值；实测数据回填 01/04 与 03 的"待验证"。**
+> S-1..S-6、S-13 是 CPUI 与交付专项；S-7 平台集成；S-8 安全管道与 CodecProvider 正确性（禁 extract 等；各编码后端的正确性/性能归 S-COD）；S-9 7z（**HP 与 PR 两变体**）；S-10 RAR（**P0 门槛**）；S-11 依赖审计（分变体）；S-12 HP 性能门槛与 PR G 表；**S-COD-0..6 编解码门槛（06 §5；v0.1 先做 SPIKE-COD-0、v0.2 首轮复测，此后每季度）**；S-14 原地解压安全评审（v1.1 仅实验 PoC；GA 复评 v2.0）；S-Shell-1 壳集成（v0.3/v1.0）；SPIKE-EDIT-7Z（7z 编辑前置研究，Spike 在 v0.2，实现 v2.0）；SPIKE-DRAG-1（Win/macOS 流式拖出前置研究，Spike 在 v0.2，实现 v1.1）。**判据为通过线初值；实测数据回填 01/04 与 03 的"待验证"。**
 
 | ID | 目的 | 方法要点 | 通过判据 | 失败后果 |
 |---|---|---|---|---|
 | **S-1** | CPUI 三平台构建/启动；大列表/虚拟滚动；高 DPI；CJK 文本 | 空工程引入 `cpui =0.4.3`（及 `cpui-desktop`）；三平台各出一个最小可执行包（S-13 前置）；100k 行 Table/Tree；Win 125/150/200%、macOS Retina、Linux Wayland+X11 | 三平台可构建/启动并显示中文归档列表；100k 行滚动 P99 帧 ≤16.7 ms（目标；参考机见 §4.3），RSS 目标 <200 MB（S-1 校准）；中文无豆腐块/截断；无阻塞级缺陷 | 触发 04 §1.3 T1/T2；退路 egui（2–4 人周，迁移 Spike 校准） |
 | **S-2** | Table/Tree 多选、排序、键盘导航；平台进程行为 | 原型：Ctrl/Shift 范围选择、全选、排序后选中态、键盘操作；中文 IME 输入筛选框；Unix 下写已关闭管道的 SIGPIPE 行为（Rust 默认忽略 → 应用处理写错误 `BrokenPipe` 不崩溃） | 多选/排序/键盘可用；IME 可输入；SIGPIPE/写错误被作为可恢复错误处理、不崩溃 | 多选/排序缺口→应用层模型补（成本≤3 人日）；IME 阻塞→T1 退路 |
 | **S-3** | 拖入与原生文件对话框 | 三平台拖入文件/多文件/非 UTF-8 名；`open_files`/`open_folder`/`save_file`；Linux 无 portal 时的回退 | 三平台拖入与对话框可用；不可用场景有明确 `Unavailable` 与应用内替代（路径输入），无阻塞/崩溃 | 应用内替代方案并如实标注；若拖入在任一平台阻塞→T2 评估退路 |
-| **S-4** | **文件拖出（DragOut）** | 0.4.3 下 `files`/`files_later` 拖到 Explorer/Finder/Nautilus；解压缓存路径；拖放目标在解压中请求（不冻结 UI） | 三平台拖出成功（**缓存拖出是 v0.3 基线**，本地临时文件语义）；`prepare` 不承担长解压；释放后清理临时文件（或由用户设置保留）；缓存配额与 LRU 可配 | **T2b（仅拖出不可用→K-4 降级，不换框架；01 AC-F-12/AC-P-06）**：降级为"解压到临时目录 + 打开"并标注；不承诺虚拟文件拖出；若拖入也不可用才按 T2a 评估退路；流式拖出（v0.4 Win / v1.0 macOS）另由 SPIKE-DRAG-1 验证（07 §3.5） |
+| **S-4** | **文件拖出（DragOut）** | 0.4.3 下 `files`/`files_later` 拖到 Explorer/Finder/Nautilus；解压缓存路径；拖放目标在解压中请求（不冻结 UI） | 三平台拖出成功（**缓存拖出是 v0.3 基线**，本地临时文件语义）；`prepare` 不承担长解压；释放后清理临时文件（或由用户设置保留）；缓存配额与 LRU 可配 | **T2b（仅拖出不可用→K-4 降级，不换框架；01 AC-F-12/AC-P-06）**：降级为"解压到临时目录 + 打开"并标注；不承诺虚拟文件拖出；若拖入也不可用才按 T2a 评估退路；流式拖出（Win/macOS 统一 v1.1）另由 SPIKE-DRAG-1 验证（K-0.2-09，07 §3.5、08） |
 | **S-5** | 壳集成：Windows 右键/关联（Sparse MSIX 或 HKCU verbs）、macOS 文件关联/Quick Actions/Dock 拖放、Linux .desktop | 验证 `cpui-desktop` 能力边界；`open -a`/Dock drop 事件；Windows 11 顶层菜单 | 双击 `.zip`/拖 Dock 能打开目标归档；Windows 右键"解压到…"可出现在顶层菜单（或经典菜单） | 登记为已知缺口并降 P2；不影响 P0 |
 | **S-6** | 无障碍 + 编码体验 | NVDA/VoiceOver/Orca 读 Table 行与选中态；键盘全流程；CPUI 下拉/菜单切换编码（当前编码显示、切 UTF-8/GBK/GB18030/CP437） | 主要任务可仅键盘完成；行名称/选中态可读；编码可显示并切换（AC-F-06b） | T5：评估补丁；仍不行切 Iced |
 | **S-7** | 单实例/跨进程锁/托盘 | `cpui-desktop` 0.4.3 的 SingleInstance/托盘在三平台；GNOME 无托盘扩展；**SingleInstance 在同目标根并发解压时是否可用** | 可选托盘缺失时降级不崩；单实例能阻止两实例同时写同一目标根（或跨进程锁文件方案可行，03 §3.6） | **跨进程文件锁提前到 P0**（AC-S-08）；托盘降级 |
@@ -40,17 +40,17 @@
 | **S-11** | 依赖安全审计（**分变体**） | `cargo-audit`/`cargo-deny` 对锁文件跑；核对 zip 全部 2026 公告修复版本（0545/0548 等）；许可核对（libbz2-rs-sys 的 bzip2-1.0.6 文本、HP 新增 libdeflate MIT/zstd BSD-3、按门槛 brotli MIT/lz4 BSD-2/liblzma、CPUI NOTICE）；**crate 断言与 feature 断言两组，HP 与 PR 各跑**（§4.6）；**`cargo tree -d` 期望输出归档**（含 `lzma-rust2` 0.26.x 与 0.27.x 并存：zip 9.10.1 `deflate`/`lzma` 依赖 `^0.26`，`sevenz-rust2` 直锁 0.27，见 04 §3 注）；SBOM 工具（分变体） | 0 个 unpatched high/critical；许可白名单通过；`unrar` 不在默认树；**PR 树无任何 C 编解码 crate（AC-P-01 白名单 06 §7.3）**；SBOM 双变体生成；两组断言通过且 `cargo tree -d` 与期望输出一致 | 阻断发布，降级/替换依赖；补丁版本升级 |
 | **S-12** | 性能基线（**HP 相对竞品；PR 记录 G 表**） | ZIP/7z 压缩与解压吞吐、CPU、RSS、取消延迟（1 GiB 数据集）对比 **7-Zip 26.06 CLI 单线程（`-mmt=1`，`a` 与 `x` 均显式指定）= 主门槛**（HP 变体）；Bandizip 8.03（参考）/NanaZip（可选）/7-Zip 多线程默认（仅对照，不设门槛）；PR 变体跑同一协议，逐算法填 06 §5 的 G 表（差距登记、不设绝对门槛）；协议见 §4.3 | HP：**绝对下限与相对门槛须同时满足**：解压吞吐 ≥150 MB/s **且** ≥7-Zip 单线程 70%；压缩吞吐 ≥30 MB/s **且** ≥7-Zip 单线程 60%；每项标注子集；取消 ≤200 ms（目标）；峰值 RSS 可控；100k 列表 ≤1.5 s（S-1 校准）。PR：每算法有实测吞吐/压缩比/RSS，与 06 门槛比较并注明达标/差距 | HP 未达：书面豁免入 §6 风险，必要时优化或按 06 §4 换实现（不得悄悄改阈值，变更走 REVISION）；PR 未达：不阻断发布，登记差距并在"关于"页标注（不承诺与 HP 同性能） |
 | **S-13** | 打包与签名/公证 | `cargo-packager` 产物在干净虚拟机安装/启动；macOS 公证；Windows 签名/SmartScreen；Linux glibc 2.28 构建（**AlmaLinux 8 为主基线**；Debian 10 仅兼容验证）；最低支持系统冒烟（Win10 22H2、macOS 13、Ubuntu 24.04）；**HP 与 PR 两变体各出一包** | 三平台安装包（两变体）可启动并完成"打开+解压+创建 ZIP"冒烟；卸载干净；Linux 在 glibc 2.28 运行；Win10 22H2 与 macOS 13 冒烟通过（矩阵见 §4.2） | 改用各平台原生打包脚本；不阻塞架构，但阻塞 GA |
-| **S-COD-0** | `CodecProvider` 端口与 `zip` raw/最小 fork | M0：在 `archive-codec` 端口两侧各接一个实现（HP libdeflate/zstd C；PR zlib-rs/ruzstd），跑同一 conformance 套件；核实 `zip` 9.10.1 的 raw 读写入口能否注入压缩/解压实现，不足则评估最小 fork 成本（06 §3/§9） | 两变体跑同一 conformance 套件绿（解压字节一致、损坏样本报错一致）；zip raw 路径可用于 HP 与 PR；fork 范围/成本有结论 | 调整端口/容器封装；fork 作为 v0.1 关键路径（+5–15 h，08 缓冲）；不得绕开端口在容器内直接调 C |
+| **S-COD-0** | `CodecProvider` 端口与 `zip` raw/最小 fork | v0.1（K-0.1-15）：在 `archive-codec` 端口两侧各接一个实现（HP libdeflate/zstd C；PR zlib-rs/ruzstd），跑同一 conformance 套件；核实 `zip` 9.10.1 的 raw 读写入口能否注入压缩/解压实现，不足则评估最小 fork 成本（06 §3/§9）；并跑特性组合断言：`zip` 9.10.1 `default-features=false` + `zstd-rs`、`sevenz-rust2` `zstd = dep:zstd`、PR 侧 `zstd 0.14.6 + rust-backend` 的编译/能力（DB-R2-14，06 §2.3/§8） | 两变体跑同一 conformance 套件绿（解压字节一致、损坏样本报错一致）；zip raw 路径可用于 HP 与 PR；fork 范围/成本有结论 | 调整端口/容器封装；fork 作为 v0.1 关键路径（+5–15 h，08 缓冲）；不得绕开端口在容器内直接调 C |
 | **S-COD-1** | Deflate：libdeflate vs zlib-rs（门槛 G2） | 同机同数据（文本/日志、已压缩媒体、随机）跑压缩 level 1/6/9 与解压；同一 harness；HP 默认 libdeflate；PR zlib-rs | HP libdeflate 达标（≥7-Zip 单线程 60%/70%，S-12）；PR zlib-rs 默认级别 ≤ libdeflate 的 100%（G2 期望 ≥90%，未达登记差距）；解压若 zlib-rs 更快则 HP 解压也用它（S-COD-1 备选） | HP 维持 libdeflate；PR 不改实现，登记 G 表差距；zopfli 仅 P2 |
-| **S-COD-2** | Zstd：C vs ruzstd / libzstd-rs（G4） | 季度复测 ruzstd 0.9.1 读性能；`libzstd-rs` 0.1（2026-05 首发，路线图 2027 Q1）出 0.2/0.3 后复测；写仅 HP | PR 读 ≥ C 的 90%（G4 读门槛）；PR 写达到 G4 写门槛前关闭 zstd 写；libzstd-rs 未满足前不入表 | PR 继续 ruzstd 读 + 写关闭（能力门禁显示）；不改 R0–R2 范围 |
+| **S-COD-2** | Zstd 压缩/解压：C 参照 vs ruzstd / `zstd 0.14.6 + rust-backend`（=libzstd-rs-sys 预发布） / zstd-rs（G3/G4） | 同机测 ruzstd 0.9.1 读性能、候选 `zstd + rust-backend` 编+解吞吐与压缩率（参照 zstd 1.6.0）；覆盖 `zip` 9.10.1 `default-features=false` + `zstd-rs`、`sevenz-rust2` `zstd = dep:zstd`、`zstd + rust-backend` 特性组合（DB-R2-14，06 §8）；`zstd-rs` 0.1.0 仅观察；「2027 Q1」为未核实自述，不作承诺 | G3 解压 ≥95%、G4 压缩 ≥90%（level 9 ≥85%）；达标且候选发布版+许可/审计/fuzz 通过 → PR 开放 `zstd_encode`；未达 → PR 维持只读 | PR 继续 ruzstd 读 + 写关闭（能力门禁显示）；不改 R0–R2 范围 |
 | **S-COD-3** | LZMA/LZMA2/XZ：lzma-rust2 vs liblzma（G5–G6） | 同数据跑 7z LZMA2 与 tar.xz，level 0–9；对比 C liblzma | lzma-rust2 两模式；PR 解码 ≥ liblzma 的 100%（G5）且压缩 level 4–9 ≥95%（G6）；HP 未达 100% 则解压切 liblzma（C，0BSD 兼容，06 §4） | HP 按门槛切 liblzma（许可/体积评审）；PR 登记差距；不改变 zstd 口径 |
 | **S-COD-4** | LZ4：lz4_flex vs C lz4（G8–G9） | 单流 .lz4 与 tar.lz4 读/写（PR 读 P0 起）；对比 C lz4 1.28.1 | PR lz4_flex 解码/编码 ≥ C 的 90%（G8/G9）；HP 若 C 快 >10% 且许可/体积可接受则切 lz4（BSD-2） | HP 切 C lz4（需 06 §7 许可/体积核对）；PR 登记差距 |
 | **S-COD-5** | Brotli 与 AES（G10–G11） | Brotli q5/q9 压缩、解码 vs C brotli；AES-256 CTR/CBC（含 HMAC/KDF）vs OpenSSL AES-NI | Brotli 两模式 ≥ C 的 90%（G10）；AES ≥90% 且 ≥1.5 GB/s（G11 参考机）；HP 不达标项按 06 §4 切 C（brotli-sys MIT）/评估 OpenSSL 绑定（需许可与体积评审，PR 不换） | HP 切 C brotli / 评估 OpenSSL（评审）；PR 登记差距；AES 两模式同实现 |
 | **S-COD-6** | 体积与构建（G12） | 两变体 release 包体积、构建时间、CI 产物；HP 增量 ≤3.5 MB 目标；PR 构建无隐藏 C 编译（`cargo tree` + `cc` 调用审计） | HP 增量体积 ≤3.5 MB（超则评估裁剪/说明）；PR 构建零 C/C++ 编解码编译；两变体 CI 时长可接受 | 裁剪/说明；PR 无 C 断言失败即阻断（AC-P-01） |
-| **S-14** | 原地解压（低磁盘模式）安全评审（v1.1 仅实验 PoC；GA 复评 v2.0） | 设计/安全评审（G1–G12 威胁模型：sidecar 不可信、part 链接、折叠名、覆盖、崩溃窗口）+ kill-point 矩阵（写 part→flush→读回校验→rename→fsync 目录→原子 journal→fsync→truncate→删归档 每步 kill -9 + 断电/拔盘模拟 + 磁盘满 + 取消）+ 100 归档逐字节一致 + restore 验证 + 峰值预测不低估（过报 ≤10% 初值）；拒绝条件测试（先拒绝清单：加密/链接/覆盖/跨盘/网络盘/云同步/分卷/压缩 tar/solid 7z/RAR/SFX/FAT32/exFAT/折叠名/保留名） | 全部通过（A1–A12）；`recover` 三选一不静默删数据；归档在任何失败点可 restore 为普通归档；不满足卷不提供入口 | 未过则 v1.1 不提供实验开关（砍掉）且永久不做；v2.0 才可能 GA；不影响 v1.0（07 §3.6/03 §3.11） |
+| **S-14** | 原地解压（低磁盘模式）安全评审（v1.1 仅实验 PoC；GA 复评 v2.0） | 设计/安全评审（G1–G12 威胁模型：sidecar 不可信、part 链接、折叠名、覆盖、崩溃窗口）+ kill-point 矩阵（**intent 写前/写一半/落盘→写 part→flush/fsync→读回校验→rename 后→fsync 目录→原子 journal 写前/写一半→fsync journal→truncate→fsync 归档→删归档** 每步 kill -9 + 断电/拔盘模拟 + 磁盘满 + 取消）+ 100 归档逐字节一致 + restore 验证 + 峰值预测不低估（过报 ≤10% 初值）；拒绝条件测试（先拒绝清单：加密/链接/覆盖/跨盘/网络盘/云同步/分卷/压缩 tar/solid 7z/RAR/SFX/FAT32/exFAT/折叠名/保留名） | **验收用例原文 = analyst-a-r2《hatchzip-analysis.md》§8.4 的 A1–A12（含 A1b 与 §8.4.1）与 §8.3 的 G1–G12**；其中 G8（「保留归档」按钮直达普通解压、首屏显示预检所需/可用/预计峰值）、A5（取消 ≤1 s、part 清理或可识别、残留清理且不误删用户文件）、A10（同归档/输出并发保护、句柄相对 no-follow 测试）、A11（`check` <1 s）按 A 文执行并逐条验收（D-R2-14）；**A1b（rename 后 journal 前）：最终名存在且按 run_id/计划清单+归档身份+CRC 读回校验相符 → 补记 committed 后继续，绝不覆盖、不静默丢弃；不符或不存在 → 不动该文件，转 recover 三选一**；`recover` 三选一不静默删数据；归档在任何失败点可 restore 为普通归档；FS 白名单 NTFS/APFS/ext4/btrfs（XFS/ZFS 须先纳入本矩阵并通过后才开放；FAT32/exFAT 拒绝理由=分配单元/元数据/崩溃一致性未验证且不在本矩阵）；不满足卷不提供入口 | 未过则 v1.1 不提供实验开关（砍掉）且永久不做；v2.0 才可能 GA；不影响 v1.0（07 §3.6/03 §3.11） |
 | **S-Shell-1** | 壳集成（v0.3 基础 / v1.0 增强） | Windows：HKCU verbs（v0.3）、Win11 Sparse MSIX + IExplorerCommand（v1.0，签名/安装/升级体验）；macOS：CFBundleDocumentTypes + NSServices + Open with/Dock drop（v0.3）、Finder 扩展（v1.0，HP 构建）；Linux：.desktop MIME + Actions（AppImage/deb） | 各平台双击/右键/服务菜单能打开归档（v0.3）；v1.0 Win11 顶层菜单可用（否则经典菜单展开项）；不自动装证书 | 降级经典菜单/不阻塞（07 §3.3、AC-F-13/AC-P-08） |
 | **SPIKE-EDIT-7Z** | 7z 包内编辑（v2.0） | 固实重写、raw-copy 块、恢复记录不保留提示、加密头（v2.0 不写）、分卷拒绝；与 7-Zip 互读 | 7-Zip 26.06 打开编辑产物 100%；旧包 rename 前不变；取消/失败删临时包；恢复记录移除有提示 | 7z 编辑延后（v1.0 内后置或 v1.1）；ZIP 编辑不受影响（07 §3.6） |
-| **SPIKE-DRAG-1** | Windows 流式拖出（v1.1） | IDataObject/IStream（CFSTR_FILECONTENTS/TYMED_ISTREAM）拖到 Explorer；损坏/取消/配额/100 文件场景 | Explorer 成功接收；损坏/取消显示失败、绝不"成功截断"；不写应用临时文件；字节/配额限制生效 | 维持缓存拖出（v0.3 基线；降级路径，AC-F-12b）；macOS 流式顺延 v1.0/v1.1 |
+| **SPIKE-DRAG-1** | Win/macOS 流式拖出（v1.1） | IDataObject/IStream（CFSTR_FILECONTENTS/TYMED_ISTREAM）拖到 Explorer；macOS 以 NSFilePromise（AppKit/objc2 或小 shim）同批验证；损坏/取消/配额/100 文件场景 | Explorer 成功接收；损坏/取消显示失败、绝不"成功截断"；不写应用临时文件；字节/配额限制生效 | 维持缓存拖出（v0.3 基线；降级路径，AC-F-12b）；macOS 流式统一 v1.1 |
 
 > 说明：S-1 帧时间与 S-12 吞吐是**待实测目标**；CPUI 官方自述数字（如 0.2 ms/帧、28 MB 空闲）仅作先验参考，不得写成验收承诺。S-10 的"语料 N≥300"是归档数（含不同版本/加密/分卷/损坏），不是条目数。
 
@@ -68,7 +68,7 @@
 | S-9 | 7z 互通失败/损坏（**分层**） | 必需方法（LZMA2/DEFLATE）或必需场景失败/数据损坏→7z 写入/高级场景降 P1 或已知限制（同步 00 §7 P0 加 S-9 条件）；**不因此默认引 C++**；仅满足 04 §4 触发时上 opt-in C++ 后端；可选读方法失败→仅降该方法 P1 并同步 03 §1.2/AC-F-02/03；同步修订 00 §6 H3、01 §4 AC-F-04、03 §1/§2 |
 | S-10 | 四门槛任一未过 | 路径 2：`unrar` opt-in 独立组件；或法务否决→重议产品目标；不得静默砍掉 RAR 读取，不得称"纯 Rust RAR 读取" |
 | S-11 | unpatched high/critical 或许可问题 | 阻断发布；评估降级/替换（如 `zip` 安全 patch、`libbz2-rs-sys` 法务意见、zstd 档位调整） |
-| 性能并行（P1/P2） | 多线程/并行解压作为 P1/P2 性能评估 | P0 单线程流式不变（04 §1.4 注）；M3 评估归档内并行（LZMA2 块/非固实分片需引擎改并行，难度高），不改变 S-12 主门槛口径 | 05 §4.3/S-12 |
+| 性能并行（P1/P2） | 多线程/并行解压作为 P1/P2 性能评估 | P0 单线程流式不变（04 §1.4 注）；v1.x 评估归档内并行（LZMA2 块/非固实分片需引擎改并行，难度高），不改变 S-12 主门槛口径 | 05 §4.3/S-12 |
 | S-12 | 性能未达 AC-Q | 书面豁免入 §6 风险；必要时优化/换后端；不得悄悄改 AC 数字（变更需 REVISION 记录与评审）；HP 按 06 §4 换实现；PR 登记差距 |
 | S-COD-0 | zip raw 入口不足/端口不够 | 最小 fork（+5–15 h，08 缓冲）或调整容器封装；不得在容器内绕过端口直调 C |
 | S-COD-1..6 | 某算法门槛未达 | PR：不改实现，登记 G 表差距并在"关于"页标注（不承诺同性能）；HP：按 06 §4 切换实现（liblzma/brotli-sys/lz4），需许可/体积评审（06 §7）；zstd 写保持关闭直到 G4；不阻断发布 |
@@ -117,7 +117,7 @@
 - **方法（第 5 轮口径冻结）**：每配置 3 次运行取中位数；冷缓存（每次运行前读 4 GiB 无关文件或 OS 缓存丢弃工具，注明是否可用）与热缓存分别报告；**主门槛对象 = 同机 7-Zip 26.06 CLI 单线程（`-mmt=1`，`a` 与 `x` 均显式指定）**；7-Zip 多线程默认与 Bandizip 8.03 仅作对照、不设门槛；**冻结参数**：压缩级别固定（DEFLATE 默认级=flate2 默认；LZMA2 默认 preset 记录在案），关闭其他任务；我们默认单线程流式（02 §3/04 §1.4）。**绝对下限与相对门槛须同时满足，任一不满足即未达**。**吞吐口径**：解压 = 解压后字节/墙钟；压缩 = 输入字节/墙钟。**数据集子集**：ZIP 子集（ZIP/DEFLATE、ZIP/LZMA2 条目）与 7z 子集（固实 LZMA2 单列）分别报告，每项指标标注明所用子集与方法；仅计对应方法条目，不把已压缩媒体混入吞吐分母。
 - **编码语料（P0 必跑）**：§4.2 编码语料矩阵；验证「显示当前编码 + 一键切 UTF-8/GBK/GB18030/CP437 后名称字节级还原、UTF-8 与 CP437 默认可读、不静默替换、非法序列显示 EncodingIssue 标记」；GBK 自动识别准确率为 P1 指标（不计入 P0 AC）。
 - **编解码基准（S-COD，v0.2 起每季度）**：每算法（Deflate/Zstd/LZMA/XZ/BZip2/Brotli/LZ4/AES）在 HP 与 PR 两个变体上跑同一 harness：输入/输出字节、压缩/解压吞吐、压缩比、RSS；参考为同机 7-Zip 26.06（`-mmt=1` 主门槛，多线程仅对照）与官方 zstd/gzip/xz/bzip2 同版本；门槛见 **06 §5 G 表**；PR 未达门槛不改实现（登记差距），HP 按 06 §4 切换实现；zstd 写仅 HP 有基准（PR 写关闭）。
-- **报告**：`docs/benchmarks/<date>-<machine>.md`：表格 + 方差 + 未达标项解释；AC-Q-02 的目标值（绝对下限 150/30 MB/s 与相对门槛 ≥70%/≥60%）以 M0/S-12 结果校准后冻结，变更走 REVISION；G 表数据回填 06 §8。
+- **报告**：`docs/benchmarks/<date>-<machine>.md`：表格 + 方差 + 未达标项解释；AC-Q-02 的目标值（绝对下限 150/30 MB/s 与相对门槛 ≥70%/≥60%）以 v0.1/v0.2 S-COD/S-12 结果校准后冻结，变更走 REVISION；G 表数据回填 06 §8。
 - **工具**：自研 bench harness（Rust 二进制，仅 dev）或 `hyperfine`（外部，仅测量工具）；样本生成脚本 Python/Shell 入库。
 
 ### 4.4 安全样本集（每次 CI 跑；与 AC-S 对应）
@@ -131,7 +131,7 @@
 | 编码 | GBK/GB18030/Shift_JIS/EUC-KR/CP437 × 含/不含 bit11；1–3 字符短名；中英混排；同包混码（部分条目有 bit11、部分无）；非法 UTF-8 序列 | **v0.2 P0**：UTF-8 与 CP437 默认可读；GBK 手动切换后正确且字节级还原；不静默替换；非法序列显示 `EncodingIssue` 标记（AC-F-06b）；**v0.3**：自动检测准确率 ≥95%（语料矩阵；来源/置信度显示；误判一键纠正，AC-F-Enc-1；误判不破坏 raw 字节） |
 | 编辑 | ZIP 包内添加/替换/删除/重命名 + 压缩/加密/注释/重名/大小写冲突/锁定文件/磁盘满/取消；7z 固实/恢复记录/加密/分卷 | 旧包 rename 前保持完整；临时包清理；raw-copy 未变条目压缩字节一致；冲突预检不做部分提交；7-Zip 打开产物 100%（AC-F-Edit-1..3） |
 | 拖出 | 缓存配额/LRU/退出清理/多选/损坏条目/取消；Windows 流式（v1.1）损坏/取消/100 文件 | 缓存不超配；取消/损坏不产生"成功截断"；不写应用临时文件（流式）；不执行内容（AC-F-12/12b） |
-| 原地解压（v1.1 仅实验 PoC） | kill-point 矩阵（写 part→flush→读回→rename→fsync 目录→原子 journal→fsync→truncate→删归档）+ 断电/拔盘 + 磁盘满 + 取消 + 只读/网络盘/云同步/FAT32/exFAT/分卷/加密/压缩 tar/solid 7z/RAR/SFX/覆盖 | journal 先于 truncate 落盘；崩溃后 `recover` 三选一不静默删数据；100 归档输出逐字节一致；restore 在任意中断点得普通归档；拒绝卷给出解释（AC-S-10、03 §3.11） |
+| 原地解压（v1.1 仅实验 PoC） | kill-point 矩阵（**intent 落盘→写 part→flush/fsync→读回→rename→fsync 目录→原子 journal→fsync journal→truncate→fsync 归档→删归档**，含 **A1b rename 后 journal 前**）+ 断电/拔盘 + 磁盘满 + 取消 + 只读/网络盘/云同步/FAT32/exFAT/分卷/加密/压缩 tar/solid 7z/RAR/SFX/覆盖 | 验收用例原文 = A §8.4 A1–A12（含 A1b/§8.4.1）+ §8.3 G1–G12，G8/A5/A10/A11 按 A 文执行（D-R2-14）；journal 先于 truncate 落盘；崩溃后 `recover` 三选一不静默删数据；100 归档输出逐字节一致；restore 在任意中断点得普通归档；拒绝卷给出解释（AC-S-10、03 §3.11） |
 | 预览/媒体 | 巨图（>64MP）、压缩炸弹嵌套图、SVG/HTML/宏、损坏图像、超大文本、非 UTF-8 文本、MP3/MP4 元数据损坏 | 不执行内容；worker 隔离 panic 转错误；限额内解码，超限拒绝；不写预览缓存；不预览 SVG/HTML/宏（AC-S-13、AC-F-17/18） |
 | 壳集成 | Windows 经典 verbs / Win11 Sparse MSIX；macOS 文档类型/NSServices/Dock drop；Linux .desktop MIME/Actions；恶意文件名作参数 | 参数数组化不经 shell；不自动装证书；卸载清理；不执行归档内 Autorun（AC-F-13、AC-P-08） |
 
@@ -273,7 +273,7 @@ steps:
 ## 8. 未决问题（设计阶段已知缺口，需后续裁决/验证）
 
 1. **编解码门槛与端口**：S-COD-0..6（06 §5/§9）——`zip` raw 入口/最小 fork、Deflate/Zstd/LZMA/LZ4/Brotli/AES 门槛、体积目标；S-COD 未出前不得宣称"与 C 同性能"或"纯 Rust 已达标"。
-2. **7z 互通与 PR 变体**：S-9 对 HP 与 PR 各跑；PR 的 Zstd 写关闭、BZip2/Deflate 经 PR 端口；`sevenz-rust2` 0.30 特性名以 M0 `cargo metadata` 为准；`rars` 特性子集 P-0 待 S-10。
+2. **7z 互通与 PR 变体**：S-9 对 HP 与 PR 各跑；PR 的 Zstd 写关闭、BZip2/Deflate 经 PR 端口；`sevenz-rust2` 0.30 特性名以 v0.1 SPIKE-COD-0 的 `cargo metadata` 为准；`rars` 特性子集 P-0 待 S-10。
 3. **`rars` 特性子集**：S-10 P-0（不含 `write` 的显式读子集）+ 四门槛；未过转路径 2 opt-in（AC-P-07）。
 4. **RAR 路径 2 安装器形态**：独立可选组件/单独 feature 构建，待 S-10 与法务结论；不进默认二进制。
 5. **CPUI 缺口与降级**：S-1..S-7 与 07 列出的缺口（富文本预览/JSON hex/MIME/文件关联与 Services/拖放流/自动更新/无障碍/压缩包图标/codemap）的降级路径与版本；T-1..T-8 见 07 §4。
@@ -295,3 +295,4 @@ steps:
 - v1.0（2026-12-30）：初版。里程碑 M0–M3 与人日分解（10–12 周拆解）；S-1..S-13 判据与失败路径；测试层级、兼容矩阵执行、性能协议、安全样本集、CI 门禁；WBS 任务拆分与 AC 追踪；风险登记表 R-1..R-15；未决问题。待评审。
 - v1.3（2026-12-30）：按分析员 A §7（4 P1 + 8 P2）与评审员第 5 轮口径修订：S-12/AC-Q-02 单线程主门槛与绝对/相对双门槛、吞吐口径与子集；T2a/T2b 与 K-4 降级；T4 三条件与 egui 无 GPU 代价；S-9 分层；S-11 crate/feature 断言与 lzma-rust2 并存期望；编码语料（§4.2/§4.3/§4.4 编码行）与 S-6；SMB 网络盘行；R-5 笔误；R-8 与 04 §2 联动；M0 人日 11–14；最低支持系统冒烟环境；RAR4/RAR5 表述与 §4.4 末 RAR 语料构成表；S-10 增 rars 特性 P-0（D-B-R3-2）。
 - v2.0（2026-12-31，第二轮）：§1 废止 M0–M3/人日口径 → 以 08 版本序列/AI 活跃工时/三档日历/token 预算/检查点为准（里程碑→版本对照保留）；Spike 增 S-COD-0..6（06 §5 门槛）、S-14、S-Shell-1、SPIKE-EDIT-7Z、SPIKE-DRAG-1；S-4 拖出改为 v0.3 缓存基线 + 流式 SPIKE-DRAG-1；S-9/S-11/S-12/S-13 改双变体口径；§3 路径决策增 S-COD/S-14/S-Shell/EDIT/DRAG 行；§4.1 增 conformance/编辑/拖出/原地解压测试层；§4.3 增编解码基准（G 表）；§4.4 编码行改 v0.2 手动/v0.3 自动 + 编辑/拖出/原地解压/预览/壳集成样本；§4.6 CI 改 mode-hp/mode-rust；§5 WBS 降级为历史参照（排期以 08 为准）；§6 风险 R-8/R-11/R-12 更新 + R-16..R-23；§7 AC 追踪增双模式/编辑/拖出/原地解压/预览/壳/CLI/MCP；§8 未决问题重写（16 项，含分析员文档并入）。
+- v2.0 rev3（2026-12-31，reviewer-r2 D-R2-01..14 修订）：S-14 与 §4.4 原地解压测试对齐 A §8.4.1 恢复规则、写前 intent 与 A1b kill 点、FS 白名单（NTFS/APFS/ext4/btrfs；XFS/ZFS 先入 S-14 矩阵；FAT32/exFAT 拒绝理由更正）；补 D-R2-14 验收用例原文映射（G8/A5/A10/A11）；流式拖出 Win/macOS 统一 v1.1（S-4/SPIKE-DRAG-1）；SPIKE-DRAG-1/SPIKE-EDIT-7Z 前置研究在 v0.2、实现 v1.1/v2.0；SPIKE-COD-0 在 v0.1 并含特性组合（DB-R2-14）；M0 字样随 08 版本序列清理。

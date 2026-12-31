@@ -17,7 +17,7 @@
 | 引擎 | 自研 `archive-core` / `archive-format` / `archive-security` / `archive-platform` | — | 统一安全管道；不依赖任何格式 crate 的公开类型（02 §2） |
 | ZIP | `zip =9.10.1`（`default-features=false` + 显式特性） | `=9.10.1` | 安全下限 ≥9.0.5（0548）；不用 `extract()` 落盘 |
 | 编解码实现边界 | **`CodecProvider` 端口**（`archive-codec`）：HP 与 PR 各一套实现，容器只依赖端口（06 §2/§3） | 端口 trait 冻结 | 每种编解码可在不触碰容器/安全管道的前提下替换；变体由 Cargo feature 决定 |
-| DEFLATE/gzip | **HP：libdeflate 1.27**（经 `libdeflater` 1.27.1，MIT）；**PR：flate2 1.2.0 + zlib-rs 0.6.10** | `=1.27.1` / `=0.6.10` | 06 §4 每算法最优表；PR 备选 miniz_oxide；HP 不启用 zopfli 最高档（P2 再评估） |
+| DEFLATE/gzip | **HP：libdeflate 1.27**（经 `libdeflater` 1.27.1，MIT）；**PR：flate2 1.2.0 + zlib-rs 0.6.10** | `=1.27.1` / `=0.6.10` | 06 §4 实现选择表（目标选择，待 S-COD 认证）；PR 备选 miniz_oxide；HP 不启用 zopfli 最高档（P2 再评估） |
 | XZ/LZMA | `lzma-rust2` 0.27.0（两模式；HP 未达门槛时切 `liblzma` 0.4.9，S-COD-3） | `^0.27` | 活跃，同作者；替代停更的 `lzma-rs`/`xz2` |
 | LZ4 | `lz4_flex` 1.0.1（PR）；HP 由 S-COD-4 判定是否切 C `lz4` 1.28.1（BSD-2） | `^1.0` / `^1.28` | 读两模式 P0（单流/tar.lz4，v0.3）；06 §4/§5 |
 | Zstd | **HP：`zstd` 0.14.6 → zstd C 1.6.0**（BSD-3）；**PR：`ruzstd` 0.9.1 读、写关闭直到 G4**；`libzstd-rs` 0.1 不满足门槛不入表 | `^0.14` / `=0.9.1` | 06 §4/§6：ruzstd 自述慢 1.4–3.5×；PR 读可用、写置灰 |
@@ -30,9 +30,9 @@
 | RAR 读（路径 2，opt-in） | `unrar` 0.5.8（包装 MIT/Apache + 内嵌 UnRAR C++ restriction），独立 feature `format-rar-unrar` | 不进默认分发 | 需法务签字、随附 restriction 文本、README 与源码注释声明 |
 | RAR 写 | 不进入产品范围 | — | 成熟度 + 专有算法/法务 |
 | 安全/平台 | 自研 `archive-security` + `archive-platform`；`zeroize`、`secrecy`、`getrandom`（版本见 [Cargo 草案](#附录-a依赖草案-不构建)） | — | 无 CPUI、无格式库类型 |
-| 打包 | `cargo-packager` 2.x + NSIS（Win）、dmg（macOS）、deb/AppImage（Linux）；签名/公证见 §6 | 待 M0 验证 | CPUI 仅提供打包指引 |
+| 打包 | `cargo-packager` 2.x + NSIS（Win）、dmg（macOS）、deb/AppImage（Linux）；签名/公证见 §6 | 待 v0.1 验证 | CPUI 仅提供打包指引 |
 
-**一句话（v2.0 双模式）**：**默认发布 HP 高性能变体（每算法最优实现，可含宽松许可 C：libdeflate/zstd 及按门槛判定的 brotli/lz4/liblzma）与 PR 纯 Rust 变体（零第三方 C/C++ 编解码）两个一等产物**；所有 C++/受限许可后端（7-Zip C++、unrar、bzip2 C）均不进默认分发。逐算法选型、门槛与纯 Rust 收敛路线以 [06-dual-mode.md](./06-dual-mode.md) 为准。旧 v1.x"默认仅 C zstd"口径**废止**。
+**一句话（v2.0 双模式）**：**默认发布 HP 高性能变体（按算法目标选择实现、待 S-COD 认证；可含宽松许可 C：libdeflate/zstd 及按门槛判定的 brotli/lz4/liblzma）与 PR 纯 Rust 变体（零第三方 C/C++ 编解码）两个一等产物**；所有 C++/受限许可后端（7-Zip C++、unrar、bzip2 C）均不进默认分发。逐算法选型、门槛与纯 Rust 收敛路线以 [06-dual-mode.md](./06-dual-mode.md) 为准。旧 v1.x"默认仅 C zstd"口径**废止**。
 
 ---
 
@@ -51,7 +51,7 @@
 | 方案 | 版本（2026-12-29） | 许可 | 形态 | 不优先的理由 | 作为退路的成本（估，[推断]） |
 |---|---|---|---|---|---|
 | **CPUI** | 0.4.3 | Apache-2.0 | 纯 CPU 立即模式、Rust 原生 | **主选**（§1.1） | — |
-| egui | 0.38.1 | MIT OR Apache-2.0 | 立即模式，GPU（eframe/wgpu/glow） | 成熟度最高，但不是纯 CPU；原生控件/无障碍/拖出要额外 crate（rfd/egui_extras/egui_dnd 等）；与用户"CPUI 优先"不符 | **第一退路**：立即模式心智相近，重写 `desktop-*` 视图层；2–4 人周（待迁移 Spike 校准）。**退路代价**：GPU/立即模式——VDI/RDP/无 GPU 环境可用性需 M0 Spike 验证，不通过则该退路不成立；拖出仍需平台 crate（rfd/egui 拖出适配），换框架未必解决 K-4 |
+| egui | 0.38.1 | MIT OR Apache-2.0 | 立即模式，GPU（eframe/wgpu/glow） | 成熟度最高，但不是纯 CPU；原生控件/无障碍/拖出要额外 crate（rfd/egui_extras/egui_dnd 等）；与用户"CPUI 优先"不符 | **第一退路**：立即模式心智相近，重写 `desktop-*` 视图层；2–4 人周（待迁移 Spike 校准）。**退路代价**：GPU/立即模式——VDI/RDP/无 GPU 环境可用性需 v0.1 Spike 验证，不通过则该退路不成立；拖出仍需平台 crate（rfd/egui 拖出适配），换框架未必解决 K-4 |
 | Iced | 0.14.0 | MIT | 保留模式，Elm 架构 | 架构更重，控件生态较小；原生 AccessKit 集成是优点 | **第二退路**：视图+消息模型重写；4–6 人周 |
 | Tauri | 3.0.0-alpha.7（主线仍 alpha；稳定线 2.x） | Apache-2.0 OR MIT | Web 前端 + Rust 后端 | 系统 WebView 差异、需 JS/HTML 栈、内存/体积通常更高；仅"必须 Web UI"时选 2.x | 6–10 人周 |
 | Slint | 1.19.1 | 本次未核（公开信息为 GPLv3/商业/免版税多许可，[待验证]；S-11/法务确认） | 声明式 DSL + 代码生成（Winit 后端、FemtoVG/软件渲染） | 引入 DSL/代码生成与许可评估；不优先；**但 HatchZip（203k 行 Rust、三平台壳+CLI、macOS 签名公证、SBOM/attestation）用 Slint ~1.19.1 + winit + FemtoVG/软件渲染 而非 CPUI/egui/Tauri，作为现实数据点（analysis-a-r2 §9.1，A 级 E74）** | 退路候选（与 Iced/Tauri 并列评估）：视图层重写 + DSL/代码生成，估 4–8 人周（[推断]，待迁移 Spike 校准）；前提：许可可接受（法务） |
@@ -61,7 +61,7 @@
 
 ### 1.3 决策表：CPUI 主选、锁定 0.4.x、退路触发（与 tech-research §1.7 一致）
 
-**默认决策（生效）**：UI 壳采用 **CPUI `=0.4.3`**（crates.io 锁定，不用 git/path 依赖）；`archive-*` 核心与 `desktop-cpui` 物理隔离（02 §2）；每个里程碑做一次升级窗口评估（仅 0.4.x patch；0.5 需迁移评估）。**P0 开工即锁 0.4.x——只要 M0 Sprint 0 的 S-1..S-6 全部通过就锁定当前 0.4.x patch，不等待 30 天观察期**；若未通过，按下表触发退路评估。锁定不等于永不升级；每里程碑一次评估、每次升级跑同一套 UI 冒烟与性能用例。
+**默认决策（生效）**：UI 壳采用 **CPUI `=0.4.3`**（crates.io 锁定，不用 git/path 依赖）；`archive-*` 核心与 `desktop-cpui` 物理隔离（02 §2）；每个里程碑做一次升级窗口评估（仅 0.4.x patch；0.5 需迁移评估）。**P0 开工即锁 0.4.x——只要 v0.1 Sprint 0 的 S-1..S-6 全部通过就锁定当前 0.4.x patch，不等待 30 天观察期**；若未通过，按下表触发退路评估。锁定不等于永不升级；每里程碑一次评估、每次升级跑同一套 UI 冒烟与性能用例。
 
 | 编号 | 触发条件（任一命中即启动退路评估） | 观察方式/时限 | 退路动作 |
 |---|---|---|---|
@@ -72,7 +72,7 @@
 | T4 | 维护中断：仓库 **30 天无提交 且 无 release 且 我方 issue 无回应**（起算 = 最后一次提交/回应）；或许可变更/安全事件未响应 | 每月巡检；30 天自记录日起算 | 冻结当前版本，启动 egui 迁移评估（先过 VDI/无 GPU 验证） |
 | T5 | 无障碍（Table/Tree 可读、键盘可达）在 CPUI 下无法通过验收 | S-6 + 评审 | 评估补丁/自研适配；仍不行切 Iced（原生 AccessKit）或 Tauri |
 
-**迁移成本可控的前提（硬约束）**：CPUI 类型只出现在 `desktop-cpui`；`archive-app` 对外暴露命令/事件/视图模型（纯 Rust 类型），不暴露 `cpui::Ui`（02 §2.1、§5）。退路顺序：**egui（2–4 人周）→ Iced（4–6 人周）→ Tauri 2.x 稳定线（6–10 人周）**；成本为 [推断]，由 M0 迁移 Spike（半天，抽 3 个视图做 egui 原型）校准。
+**迁移成本可控的前提（硬约束）**：CPUI 类型只出现在 `desktop-cpui`；`archive-app` 对外暴露命令/事件/视图模型（纯 Rust 类型），不暴露 `cpui::Ui`（02 §2.1、§5）。退路顺序：**egui（2–4 人周）→ Iced（4–6 人周）→ Tauri 2.x 稳定线（6–10 人周）**；成本为 [推断]，由 v0.1 迁移 Spike（半天，抽 3 个视图做 egui 原型）校准。
 
 ### 1.4 CPUI 风险与必须验证的 Spike（K 系列，映射 05 §2）
 
@@ -88,9 +88,9 @@
 | K-6 | 无障碍（AccessKit）键盘/读屏 | 关键操作键盘可达；AccessKit 树可被平台读屏读出任务状态/列表 | T5 |
 | K-7 | 升级兼容 | 0.4.x 内 patch 升级不改我们使用的 API；记录 changelog 评估 | T3 |
 
-> K-4 特别说明：**文件拖出（DragOut）是 P1 承诺的前置，必须在 M0 末前由 Spike 给出结论**；若 CPUI 的拖出在某个平台只能"拖出本地临时文件"，则该平台采用"先解压到私有临时目录再拖出并在退出时清理"的降级实现，产品文案不得承诺"虚拟文件拖出"；**仅拖出不可用按 T2b 走 K-4 降级，不换框架**（01 AC-P-06；05 S-4/§3）。
+> K-4 特别说明：**文件拖出（DragOut）是 P1 承诺的前置，必须在 v0.1 末前由 Spike 给出结论**；若 CPUI 的拖出在某个平台只能"拖出本地临时文件"，则该平台采用"先解压到私有临时目录再拖出并在退出时清理"的降级实现，产品文案不得承诺"虚拟文件拖出"；**仅拖出不可用按 T2b 走 K-4 降级，不换框架**（01 AC-P-06；05 S-4/§3）。
 >
-> egui 退路代价（见 §1.2/§1.3）：egui/eframe 默认依赖 GPU 渲染，与 CPUI「纯 CPU 立即模式」前提不同；若触发迁移，M0 迁移 Spike 须先在 **VDI/RDP/无 GPU 的 Windows VM 或软件 OpenGL** 上验证 egui 能启动且 100k 列表性能可接受，**不通过则该退路不成立**（转 Iced/Tauri 评估）；拖出在 egui 下仍需平台 crate，不保证比 CPUI 容易解决。
+> egui 退路代价（见 §1.2/§1.3）：egui/eframe 默认依赖 GPU 渲染，与 CPUI「纯 CPU 立即模式」前提不同；若触发迁移，v0.1 迁移 Spike 须先在 **VDI/RDP/无 GPU 的 Windows VM 或软件 OpenGL** 上验证 egui 能启动且 100k 列表性能可接受，**不通过则该退路不成立**（转 Iced/Tauri 评估）；拖出在 egui 下仍需平台 crate，不保证比 CPUI 容易解决。
 
 > 性能口径注：**多线程解压不在 P0**；P0 解压/压缩为单任务单 worker 串行条目流，多任务并发由任务池提供；单归档内多线程解压（固实块/分片并行）列 P1/P2 性能评估，目标值见 00 §4 与 05 §2 S-12。
 
@@ -100,7 +100,7 @@
 
 | 层 | 内容 | 默认分发 | 说明 |
 |---|---|---|---|
-| **HP · 高性能变体（默认）** | 每算法最优实现：libdeflate（Deflate）、zstd C（Zstd 读/写）、lzma-rust2（LZMA/XZ，S-COD-3 未达则切 liblzma）、libbz2-rs-sys（BZip2）、RustCrypto（AES/CRC）、brotli/lz4_flex（Brotli/LZ4，S-COD-4/5 判定是否切 C） | ✅ 默认 | 用户期望的"快"；新增默认 C 仅 libdeflate、zstd，及按门槛判定的 brotli/lz4/liblzma（06 §7.1） |
+| **HP · 高性能变体（默认）** | 按算法目标选择（待 S-COD 认证）：libdeflate（Deflate）、zstd C（Zstd 读/写）、lzma-rust2（LZMA/XZ，S-COD-3 未达则切 liblzma）、libbz2-rs-sys（BZip2）、RustCrypto（AES/CRC）、brotli/lz4_flex（Brotli/LZ4，S-COD-4/5 判定是否切 C） | ✅ 默认 | 用户期望的"快"；新增默认 C 仅 libdeflate、zstd，及按门槛判定的 brotli/lz4/liblzma（06 §7.1） |
 | **PR · 纯 Rust 变体（一等）** | 零第三方 C/C++ 编解码：zlib-rs（Deflate）、ruzstd（Zstd 读；写关闭直到 G4）、lzma-rust2、libbz2-rs-sys、brotli、lz4_flex、RustCrypto | ✅ 同期发布（v0.2 预览） | 合规/审计/静态链接/无法使用 C 工具链的场景；能力缺口显式（06 §6） |
 | 路径 2 · opt-in C++ | unrar（独立组件，AC-P-07）；7-Zip C++ 不在 P0/P1 | ❌ | 法务签字；见 §5 |
 | 不选/停更 | lzma-rs、xz2、sevenz-rust 0.6.1、C lz4（PR）、unar（crates.io，非 RAR）、bzip2-sys、bzip2-rs 特性 | ❌ | 见 §3 |
@@ -128,7 +128,7 @@
 | XZ/LZMA | `lzma-rust2` | 0.27.0（直锁） | Apache-2.0 | ✅ | 替代停更 `lzma-rs`/`xz2`；7z 的 LZMA/LZMA2 经 `sevenz-rust2` 用 0.27；**zip 9.10.1 依赖 `^0.26.0`，预期 0.26.x/0.27.x 两份并存（见本节末注）** |
 | LZMA 备选（HP） | `liblzma` | 0.4.9 | MIT OR Apache-2.0 | ❌ C 绑定 | 仅当 S-COD-3 显示 `lzma-rust2` 未达 100% 时 HP 切换；PR 仍 lzma-rust2（差距登记）；默认不启用 |
 | Zstd（HP 默认） | `zstd` | 0.14.6（→ `zstd-safe` 8.5.0 → `zstd-sys` 2.2.1+zstd.1.6.0/C 1.6.0） | BSD-3-Clause | ❌ C | HP 读/写；版本口径：8.5.0 是 `zstd-safe`，`zstd-sys` 是 2.x |
-| Zstd（PR） | `ruzstd`（读）；写不启用 | 0.9.1 / — | MIT OR Apache-2.0 | ✅ | PR 读可达；写关闭直到 G4（06 §6）；`libzstd-rs` 0.1（2026-05 首发、路线图 2027 Q1）不入表直到 S-COD-2 实测达标 |
+| Zstd（PR） | `ruzstd`（读兜底）；候选 `zstd 0.14.6 + rust-backend`（=libzstd-rs-sys 预发布，S-COD-2）；写不启用直到 G4 | 0.9.1 / 0.0.1-prerelease.2（候选） | MIT OR Apache-2.0（ruzstd）；BSD-3-Clause（libzstd-rs-sys，已核） | ✅ | PR 读可达；写关闭直到 G4（06 §5/§5.3）；候选经发布版+审计+fuzz+S-COD-2 达标才进 PR；`zstd-rs` 0.1.0（Avarok）仅观察（自述慢 1.5–2.3×）；「2027 Q1」为未核实自述，不作承诺 |
 | bzip2 | `bzip2` | 0.6.1 | MIT OR Apache-2.0（crate）；`libbz2-rs-sys` 0.2.8 为 bzip2-1.0.6 | 默认纯 Rust | 禁用 `bzip2-rs`/`bzip2-sys`；许可文本法务确认 + NOTICE |
 | LZ4 | `lz4_flex`（两模式）/ C `lz4`（HP，S-COD-4 判定） | 1.0.1 / 1.28.1 | MIT / BSD-2-Clause | PR ✅ / HP 可选 C | 读两模式 P0（tar.lz4/单流 .lz4，v0.3）；7z LZ4 随 S-9；C 仅当 S-COD-4 快 >10% 且许可/体积可接受 |
 | Brotli | `brotli`（两模式）/ `brotli-sys`（HP，S-COD-5 判定） | 9.1.6 / 0.3 | MIT | PR ✅ / HP 可选 C | 容器内 Brotli（zip 方法 12 等）；读 P1 |
@@ -183,7 +183,7 @@
 3. **纯 Rust 声明**：`cargo tree` 无 C/C++ 构建依赖，可复现构建；**通过前不得称"纯 Rust RAR 读取"**。
 4. **法务**：RAR 专有算法与独立实现可分发性的书面意见；通过后随包附 `rars` 许可与声明。
 
-> **`rars` 特性子集（D-B-R3-2，P1，v1.3 处理）**：默认特性为 `write, parallel, recovery, encryption, cjk-names`（B 2026-12-30 取自 crates.io 特性字段 E38/E49；本文件同日在本环境直连 crates.io 与 raw.githubusercontent 两次超时，**未取得 0.13.6 Cargo.toml 源码级定义，标为待验证**）。可见 `default-features=false` 在关闭 `write` 的同时也关闭 `parallel/recovery/encryption/cjk-names` 四个读向特性，与 S-10 要求覆盖加密/分卷/Unicode 名冲突。**自 v1.3 起不再把 `default-features=false` 当作最终配置**；处理为 **S-10 前置验证项 P-0**（M0 内，先于兼容性语料）：①取得 `rars` 0.13.6 的 Cargo.toml 与源码，列出每个特性实际作用与传递依赖（encryption/cjk-names/recovery 是否读必需）；②若读能力需要其中若干特性，改用**显式特性子集** `default-features=false, features=["<读所需特性>…"]`（不含 `write`），用**编译期断言**（不启用 `write` 时引用其写 API 必须编译失败，如 `#[cfg(feature="write")] compile_error!(...)` 的反向探针或 trybuild 负例）+ `cargo tree -e features` 证明 `write` 及其独有依赖未启用；③S-10 语料按启用特性后的能力逐项对表。**若任一必要读取能力被证实只能在 `write` 特性下获得（或特性不可分离）→ 不静默削能力，升级为设计变更（S-10 判定不通过 → 路径 2 或重议 P1 范围）**，不得为读能力在默认构建中启用 `write`。此结论交评审员裁决。
+> **`rars` 特性子集（D-B-R3-2，P1，v1.3 处理）**：默认特性为 `write, parallel, recovery, encryption, cjk-names`（B 2026-12-30 取自 crates.io 特性字段 E38/E49；本文件同日在本环境直连 crates.io 与 raw.githubusercontent 两次超时，**未取得 0.13.6 Cargo.toml 源码级定义，标为待验证**）。可见 `default-features=false` 在关闭 `write` 的同时也关闭 `parallel/recovery/encryption/cjk-names` 四个读向特性，与 S-10 要求覆盖加密/分卷/Unicode 名冲突。**自 v1.3 起不再把 `default-features=false` 当作最终配置**；处理为 **S-10 前置验证项 P-0**（v0.2 前，先于兼容性语料）：①取得 `rars` 0.13.6 的 Cargo.toml 与源码，列出每个特性实际作用与传递依赖（encryption/cjk-names/recovery 是否读必需）；②若读能力需要其中若干特性，改用**显式特性子集** `default-features=false, features=["<读所需特性>…"]`（不含 `write`），用**编译期断言**（不启用 `write` 时引用其写 API 必须编译失败，如 `#[cfg(feature="write")] compile_error!(...)` 的反向探针或 trybuild 负例）+ `cargo tree -e features` 证明 `write` 及其独有依赖未启用；③S-10 语料按启用特性后的能力逐项对表。**若任一必要读取能力被证实只能在 `write` 特性下获得（或特性不可分离）→ 不静默削能力，升级为设计变更（S-10 判定不通过 → 路径 2 或重议 P1 范围）**，不得为读能力在默认构建中启用 `write`。此结论交评审员裁决。
 
 **许可 ≠ 包装器许可（评议硬门槛，务必区分）**：
 
@@ -236,13 +236,13 @@
 
 | 假设/风险 | 证据 | 验证（Spike） | 未过的后果 |
 |---|---|---|---|
-| CPUI 0.4.3 三平台可交付、控件满足 | 官方平台声明/API[A/B]；Ziplyn（MIT，v1.1.1）已发布 Win/macOS/Linux 构建[A：B 核 release]，但项目极年轻、不构成成熟度证明 | S-1..S-6 / K-1..K-7（M0） | 退路 egui（§1.3） |
-| CPUI 文件拖出/拖放/原生对话框可用 | API 存在[A/B]，未实测 | K-3/K-4（M0，**必须**） | 拖出降级实现或退路 |
-| `sevenz-rust2` 0.30 与 7-Zip 26.06/Bandizip 8.03 互读 | README[A]；未实测 | S-9（M0） | 7z 写入/高级能力降 P1、已知限制；触发 C++ 条件才引入外部后端 |
-| `rars` 0.13.6 可作 P0 默认 RAR（含许可/来源） | README/crates[A/B]；四门槛 | S-10（M1 前） | 转路径 2 opt-in `unrar`（AC-P-07） |
-| 纯 Rust 后端性能达标（Deflate/Zstd/LZMA/BZip2/Brotli/LZ4/AES） | 多为官方自述[A]；未实测 | S-COD-1..6（M0） | PR 不改变实现，登记差距（G 表）；HP 按门槛切 C 或维持；zstd 写关闭直到 G4 |
-| 两变体可构建、PR 零 C 编解码、HP 仅白名单 C | `cargo tree` 源码核对[A]；实际构建未做 | S-COD-0/6、S-11（M0） | 调整 feature/最小 fork（S-COD-0）；记录例外 |
-| 打包/签名/公证三平台可行 | cargo-packager 文档[B] | S-13（M0–M3） | 改用各平台原生打包脚本，不阻塞架构 |
+| CPUI 0.4.3 三平台可交付、控件满足 | 官方平台声明/API[A/B]；Ziplyn（MIT，v1.1.1）已发布 Win/macOS/Linux 构建[A：B 核 release]，但项目极年轻、不构成成熟度证明 | S-1..S-6 / K-1..K-7（v0.1） | 退路 egui（§1.3） |
+| CPUI 文件拖出/拖放/原生对话框可用 | API 存在[A/B]，未实测 | K-3/K-4（v0.1，**必须**） | 拖出降级实现或退路 |
+| `sevenz-rust2` 0.30 与 7-Zip 26.06/Bandizip 8.03 互读 | README[A]；未实测 | S-9（v0.1） | 7z 写入/高级能力降 P1、已知限制；触发 C++ 条件才引入外部后端 |
+| `rars` 0.13.6 可作 P0 默认 RAR（含许可/来源） | README/crates[A/B]；四门槛 | S-10（v0.2 前） | 转路径 2 opt-in `unrar`（AC-P-07） |
+| 纯 Rust 后端性能达标（Deflate/Zstd/LZMA/BZip2/Brotli/LZ4/AES） | 多为官方自述[A]；未实测 | S-COD-1..6（v0.2，K-0.2-07） | PR 不改变实现，登记差距（G 表）；HP 按门槛切 C 或维持；zstd 写关闭直到 G4 |
+| 两变体可构建、PR 零 C 编解码、HP 仅白名单 C | `cargo tree` 源码核对[A]；实际构建未做 | S-COD-0/6、S-11（v0.1/v0.2） | 调整 feature/最小 fork（S-COD-0）；记录例外 |
+| 打包/签名/公证三平台可行 | cargo-packager 文档[B] | S-13（v0.1–v1.0） | 改用各平台原生打包脚本，不阻塞架构 |
 | 用户愿迁移/可替代 Bandizip | 弱证据 | H1 用户研究（立项前） | 产品定位/定价重议（不进架构） |
 
 ---
@@ -293,11 +293,12 @@ tracing = "0.1"
 thiserror = "2"
 ```
 
-> 注：`bzip2` 的 `default-features = false` 会关闭 `libbz2-rs-sys` 默认后端；正确写法是 `bzip2 = "0.6.1"`（默认启用 `libbz2-rs-sys`）或显式 `features = ["libbz2-rs-sys"]`。**禁止** `features = ["bzip2-sys"]` 或 `zip` 的 `"bzip2-rs"`。依赖草案在 S-COD-0/6、S-11 时以 `cargo tree -e features` 实测后固化到 `Cargo.toml`（本阶段不写实现代码）。`secrecy`/`getrandom`/`cpui-desktop`/RustCrypto 版本须在 M0 锁定并与 `Cargo.lock` 一致；新增即评审。**变体归属（HP/PR）以 06 §7 为准；本草案中 `archive-codec-hp`/`archive-codec-rust` 的依赖由各自 crate 的 Cargo.toml 声明，workspace 通过可选依赖传递。**
+> 注：`bzip2` 的 `default-features = false` 会关闭 `libbz2-rs-sys` 默认后端；正确写法是 `bzip2 = "0.6.1"`（默认启用 `libbz2-rs-sys`）或显式 `features = ["libbz2-rs-sys"]`。**禁止** `features = ["bzip2-sys"]` 或 `zip` 的 `"bzip2-rs"`。依赖草案在 S-COD-0/6、S-11 时以 `cargo tree -e features` 实测后固化到 `Cargo.toml`（本阶段不写实现代码）。`secrecy`/`getrandom`/`cpui-desktop`/RustCrypto 版本须在 v0.1 锁定并与 `Cargo.lock` 一致；新增即评审。**变体归属（HP/PR）以 06 §7 为准；本草案中 `archive-codec-hp`/`archive-codec-rust` 的依赖由各自 crate 的 Cargo.toml 声明，workspace 通过可选依赖传递。**
 ---
 
 ## 附录 B：修订记录（本文档）
 
 - v1.0（2026-12-30）：初版。综合 tech-research v1.3；CPUI 主选与 0.4.x 锁定/退路触发；纯 Rust 两档显式特性；bzip2 事实更正（默认 `libbz2-rs-sys` 纯 Rust，`bzip2-rs` 为 C 禁用）；`sevenz-rust2` 0.30 唯一默认 7z 写入与 MSRV 1.93；`rars` 0.13.6 `default-features=false` + S-10 四门槛（**v1.3 已改为显式读取子集待 P-0 核实**）；包装器许可≠底层许可与 UnRAR 隔离；Ziplyn 同名消歧。待评审。
 - v1.3（2026-12-30）：Ziplyn 口径统一 MIT/v1.1.1/三平台发布物/CPUI+ziplark-core/RAR 经官方 UnRAR C++ 只读（D-B-R3-1）；rars `default-features=false` 同时关闭读向特性 → 显式读取子集 S-10 P-0 核实、不得启用 `write`（D-B-R3-2）；`deflate` 特性带入 `zopfli` 与 `flate2/zlib-rs` 说明、`lzma-rust2` 0.26/0.27 预期并存；T2a/T2b、T4 三条件、egui GPU/VDI 前提；性能单线程 7-Zip 26.06 主门槛口径。
-- v2.0（2026-12-31，第二轮）：转为**双模式选型**（06 为最终口径）——HP 每算法最优（libdeflate/zstd C，按 S-COD-4/5 判定 brotli/lz4，S-COD-3 判定 liblzma）+ PR 零第三方 C 编解码（zlib-rs/ruzstd 读/lzma-rust2/libbz2-rs-sys/brotli/lz4_flex）；`CodecProvider` 端口（02 §5）；`pure-rust` 旧档废止 → PR 一等产物（v0.2 预览起）；zstd-rs/libzstd-rs 不入表（G4，2027 Q1 路线图）；RAR 读 `rars` 提升为 P0（v0.2 起，S-10/路径 2）；bzip2 两模式相同（libbz2-rs-sys）；许可/SBOM 分变体，CI 断言 PR 零 C 编解码；附录 A 依赖草案重写。
+- v2.0（2026-12-31，第二轮）：转为**双模式选型**（06 为最终口径）——HP 按算法目标选择（待 S-COD 认证；libdeflate/zstd C，按 S-COD-4/5 判定 brotli/lz4，S-COD-3 判定 liblzma）+ PR 零第三方 C 编解码（zlib-rs/ruzstd 读/lzma-rust2/libbz2-rs-sys/brotli/lz4_flex）；`CodecProvider` 端口（02 §5）；`pure-rust` 旧档废止 → PR 一等产物（v0.2 预览起）；zstd-rs 0.1.0 仅观察（G4 不达标风险）；libzstd-rs-sys 0.0.1-prerelease.2 入候选表（06 §7.1）；「2027 Q1 路线图」为早期自述、未再核实，不作承诺/排期；RAR 读 `rars` 提升为 P0（v0.2 起，S-10/路径 2）；bzip2 两模式相同（libbz2-rs-sys）；许可/SBOM 分变体，CI 断言 PR 零 C 编解码；附录 A 依赖草案重写。
+- v2.0 rev3（2026-12-31，reviewer-r2 D-R2-05/08/12/13/14）：06 §4 表改称「目标选择；待 S-COD 认证」，HP/PR 共享纯 Rust 实现抽为 `archive-codec-common`；S-COD-0..6/SPIKE-COD-0 判定阶段由 M0 改为 08 的 v0.1/v0.2；删「每算法最优」表述；`zstd-rs`/`libzstd-rs-sys` 观察/候选口径更新（见 §1.4 注与 06 §4/§5/§7）。

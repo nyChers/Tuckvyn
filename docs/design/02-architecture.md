@@ -1,6 +1,6 @@
-# 02 · 总体架构（v2.0 rev2）
+# 02 · 总体架构（v2.0 rev3）
 
-- 版本：v2.0 rev2（2026-12-31，第二轮：双模式 codec 端口、并行数据流、编辑/预览/拖出/原地解压、编码检测、壳集成与 MCP 的架构落点；rev2：按第二轮分析员证据与 00/01/06/07/08 rev2 对齐功能分档版本——编辑 P1 v1.1/P2 v2.0、MCP P2 v2.0、预览分档、拖出流式 P1 v1.1）
+- 版本：v2.0 rev3（2026-12-31，评审修订；第二轮：双模式 codec 端口、并行数据流、编辑/预览/拖出/原地解压、编码检测、壳集成与 MCP 的架构落点；rev2：按第二轮分析员证据与 00/01/06/07/08 rev2 对齐功能分档版本——编辑 P1 v1.1/P2 v2.0、MCP P2 v2.0、预览分档、拖出流式 P1 v1.1；rev3：共享纯 Rust 实现抽为 `archive-codec-common`（HP/PR 同源）、macOS 流式改 v1.1、每算法最优改目标选择待 S-COD 认证）
 - 配套：[00-prd.md](./00-prd.md)｜[01-mvp.md](./01-mvp.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[05-roadmap-and-testing.md](./05-roadmap-and-testing.md)｜[06-dual-mode.md](./06-dual-mode.md)｜[07-feature-plan.md](./07-feature-plan.md)｜[08-ai-delivery-plan.md](./08-ai-delivery-plan.md)
 - 本文所有 trait/struct 为设计契约与签名级说明（非实现代码）；与 06 冲突处，双模式细节以 06 为准；与 07 冲突处，功能流程以 07 为准。
 
@@ -30,6 +30,7 @@
 rust-workspace (Cargo workspace, edition 2024, rust-version 1.93)
 ├── crates/archive-core          # 契约：模型、ArchiveReader/Writer trait、错误码、能力描述；无格式、无 IO 实现、无 UI、无编解码实现
 ├── crates/archive-codec         # 【新】编解码端口：CodecId、CodecProvider trait、CodecCaps、CodecError、能力查询；不依赖具体实现
+│   ├── archive-codec-common     # 【新，rev3】HP 与 PR 共享的纯 Rust 实现：lzma-rust2 / libbz2-rs-sys / RustCrypto(AES/ZipCrypto) / crc32fast + 流适配/错误映射；不含任何 C 绑定（06 §2.1/§3.1）
 │   ├── archive-codec-rust       # 【新】纯 Rust 实现：flate2(zlib-rs)/lzma-rust2/bzip2(libbz2-rs-sys)/ruzstd/（v0.4+）zstd-rs/brotli/lz4_flex + RustCrypto(AES/ZipCrypto/CRC)
 │   ├── archive-codec-hp         # 【新】高性能实现：libdeflater(Deflate)、zstd(C 1.6.0)、按 S-COD 判定 brotli-sys/lz4/liblzma（06 §4）
 │   └── archive-codec-conformance# 【新】双实现一致性/差分测试套件（dev）
@@ -69,7 +70,7 @@ archive-codec-hp / archive-codec-rust ──► archive-codec（实现端口；�
 ```
 
 - `archive-core` 不依赖任何格式 crate、`cpui`、`std::fs` 写入、编解码实现；只含数据模型、trait、错误、能力枚举。
-- `archive-codec` 不依赖具体实现；`archive-codec-hp` 与 `archive-codec-rust` 互不依赖；同一构建只链接其一（编译期互斥，06 §3）。
+- `archive-codec` 不依赖具体实现；`archive-codec-hp` 与 `archive-codec-rust` **互不依赖**，二者都依赖 `archive-codec-common`（纯 Rust 实现：lzma-rust2 / libbz2-rs-sys / RustCrypto / crc32fast；HP = common + C 加速实现，PR = common only，共享实现不复制两份）；同一构建只链接 `archive-codec-hp` 或 `archive-codec-rust` 之一（编译期互斥，06 §2.1/§3）。`archive-codec-common` 不得依赖任何 06 §7.4 的 C 绑定 crate（CI 断言）。
 - `archive-security` 不依赖格式 crate；输入是 `EntryMeta` + 目标根 + 策略，输出 `ExtractPlan`/判定。UI 与格式层都不得绕过。
 - 格式 crate 只经 `CodecProvider` 取编解码器；**不得在默认调用路径直接调用 C 后端**（06 §7.3 断言）。
 - `archive-app` 不依赖 `cpui`；`cargo test -p archive-app` 可在 CI 无头运行。
@@ -82,7 +83,7 @@ archive-codec-hp / archive-codec-rust ──► archive-codec（实现端口；�
 
 | feature | 含义 | 打包名 |
 |---|---|---|
-| `mode-hp`（default） | 每算法最优实现；允许 C 编解码（06 §4） | `Kestrel-hp`（NSIS/dmg/AppImage） |
+| `mode-hp`（default） | 按算法目标选择实现（待 S-COD 认证）；允许 C 编解码（06 §4） | `Kestrel-hp`（NSIS/dmg/AppImage） |
 | `mode-rust` | 纯 Rust 编解码；零第三方 C/C++ 编解码 crate；zstd 读 via ruzstd、zstd 写不可用（直到 G4 达标） | `Kestrel-rust`（PR，一等变体） |
 | `gui`（default） | CPUI 桌面应用 | — |
 | `cli` | 产品 CLI 二进制 | — |
@@ -251,7 +252,7 @@ pub enum InPlacePhase { Check, Extracting, Verifying, Truncating, Renaming, Jour
 #### 4.3.5 拖出（Drag-out；P0 v0.3 缓存 / P1 v1.1 Windows 流式与 macOS 流式 / Linux 缓存）
 1. **缓存路径（v0.3 起所有平台基线）**：`archive-app::dragout` 把被拖条目按安全规则（复用 ExtractPlan 命名冻结）预解压到 `<cache>/dragout/<session>/<task_id>/`，配额默认 1 GiB（可配 256 MiB–8 GiB，S-4 校准）；CPUI `DragOut::files_later(count, prepare)` 的 `prepare` **只返回路径并登记清理**（0.4.3 在窗口线程同步执行），不在其中解压；会话结束/退出/LRU 清理。缓存目录属自有命名空间，不为每条目重复建目录树（保持原相对路径）。
 2. **Windows 流式（P1，v1.1）**：`IDataObject`（`CFSTR_FILEDESCRIPTORW`/`CFSTR_FILECONTENTS`，`Tymed=TYMED_ISTREAM`）直接由归档条目提供 `IStream`，Explorer 读多少解码多少；不写临时文件（目标必需 `IStream` 时）；损坏条目使该文件流 `Read` 失败（目标显示失败，无半文件）；取消置位使流失败；每文件独立 reader 实例，solid/随机访问代价高时仍走流式（顺序读一遍）或回退缓存并提示（07 §3.5）。实现放 `apps/desktop-cpui/src/dnd/windows_stream.rs`（`windows` crate COM 绑定，unsafe 受控），通过 `archive-app::dragout::open_stream(archive, entry)` 取流式读取。
-3. **macOS 流式（v1.0）**：`NSFilePromiseProvider` + `NSFilePromiseProviderDelegate`（文件 promise；`writePromiseToURL:completionHandler:` 内后台解码写 URL）；objc2 或小型 Swift shim（01/07：平台集成例外）；目标不接受 promise → 回退缓存。
+3. **macOS 流式（v1.1，P1）**：`NSFilePromiseProvider` + `NSFilePromiseProviderDelegate`（文件 promise；`writePromiseToURL:completionHandler:` 内后台解码写 URL）；objc2 或小型 Swift shim（01/07：平台集成例外）；目标不接受 promise → 回退缓存。
 4. **Linux**：GTK/Qt/Nautilus 无标准虚拟文件拖放协议（`text/uri-list` 为本地路径）；走缓存并在 UI 标注"已预解压到缓存"；不做 FUSE/虚拟挂载。
 5. 失败/取消清理缓存；缓存目录防路径穿越；不在 `prepare` 内做长任务（硬约束）。
 

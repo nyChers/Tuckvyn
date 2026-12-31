@@ -1,14 +1,14 @@
-# 01 · 范围、优先级与验收标准（v2.0 rev2）
+# 01 · 范围、优先级与验收标准（v2.0 rev3）
 
-- 版本：v2.0 rev2（2026-12-31，第二轮：双模式、功能优先级按 B r2 证据修正、AI 路线）　相关：[00-prd.md](./00-prd.md)｜[02-architecture.md](./02-architecture.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[05-roadmap-and-testing.md](./05-roadmap-and-testing.md)｜[06-dual-mode.md](./06-dual-mode.md)｜[07-feature-plan.md](./07-feature-plan.md)｜[08-ai-delivery-plan.md](./08-ai-delivery-plan.md)
+- 版本：v2.0 rev3（2026-12-31，第二轮 + reviewer-r2 修订：双模式、功能优先级按 B r2 证据修正、AI 路线）　相关：[00-prd.md](./00-prd.md)｜[02-architecture.md](./02-architecture.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[05-roadmap-and-testing.md](./05-roadmap-and-testing.md)｜[06-dual-mode.md](./06-dual-mode.md)｜[07-feature-plan.md](./07-feature-plan.md)｜[08-ai-delivery-plan.md](./08-ai-delivery-plan.md)
 - 原则：**先窄而正确，再宽**（v0.1 的窄范围见 §2.1.1）；产品优先级"P0"自 v2.0 起重定义为 **v1.0 必须交付**，不再等同于 v0.1 的 MVP 子集。功能细节、平台路径与风险见 07；版本与工作量见 08。**rev2 起 P0 = 经证据验证的日常基线**（标配项追平；付费差异点/未量化需求项移入 P1/P2，见 07 §0/§1）。
 
 ## 0. v2.0 修订摘要（冲突处以本节与 06/07/08 为准）
 
 1. **P0 重定义**：P0 = v1.0 必须（旧"P0=基础 MVP，M0–M2"作废）；旧 P1 的 Shell 右键/关联、拖出缓存基线、智能解压、测试报告、MOTW、深色/高 DPI、批量队列升级为 P0；**CLI 产品化升为 P0**（v0.4 beta / v1.0 GA）。
 2. **证据分档（rev2，按 analyst-b-r2《feature-demand-and-rust-ecosystem.md》）**：**P1 / v1.1** = 图片预览、ZIP 包内编辑（7z 编辑 v2.0）、流式无临时文件拖出（Win/macOS）、分卷读与 ZIP 分卷写、便携版、密码本、哈希清单、低磁盘原地解压（仅实验 PoC；GA 门槛 v2.0）；**P2 / v2.0** = 7z 包内编辑、有限修复（ZIP 结构级）、MCP（只读 + 写工具，默认关闭+确认+审计）、SFX 读、媒体元数据/用系统程序打开。v2 早期"预览/包内编辑/流式拖出/分卷/SFX 读/MCP 为 P0"的口径由 rev2 取代；旧"包内编辑 P2"作废。低磁盘原地解压不作为默认解压路径，低风险替代是「解压前空间预算预检（O6，v0.2）」。
-3. **双模式取代单 C 后端**：默认=HP（每算法最优，含 libdeflate/zstd C 等）；PR=纯 Rust 构建（零第三方 C/C++ 编解码；zstd 读 via ruzstd 兜底、写关闭直到达标；S-COD-2 后可切 zstd 0.14.6 + rust-backend 预发布路径，见 06 §2/§5 rev2）。旧 AC-P-01 的"标准版唯一 C 后端 zstd-sys / pure-rust 档仅关闭 zstd"作废，改为 06 §7.3/AC-P-01 的新断言。
-4. **估算前提**：旧"2–4 人、人日、M0–M3"作废；以 08 的 AI 活跃工时、三档日历、token 预算为准（旧 05 §1/§5 的人日仅作 v0.1–v0.2 范围参照）。**rev2：v1.0 = 652 AI 活跃小时；日历低/中/高 13.5 / 17.0 / 24.0 周；v2.0 累计 1,123 h / 中档 28.5 周；估算不是承诺。**
+3. **双模式取代单 C 后端**：默认=HP（按算法目标选择，含 libdeflate/zstd C 等；目标选择待 S-COD 认证，见 06 §4）；PR=纯 Rust 构建（零第三方 C/C++ 编解码；zstd 读 via ruzstd 兜底、写关闭直到达标；S-COD-2 后可切 zstd 0.14.6 + rust-backend 预发布路径，见 06 §2/§5 rev2）。旧 AC-P-01 的"标准版唯一 C 后端 zstd-sys / pure-rust 档仅关闭 zstd"作废，改为 06 §7.3/AC-P-01 的新断言。
+4. **估算前提**：旧"2–4 人、人日、M0–M3"作废；以 08 的 AI 活跃工时、三档日历、token 预算为准（旧 05 §1/§5 的人日仅作 v0.1–v0.2 范围参照）。**rev3：v1.0 = 697 AI 活跃小时；日历低/中/高 14.0 / 18.0 / 25.0 周；v2.0 累计 1,168 h / 中档 29.5 周；估算不是承诺。**
 5. **性能口径**：AC-Q-02 的 v1.0 门槛提高为 HP 模式 ≥ 同机 7-Zip 26.06 单线程的 100%（解压）/90%（压缩）；旧 70%/60% 作为 v0.2 alpha 基线；新增 AC-Q-04 并行加速比与 §4.6 纯 Rust G 表报告要求。
 6. **编码**：v0.2 手动切换；v0.3 自动检测（置信度/来源/一键纠正）进 P0；旧"P0 不做自动探测、P1 评估"作废。
 7. **低磁盘原地解压（rev2 按 analyst-a-r2 §8）**：v1.0（P0）不做；v1.1 仅为实验性 PoC（独立 feature `lowspace-poc`、默认构建不含、入口隐藏、显式确认）；v1.2 仅 7z 评估 spike；**正式 GA 门槛在 v2.0**，且 G1–G12 + A1–A12 全过、不削弱 v1 验收。提交协议须按 03 §3.11/07 §3.6：写 part → flush/fsync 文件 → 读回校验 → rename → fsync 目录 → 原子写 journal（tmp→fsync→rename→fsync 目录）→ fsync journal → ftruncate 归档 → fsync 归档。
@@ -18,11 +18,11 @@
 | 级别 | 含义 | 时间窗 | 进入标准 |
 |---|---|---|---|
 | **P0** | **v1.0 必须交付**（替代 Bandizip 的**日常基线**：核心格式、Shell 右键与文件关联、拖出缓存基线、智能解压、编码、测试报告、MOTW、深色/高DPI、批量、CLI、双模式构建；不含付费差异点与未量化需求项） | v0.1–v1.0（周程见 08 §0/§1） | 07 的 F 编号 + 本文件 AC；各版本准入门槛见 08 §1 |
-| **P1** | v1.x：**证据分档后的差异化/进阶项**（图片预览、ZIP 包内编辑、流式拖出、分卷读写、便携版、密码本、哈希清单 → v1.1；7z 分卷写评估、纯 Rust 默认切换 → v1.2+）与**低磁盘原地解压（仅 v1.1 实验 PoC；GA 门槛 v2.0）** | v1.1–v1.x（in-place GA 最早 v2.0） | 前置门槛通过（SPIKE-DRAG-1、SPIKE-EDIT-7Z、S-14、G1–G12/A1–A12 等）；不阻塞 v1.0 |
+| **P1** | v1.x：**证据分档后的差异化/进阶项**（图片预览、ZIP 包内编辑、流式拖出、分卷读写、便携版、密码本、哈希清单 → v1.1；7z 分卷写评估、纯 Rust 默认切换 → 条件目标（最早 v1.3，否则 v2.0 评估））与**低磁盘原地解压（仅 v1.1 实验 PoC；GA 门槛 v2.0）** | v1.1–v1.x（in-place GA 最早 v2.0） | 前置门槛通过（SPIKE-DRAG-1、SPIKE-EDIT-7Z、S-14、G1–G12/A1–A12 等）；不阻塞 v1.0 |
 | **P2** | v2.0+ 或研究项（7z 包内编辑、有限修复、MCP、SFX 读、媒体元数据；包内搜索/差异/重复文件、自动更新、7z 恢复记录修复、SFX 创建评估、更多格式） | v2.0+ | 用户验证与社区需求；不预占 v1.0 预算 |
 | **不做** | 见 §2.4 | — | 明确排除 |
 
-**估算前提**：AI 主导实现 + 人类评审（2–3 个并行代码代理 + 1 个评审代理；人类每日或每 1–2 工作日评审）。工时单位=AI 活跃小时；v1.0 约 **652 h**；日历低/中/高三档 **13.5 / 17.0 / 24.0 周**；v2.0 累计 1,123 h / 中档 28.5 周。**估算不是承诺**（08 §0/§3）。
+**估算前提**：AI 主导实现 + 人类评审（2–3 个并行代码代理 + 1 个评审代理；人类每日或每 1–2 工作日评审）。工时单位=AI 活跃小时；v1.0 约 **697 h**；日历低/中/高三档 **14.0 / 18.0 / 25.0 周**；v2.0 累计 1,168 h / 中档 29.5 周。**估算不是承诺**（08 §0/§3）。
 
 ## 2. 范围清单
 
@@ -180,7 +180,7 @@ v0.1.0-alpha（内部）只交付：ZIP/TAR/.gz 读写、.bz2/.xz/.zst 读、7z 
 - **AC-S-07 权限**：Given 含 SUID/SGID/世界可写位的条目，When 解压在 Linux/macOS，Then 落盘权限去掉特殊位；默认不复制 xattr/ACL。
 - **AC-S-08 并发**：Given 同一目标目录两个任务同时解压同名文件，When 执行，Then 进程内同根互斥保证不会并发写同一目标（第二个任务排队或拒绝并提示）；跨进程保护依赖 S-7 通过的 SingleInstance，S-7 失败则跨进程文件锁提前；最终结果为两个任务按完成顺序各自完整提交或被显式拒绝，不出现交错半文件。
 - **AC-S-09 编辑/流式拖出安全（新增，03 §3.9–§3.10）**：编辑只接受通过名称冻结规则的条目；不保留/不放大旧包中央目录与本地头不一致（enforce_header_consistency 全程开启）；流式拖出对损坏条目必须让目标失败，不得截断成"成功"；拖出/预览不解锁未授权条目。
-- **AC-S-10 低磁盘原地解压（v1.1 仅实验 PoC；GA 门槛 v2.0，03 §3.11 / 07 §3.6）**：kill-point 矩阵（写 part→flush→读回校验→rename→fsync 目录→原子 journal→fsync journal→truncate→删归档 各阶段 kill -9、断电/拔盘模拟、磁盘满、取消，每批多次）100% 通过 → 重启后 resume 输出与源逐字节一致（SHA-256），或可 restore 剩余归档为 7-Zip/unzip/tar 可正常读取并完整解压的普通包；无丢文件、无覆盖既有文件、失败不报完成；对抗样本（伪造/篡改 journal、profile token 不匹配、part 处链接、归档内 sidecar 名、折叠名、穿越、炸弹）全部拒绝且目标目录与归档前后哈希一致；峰值预测不低估（过报 ≤ 约定阈值，初值 10%，S-14 标定）；只读/网络盘/SMB/NFS/云同步/FAT32/exFAT/分卷/加密/压缩 tar/solid 7z/RAR/SFX/覆盖既有文件一律拒绝并解释；feature 关闭时普通解压零差异回归。
+- **AC-S-10 低磁盘原地解压（v1.1 仅实验 PoC；GA 门槛 v2.0，03 §3.11 / 07 §3.6）**：验收用例原文 = analyst-a-r2《hatchzip-analysis.md》§8.4 的 A1–A12（含 A1b 与 §8.4.1）与 §8.3 的 G1–G12；其中 G8（「保留归档」按钮直达普通解压、首屏显示预检所需/可用/预计峰值）、A5（取消 ≤1 s、part 清理或可识别、残留清理且不误删用户文件）、A10（同归档/输出并发保护、句柄相对 no-follow 测试）、A11（`check` <1 s）按 A 文执行并逐条验收（D-R2-14）。kill-point 矩阵（intent 写前/写一半/落盘→写 part→flush/fsync→读回校验→**rename 后**→fsync 目录→**原子 journal 写前/写一半**→fsync journal→truncate→fsync 归档→删归档 各阶段 kill -9、断电/拔盘模拟、磁盘满、取消，每批多次）100% 通过；**必须覆盖 A1b（rename 后 journal 前崩溃）：最终名存在且按 run_id/计划清单+归档身份+CRC 读回校验相符 → 补记 committed 后继续，绝不覆盖、不静默丢弃；不符或不存在 → 不动该文件，转 recover 三选一（继续重做该 unit / restore / 放弃并保留剩余归档）**；重启后 resume 输出与源逐字节一致（SHA-256），或可 restore 剩余归档为 7-Zip/unzip/tar 可正常读取并完整解压的普通包；无丢文件、无覆盖既有文件、失败不报完成；对抗样本（伪造/篡改 journal、profile token 不匹配、part 处链接、归档内 sidecar 名、折叠名、穿越、炸弹）全部拒绝且目标目录与归档前后哈希一致；峰值预测不低估（过报 ≤ 约定阈值，初值 10%，S-14 标定）；只读/网络盘/SMB/NFS/云同步/FAT32/exFAT/分卷/加密/压缩 tar/solid 7z/RAR/SFX/覆盖既有文件一律拒绝并解释；FAT32/exFAT 拒绝理由 = 分配单元/元数据/崩溃一致性未验证且不在 S-14 实测矩阵（无 hole-punch 仅为附加理由）；FS 白名单 NTFS/APFS/ext4/btrfs（XFS/ZFS 须先纳入 S-14 矩阵并通过后才开放）；feature 关闭时普通解压零差异回归。
 - **AC-S-11 预览/图片安全（03 §3.8）**：畸形图片（大像素/大尺寸/zlib 炸弹/截断）被限额拦截不 OOM；不预览 SVG/不执行任何内容；解码在 worker；恶意样本回归全过。
 
 ### 4.4 平台与交付

@@ -83,11 +83,11 @@ archive-codec-hp / archive-codec-rust ──► archive-codec（实现端口；�
 
 | feature | 含义 | 打包名 |
 |---|---|---|
-| `mode-hp`（default） | 按算法目标选择实现（待 S-COD 认证）；允许 C 编解码（06 §4） | `Kestrel-hp`（NSIS/dmg/AppImage） |
-| `mode-rust` | 纯 Rust 编解码；零第三方 C/C++ 编解码 crate；zstd 读 via ruzstd、zstd 写不可用（直到 G4 达标） | `Kestrel-rust`（PR，一等变体） |
+| `mode-hp`（default） | 按算法目标选择实现（待 S-COD 认证）；允许 C 编解码（06 §4） | `Tuckvyn-hp`（NSIS/dmg/AppImage） |
+| `mode-rust` | 纯 Rust 编解码；零第三方 C/C++ 编解码 crate；zstd 读 via ruzstd、zstd 写不可用（直到 G4 达标） | `Tuckvyn-rust`（PR，一等变体） |
 | `gui`（default） | CPUI 桌面应用 | — |
 | `cli` | 产品 CLI 二进制 | — |
-| `kestrel_bench_both`（仅 bench/dev） | 同一进程链接双后端做差分基准；**不发布** | — |
+| `tuckvyn_bench_both`（仅 bench/dev） | 同一进程链接双后端做差分基准；**不发布** | — |
 | `format-rar-rars` | rars 只读（P0 起始，过 S-10 后默认；未过→路径 2 opt-in unrar 组件） | — |
 | `format-rar-unrar` | opt-in 路径 2（独立组件/显式启用；永不默认） | — |
 | `backend-7z-cpp` | ❌ 永不默认；仅触发条件后评估 | — |
@@ -139,7 +139,7 @@ archive-codec-hp / archive-codec-rust ──► archive-codec（实现端口；�
 - **取消**：`TaskHandle{ id, cancel_flag: Arc<AtomicBool> }`；每条目/每 64 KiB 块/每次解码调用后检查；取消为协作式，格式库不可中断长调用记入 05 §5 风险；条目并行时取消广播到子池。
 - **背压**：事件通道有界 1024 条/4 MiB 估算；行/进度事件按批合并（10Hz）；列表事件不可丢。
 - **线程安全**：Reader/Writer `Send` 不要求 `Sync`；每任务独占；AppService 命令通道单线程化；拖出缓存管理器由 app 层串行化。
-- **进程退出**：取消所有任务、join 上限 2s、超时 abort；启动时清扫 `.kestrel-partial-*` 与过期拖出缓存；in-place journal 恢复仅在 `lowspace-poc` feature 下存在（v1.1 实验 PoC，由 `archive-inplace::recover` 检查 token/身份/校验和，07 §3.6）。
+- **进程退出**：取消所有任务、join 上限 2s、超时 abort；启动时清扫 `.tuckvyn-partial-*` 与过期拖出缓存；in-place journal 恢复仅在 `lowspace-poc` feature 下存在（v1.1 实验 PoC，由 `archive-inplace::recover` 检查 token/身份/校验和，07 §3.6）。
 - **壳集成进程**：右键动词/扩展→`desktop-cpui --extract <args>`（或 MSIX 入口）；参数经白名单/转义（无 shell 拼接）；不自动解压到默认目录（用"解压到 <包名>/"规则，07 §3.3）。
 
 ## 4. 任务模型、事件流与数据流
@@ -229,17 +229,17 @@ pub enum InPlacePhase { Check, Extracting, Verifying, Truncating, Renaming, Jour
 1. UI 收集请求（条目/全部、目标目录、冲突策略、是否校验、智能解压规则）→ `ExtractRequest` → 任务。**智能解压规则**（v0.3，07 §3.2）在应用层决定目标根与是否建夹：单顶层目录提升 / 否则 `<包名>/`；显式"解压到此处/到文件夹"不走智能规则。
 2. Worker：元数据 → `archive-security::build_extract_plan(entries, target_root_fd, policy)` → `ExtractPlan { accepted, rejected, totals }`；名称/链接/路径规则 03 §3.1，拒绝即不改写。
 3. 冻结规则：rejected 非空 → 拒绝这些条目并 `EntryWarn`，继续 accepted；全部被拒或致命 → Failed；无"忽略安全"模式。
-4. 写入按 03 §3.5：可信锚点逐级 no-follow；私有暂存根 `.kestrel-partial-<task_id>` + `.kestrel-owner`；条目在暂存根内 `O_CREAT|O_EXCL|O_NOFOLLOW`（Win 句柄相对 + reparse tag==0）；路径预检不提供 TOCTOU 保护。
+4. 写入按 03 §3.5：可信锚点逐级 no-follow；私有暂存根 `.tuckvyn-partial-<task_id>` + `.tuckvyn-owner`；条目在暂存根内 `O_CREAT|O_EXCL|O_NOFOLLOW`（Win 句柄相对 + reparse tag==0）；路径预检不提供 TOCTOU 保护。
    - 流式读取 → 解码头/校验（CRC/HMAC）→ 计数 → 写暂存文件（0600，完成设去特殊位权限）；每块检查取消与配额；超配额任务级中止并删暂存根（不截断）。
    - 校验失败 → 该条目失败，删暂存文件、不提交，继续其余。
    - v0.4 起条目并行（§3）：每条目独立暂存写入，事件/校验/计数按序合并。
 5. 提交段：冲突处理（`ConflictDetected`/`ConflictResolved` 或预置 `ConflictPolicy`）→ 从 root_fd no-follow 打开/创建目标父句柄并单条目 rename（03 §3.5 第 4 条）。
 6. 失败语义（非回滚）：提交前失败 → 删除暂存根，旧文件不变；提交阶段失败/取消/强杀 → 已提交保留并逐条报告，未提交留待清扫，`CompletedWithWarnings`/`Interrupted`。
-7. `TaskFinished(Completed{...})` 或 `CompletedWithWarnings`；清扫暂存根（仅匹配 `.kestrel-partial-*` 且 `.kestrel-owner` 合法）；UI 摘要+"打开目录"。
+7. `TaskFinished(Completed{...})` 或 `CompletedWithWarnings`；清扫暂存根（仅匹配 `.tuckvyn-partial-*` 且 `.tuckvyn-owner` 合法）；UI 摘要+"打开目录"。
 
 #### 4.3.3 压缩
 1. UI：`CreateSpec { format, level, encrypt, solid(7z), … }`；能力门禁：所选算法在 PR 是否可写（如 zstd 写关闭→置灰）。
-2. Worker：目标目录句柄相对 no-follow 创建私有临时 `<dest_dir>/.<dest_name>.kestrel-partial-<task_id>`；构造 Writer（注入 CodecProvider）；递归遍历来源（不跟随符号链接，跳过并警告，03 §3.6）；流式写入 + 节流进度；`Finish` 关闭并写中央目录/尾。v0.4 起非固实 ZIP/TAR 条目级并行压缩（§3）。
+2. Worker：目标目录句柄相对 no-follow 创建私有临时 `<dest_dir>/.<dest_name>.tuckvyn-partial-<task_id>`；构造 Writer（注入 CodecProvider）；递归遍历来源（不跟随符号链接，跳过并警告，03 §3.6）；流式写入 + 节流进度；`Finish` 关闭并写中央目录/尾。v0.4 起非固实 ZIP/TAR 条目级并行压缩（§3）。
 3. 自检：`verify_after_create` 默认对 ≤256 MiB 归档开启 → 原子 rename（`RENAME_NOREPLACE`/`ReplaceFileW`）；失败删临时包，旧目标不变。
 4. 冲突：目标已存在 → 询问（覆盖/重命名/取消），绝不静默覆盖。
 5. 结果摘要（条目数、字节、耗时、输出路径）。
@@ -266,7 +266,7 @@ pub enum InPlacePhase { Check, Extracting, Verifying, Truncating, Renaming, Jour
 1. UI：进入编辑模式（选中条目 → 删除/重命名/添加/替换；拖入或"添加文件"对话框）→ 生成 `EditOp` 列表 → `Edit { archive, ops }` 任务。
 2. 能力/边界检查（07 §3.4）：格式可重写（ZIP/7z；TAR 仅能整体重写/不支持随机编辑→UI 置灰并说明）；分卷包拒绝编辑并说明解压后新建；加密包需密码；固实 7z 整块重写且恢复记录会丢失（明示）；RAR 拒绝并提示"转换为 ZIP/7z 后编辑"；名称规则（03 §3.3 冻结规则 + 重名/大小写冲突/目录冲突）在规划阶段全部预检并报 `E_EDIT_NAME_*`。
 3. 重写器（`archive-app::edit`）：
-   - 在旧包同目录创建临时新包 `.kestrel-partial-edit-<task_id>`（同盘以便原子 rename）；写容器头。
+   - 在旧包同目录创建临时新包 `.tuckvyn-partial-edit-<task_id>`（同盘以便原子 rename）；写容器头。
    - 按 ops 重排条目：未修改条目 **raw-copy**（ZIP：复制本地头+压缩数据不改压缩字节；7z：复制 coder 数据块；CRC/大小/加密参数原样）；新增/替换条目经 Write 路径（CodecProvider）流式写入；删除/重命名只改目录元数据（名称冻结规则校验通过后）。
    - `finish` 写中央目录/EOCD（或 7z 头）；完整性自检（重开读取目录 + 对新增/替换条目校验；raw-copy 条目校验不重解压时读目录 CRC）。
    - 提交：flush/fsync 临时包 → fsync 目录 → 原子 rename 覆盖旧包（Windows `ReplaceFileW`，POSIX rename）→ fsync 目录 → 发 `EditCommitted`；**旧包在 rename 前始终完整**；rename 后旧包不可恢复（除非用户自行备份或 03 §3.9 的 `.bak` 选项——v1.0 不默认留备份；改回旧内容由重做操作承担）。临时包清理在失败/取消时进行。
@@ -279,7 +279,7 @@ pub enum InPlacePhase { Check, Extracting, Verifying, Truncating, Renaming, Jour
 #### 4.3.8 低磁盘原地解压（P1，v1.1 仅实验性 PoC、独立 `lowspace-poc` feature；GA 门槛 v2.0）
 - **不进入默认解压路径**；v1.0 不含；v1.1 仅实验：独立 feature `lowspace-poc`（默认构建不含、入口隐藏），设置显式打开 + 二次确认（显示 check 预测、journal 位置（用户私有 profile）、不可恢复警告）；对不支持的归档/文件系统拒绝并解释（07 §3.6、03 §3.11）。普通解压路径与失败语义不变（失败时原包不变）。
 - `check` 预演：峰值 = 未解压大小 + 最大不可分 unit + FS 分配单元/元数据常数 + 运行自身 sidecar + 保留余量（默认 ≥2 GiB 或可用空间 10% 取大），**保守过报（不低估；过报 ≤10% 初值，S-14 标定）**；可用不足则拒绝并回落普通解压。v1/v1.x 默认提供的 O6 空间预算预检（标准解压：归档 + 输出 + 余量 vs 可用，差多少 + 建议）在 `archive-app` 规划层，与 in-place 无关。
-- 每 unit 流程：解压到 `.kestrel-inplace-<id>.part` → flush/fsync → 读回校验（CRC/认证）→ rename 最终名 → fsync 目录 → 原子写 journal（profile 目录；tmp→fsync→rename→fsync 目录；含 committed_len/archive 截断位置、版本、run_id、archive 身份、output 路径）→ fsync journal → **才** truncate 归档到该 unit 起点 → fsync 归档；循环。不变量与信任锚见 03 §3.11；崩溃后 `recover` 校验 token/身份/校验和后三选一：继续 / restore 为普通归档 / 放弃并保留剩余归档（不静默删数据）。
+- 每 unit 流程：解压到 `.tuckvyn-inplace-<id>.part` → flush/fsync → 读回校验（CRC/认证）→ rename 最终名 → fsync 目录 → 原子写 journal（profile 目录；tmp→fsync→rename→fsync 目录；含 committed_len/archive 截断位置、版本、run_id、archive 身份、output 路径）→ fsync journal → **才** truncate 归档到该 unit 起点 → fsync 归档；循环。不变量与信任锚见 03 §3.11；崩溃后 `recover` 校验 token/身份/校验和后三选一：继续 / restore 为普通归档 / 放弃并保留剩余归档（不静默删数据）。
 - 白名单（v1.1）：ZIP(stored/deflate 单文件、未加密) + 未压缩 TAR；7z 仅 v1.2 评估 spike；先拒绝清单（加密/链接/覆盖/跨盘/网络盘/云同步/分卷/压缩 tar/solid 7z/RAR/SFX/折叠名/保留名/重名/unit>可用 50%）见 03 §3.11/07 §3.6。输出字节与标准路径逐字节相同（AC-S-10）；GA 门槛在 v2.0（G1–G12 + A1–A12 全过），未过则 v1.1 不提供实验开关、永久不做。
 #### 4.3.9 编码检测（v0.2 手动 / v0.3 自动）
 - 检测器输入：名称原始字节 + 上下文（ZIP bit11、UTF-8 合法性、TAR 编码规则）；候选集 {UTF-8, GB18030(含 GBK), Big5, Shift_JIS, CP437, EUC-KR}；`chardetng` 给出候选与置信度（阈值 0.75，07 §3.2）；显示名由 `encoding_rs` 解码；**不确定时回退 CP437 + 来源标记**；用户可对单条目/整包切换编码，切换仅重算显示（不改 raw、不触发写盘）；失败/非法序列替换为 U+FFFD 并标 `EncodingIssue`。
@@ -288,7 +288,7 @@ pub enum InPlacePhase { Check, Extracting, Verifying, Truncating, Renaming, Jour
 
 #### 4.3.10 壳集成（v0.3 基础 / v1.0 增强，07 §3.3）
 - `archive-shell` trait：`verbs()`、`install/uninstall`、`assoc_query`、`launch_args`；平台实现位于 `apps/desktop-cpui` 平台模块。启动命令统一转 `desktop-cpui --extract <archive> --to <dir> --smart|--here|--folder` 与 `--add <paths...>`；参数数组化，不经 shell；路径含空格/`&`/引号/Unicode 的用例进 AC-F-Shell-1..3。
-- Windows：HKCU（`Software\Classes\*\shell\Kestrel`、`Directory\shell`、`Directory\Background\shell`、`CompressedFolder` 等）→ v0.3；Win11 顶层菜单 IExplorerCommand 通过签名的 Sparse MSIX（S-Shell-1 验证；不可行则经典菜单展开项，不阻塞）；卸载清理；文件关联（.zip .7z .rar .tar .gz 等）可被资源管理器/应用选中，v0.3 可选、v1.0 默认询问。
+- Windows：HKCU（`Software\Classes\*\shell\Tuckvyn`、`Directory\shell`、`Directory\Background\shell`、`CompressedFolder` 等）→ v0.3；Win11 顶层菜单 IExplorerCommand 通过签名的 Sparse MSIX（S-Shell-1 验证；不可行则经典菜单展开项，不阻塞）；卸载清理；文件关联（.zip .7z .rar .tar .gz 等）可被资源管理器/应用选中，v0.3 可选、v1.0 默认询问。
 - macOS：Info.plist `CFBundleDocumentTypes`（v0.3）+ `NSServices`（服务菜单，v0.3）+ Finder 扩展（v1.0，SF 10）；用快照/动作而非默认应用劫持；`NSFilePromise` 仅拖出。
 - Linux：`.desktop` + `Terminal=false` 动作 + 关联 mime；无 root 写入 `~/.local/share`；inode 安全相关（无）。
 

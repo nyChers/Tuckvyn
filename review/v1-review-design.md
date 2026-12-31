@@ -1,5 +1,6 @@
 # 评审报告：设计 v1（00-prd / 01-mvp / 02-architecture / 03-security-and-formats）
 
+> 更名注（2026-12-31）：原文产品工作代号 Kestrel 已由用户正式定名为 **Tuckvyn**，产品名与标识已统一替换；评审结论与日期不变。
 - 评审人：评审员（独立）；日期：2026-12-30
 - 评审基线：design 分支 `1d9d5a1`（00-prd.md、01-mvp.md）+ 评审时未提交的工作树版本 02-architecture.md、03-security-and-formats.md（v1.0）；tech-research.md 见另册 `tech-research-review.md`。截至评审时 design 树尚无 04-tech-selection.md、05-roadmap-and-testing.md、REVISION.md。
 - 方法：通读四份文档 + 交叉核对 00/01/02/03 与 tech-research 的条款一致性 + 对涉及的事实声明做一手复核（crates.io API、RustSec）。
@@ -25,11 +26,11 @@
 - 关闭条件：四份文档上述位置全部翻转；给出标准构建与 pure-rust 档的**显式特性清单**（zip：aes-crypto、bzip2、deflate、deflate64、lzma、ppmd、xz、time，zstd 视档；**禁止启用 bzip2-rs**）；pure-rust 档 = 无 C（zstd 关闭或 `zstd-rs` 过 S-8 后开启）；libbz2-rs-sys 的 `bzip2-1.0.6` 许可与归属文本经法务确认并随包 NOTICE；CI 断言 pure-rust 树含 `libbz2-rs-sys`、不含 `bzip2-sys`；01-mvp AC-F-03/AC-P-04、00 §6 H7 相应更新。
 
 ### D-P1-2 [P1] 安全路径校验存在 check-then-act（TOCTOU）缺口，设计只写了"校验前置"，未写"写入时如何保证不跟随"
-- 位置：03 §3.1 第 4 步（`symlink_metadata` 检查父目录链、最终写入路径 `starts_with(root)` 且无链接组件）；§3.2「创建前以 `symlink_metadata` 对已存在路径不跟随检查」；02 §4.3.2 第 4~6 步（临时根建在 `target_root/.kestrel-partial-<taskid>/` → 逐条写 → rename）；03 §3.5 同。
+- 位置：03 §3.1 第 4 步（`symlink_metadata` 检查父目录链、最终写入路径 `starts_with(root)` 且无链接组件）；§3.2「创建前以 `symlink_metadata` 对已存在路径不跟随检查」；02 §4.3.2 第 4~6 步（临时根建在 `target_root/.tuckvyn-partial-<taskid>/` → 逐条写 → rename）；03 §3.5 同。
 - 问题：① 校验与落盘/rename 之间存在时间窗：攻击者（同机进程/另一并发任务/用户正在操作的目标目录）可在校验后把目标下任一既有父目录换成符号链接（或 junction/挂载点），后续按路径字符串写入即越界；② 临时根直接建在 `target_root` 下，创建与遍历本身就要穿越已存在的父组件链；③ 03 §3.5 自己写「逐条目临时文件 → 逐个 rename」且超限"回滚"——已 rename 的成功条目无法回滚，与 §3.3「超限语义：中止并回滚」、AC-S-06「无半成品、原文件不受影响」措辞冲突（若中途超限或崩溃，前几条已提交）。
 - 关闭条件（三选一并在设计写明选中理由，推荐 A 或 B+C）：
   - A. 所有阶段（建临时根/建子目录/写文件/rename）用逐组件 **no-follow 打开与创建**：Unix `openat(2)` + `O_NOFOLLOW|O_DIRECTORY`/`mkdirat`，Windows `CreateFileW` `FILE_FLAG_OPEN_REPARSE_POINT` 打开父句柄并校验 reparse tag，句柄相对操作；preflight 的 `symlink_metadata` 只作拒绝前置、不作为安全依据；提交时在同一句柄上 rename。
-  - B. 在**同盘新建的私有暂存目录**（O_EXCL，不穿越目标内任何既有组件；如 `<target_root>` 的同盘兄弟目录 `<parent>/.kestrel-tmp-<random>`，或目标盘根下应用私有目录）内物化全部条目与目录树，最后以 no-follow 语义逐顶层条目 rename 入目标；如仍逐条实现，明确"顶层提交前为全量准备、提交段为短临界区"。
+  - B. 在**同盘新建的私有暂存目录**（O_EXCL，不穿越目标内任何既有组件；如 `<target_root>` 的同盘兄弟目录 `<parent>/.tuckvyn-tmp-<random>`，或目标盘根下应用私有目录）内物化全部条目与目录树，最后以 no-follow 语义逐顶层条目 rename 入目标；如仍逐条实现，明确"顶层提交前为全量准备、提交段为短临界区"。
   - C. 无论 A/B：在 `ExtractPolicy`/`SafeRelPath` 合约里写明"路径校验不提供 TOCTOU 保护，保护由写入器 no-follow 语义提供"；AC-S-06/AC-S-01 增加测试：目标内预置符号链接父目录、并发替换父目录、目录条目与文件条目交错、提交中途强杀；并同步修正 §3.3/§3.5/AC-S-06 的"回滚"措辞为「已提交条目保留并报告 CompletedWithWarnings；提交前失败/超限删除临时根；覆盖语义下提交前旧文件不变」。
 
 ### D-P1-3 [P1] 验收标准不可执行/与设计口径冲突（01-mvp §4）
@@ -64,7 +65,7 @@
 | D-P2-1 | 00 §3.3 | 「ZIPX 写入：Bandizip 扩展格式，方法集不公开/不稳定」——ZIPX 系 WinZip 提出的多方法 ZIP 变体，方法（LZMA/PPMd/XZ/BZIP2/Zstd/Deflate64 等）公开但跨厂商支持不一致、Bandizip 扩展行为未公开；归因为"Bandizip 扩展格式"不准确 | 改为"多方法 ZIP 扩展、跨工具兼容不一致、我们不承诺写"，保留不做结论 |
 | D-P2-2 | 03 §3.3 | 「zip 9 条 RustSec 中多条与预分配相关」——9 条中关键词明确涉及分配的为 2026-0429（unbounded-allocation/DOS）与 0547（panic/allocation），其余多属 `extract()` 符号链接/权限/路径穿越/解析差分；表述不精确。另 §3.3「配额…含关闭但需显式」与 02 §4.3.2 第 3 步「P0 不提供忽略安全开关」需澄清 | 精确化公告归类并引 RustSec 原文；写明"路径/链接/名称规则 P0 不可关闭；配额可配，关闭需显式且 UI 提示风险" |
 | D-P2-3 | 03 §3.1 第 5/7 步 | ①「含 `:` 的组件（除 TAR 的 `./` 前缀语义外）」括号与冒号 ADS 无关，疑误写；②「Windows/macOS 默认大小写不敏感」——macOS 可格式化为大小写敏感 APFS，应按目标文件系统实测/探测而非按 OS 假定；③ 未提 Unicode 规范化碰撞（APFS/HFS+ NFD 归一化下 `é` 两码点同名） | 删/改括号；大小写与归一化策略在准备阶段按目标 FS 探测并纳入 `CaseCollision` 检测；AC-S-03 加相应样本 |
-| D-P2-4 | 03 §3.5、02 §3/§7 | ① 启动清扫 `.kestrel-partial-*` 只写"属本用户、非链接"，应要求目录内有自有标记文件（如 `.kestrel-owner` 含安装 ID/任务 ID），否则可能误删用户同名目录；② 隐藏临时根放在用户目标目录内，崩溃后残留对用户可见/易被误打包，说明取舍或改同盘私有暂存区；③ 02 §7「并发任务 worker = min(4, cores-1)」单核为 0，与 §3 `max(1, cores-1)` 不一致 | 清理加标记校验与只清自身命名空间；统一并发公式；临时区取舍与 D-P1-2 一并定 |
+| D-P2-4 | 03 §3.5、02 §3/§7 | ① 启动清扫 `.tuckvyn-partial-*` 只写"属本用户、非链接"，应要求目录内有自有标记文件（如 `.tuckvyn-owner` 含安装 ID/任务 ID），否则可能误删用户同名目录；② 隐藏临时根放在用户目标目录内，崩溃后残留对用户可见/易被误打包，说明取舍或改同盘私有暂存区；③ 02 §7「并发任务 worker = min(4, cores-1)」单核为 0，与 §3 `max(1, cores-1)` 不一致 | 清理加标记校验与只清自身命名空间；统一并发公式；临时区取舍与 D-P1-2 一并定 |
 | D-P2-5 | 02 §4.1/§4.2/§4.3.2 | ① 第 3 步「策略 Strict（默认）」未定义（`ExtractPolicy` 无 Strict 字段；§4.3.2 冲突策略又是另一概念）；② AppEvent 枚举缺 `ConflictDetected`（第 5 步"UI 回复"通道未定义）与密码回复/确认事件类型；③ TaskSpec 用 `SecretString`，正文用 `zeroize::Zeroizing<Vec<u8>>` | 统一术语（`SecurityPolicy` 的 OnReject 行为 vs `ConflictPolicy`）；补齐事件枚举或改写第 5 步实现描述；统一 secret 类型 |
 | D-P2-6 | 01 §1、00 §4 | 「M0–M2 约 10–12 周（2–4 人）」为未分解的占位估算，关键路径风险（CPUI 0.1.0 仅 1 个月、S-1..S-9 未做、三平台打包签名证书未定、法务等待未含）未量化；B 已因"2–4 人月"批评同类无依据估时 | 在 05 给按里程碑的人日分解或明确标"占位，M0 末校准"；风险登记列 CPUI/sevenz-rust2/rars 法务/签名四红线及触发后的范围裁剪顺序 |
 | D-P2-7 | 00 §4 vs 01 AC-Q-02 | PRD 性能目标写"≥ 同机 7-Zip/Bandizip 的 70%"，MVP 只对 7-Zip；Bandizip 基线未定义平台/版本/样本 | 统一对照工具与版本（7-Zip 26.06 为主，Bandizip 8.03 为可选参考），或两边同列 |

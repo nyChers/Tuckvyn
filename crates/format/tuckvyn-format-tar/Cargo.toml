@@ -1,0 +1,18 @@
+[package]
+name = "tuckvyn-format-tar"
+description = "Tuckvyn TAR format reader and writer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+tuckvyn-core.workspace = true
+tuckvyn-codec.workspace = true
+tuckvyn-format-stream.workspace = true
+
+[dev-dependencies]
+tuckvyn-codec-hp = { workspace = true, features = ["full"] }
+tempfile = "3"

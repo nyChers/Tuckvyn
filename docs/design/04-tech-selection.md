@@ -1,7 +1,7 @@
 # 04 · 技术选型：CPUI 主方案、依赖矩阵与 C/C++ 边界
 
-- 版本：v2.0 rev4（2026-12-31）　状态：设计 v2.0 rev4（双模式；rev4 仅旧口径清理 D-R2-15..18），随主设计评审
-- 相关：[06-dual-mode.md](./06-dual-mode.md)（编解码实现与双模式，**以此为最终口径**）｜[07-feature-plan.md](./07-feature-plan.md)｜[08-ai-delivery-plan.md](./08-ai-delivery-plan.md)｜[tech-research.md](./tech-research.md)｜[00-prd.md](./00-prd.md)｜[01-mvp.md](./01-mvp.md)｜[02-architecture.md](./02-architecture.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[05-roadmap-and-testing.md](./05-roadmap-and-testing.md)
+- 版本：v2.1（2027-01-02，同步 09 codec 核心复用分层）　状态：设计 v2.1（基于 v2.0 rev4 双模式；v2.1 仅调整编解码 crate 分层/feature 归属），随主设计评审
+- 相关：[06-dual-mode.md](./06-dual-mode.md)（编解码实现与双模式，**以此为最终口径**）｜[07-feature-plan.md](./07-feature-plan.md)｜[08-ai-delivery-plan.md](./08-ai-delivery-plan.md)｜[tech-research.md](./tech-research.md)｜[09-codec-core-reuse.md](./09-codec-core-reuse.md)｜[00-prd.md](./00-prd.md)｜[01-mvp.md](./01-mvp.md)｜[02-architecture.md](./02-architecture.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[05-roadmap-and-testing.md](./05-roadmap-and-testing.md)
 - 证据标记：**[A]** 一手/已核（访问 2026-12-29，或注明 2026-12-30 复核）；**[B]** 仓库自述/二级核验，未独立复现；**[推断]** 判断；**[待验证]** 未实测，进 05 §2 Spike。
 - 本文只做**选型决策**与**边界**；格式能力矩阵与安全规则以 [03-security-and-formats.md](./03-security-and-formats.md) 为准，验收以 [01-mvp.md](./01-mvp.md) §4 为准。
 
@@ -13,10 +13,10 @@
 |---|---|---|---|
 | 语言/工具链 | Rust，**MSRV 1.93**（CI 固定 1.93.x 与 stable 两档） | `rust-version = "1.93"` | `sevenz-rust2` 0.30.0 要求 1.93[A]；高于其余依赖（zip 1.89、CPUI 1.89、lzma-rust2 1.85、lz4_flex 1.81、zstd 1.64、bzip2 1.82） |
 | GUI | **CPUI `=0.4.3`**（`cpui`，`cpui-desktop` 可选），**仅 UI 壳使用** | `=0.4.3`（0.4.x patch 可评估） | 唯一已验证同类形态（Ziplyn 用 CPUI 做压缩管理器）的纯 CPU Rust 原生 GUI 框架；控件覆盖任务所列需求；Apache-2.0 |
-| 应用编排 | 自研 `archive-app`（任务模型/命令/事件/视图模型） | — | UI 与引擎解耦；CPUI 退路成本限制在 `desktop-cpui`（02 §2） |
-| 引擎 | 自研 `archive-core` / `archive-format` / `archive-security` / `archive-platform` | — | 统一安全管道；不依赖任何格式 crate 的公开类型（02 §2） |
+| 应用编排 | 自研 `tuckvyn-app`（任务模型/命令/事件/视图模型） | — | UI 与引擎解耦；CPUI 退路成本限制在 `tuckvyn-desktop`（02 §2） |
+| 引擎 | 自研 `tuckvyn-core` / `tuckvyn-format` / `tuckvyn-security` / `tuckvyn-platform` | — | 统一安全管道；不依赖任何格式 crate 的公开类型（02 §2） |
 | ZIP | `zip =9.10.1`（`default-features=false` + 显式特性） | `=9.10.1` | 安全下限 ≥9.0.5（0548）；不用 `extract()` 落盘 |
-| 编解码实现边界 | **`CodecProvider` 端口**（`archive-codec`）：HP 与 PR 各一套实现，容器只依赖端口（06 §2/§3） | 端口 trait 冻结 | 每种编解码可在不触碰容器/安全管道的前提下替换；变体由 Cargo feature 决定 |
+| 编解码实现边界 | **`CodecProvider` 端口**（`tuckvyn-codec`）：HP 与 PR 各一套 provider（共享 `tuckvyn-codec-common`），由 `tuckvyn-codec-suite` 按 feature 装配；容器只依赖 API 并由 app 注入（06 §2/§3、09） | 端口 trait 冻结 | 每种编解码可在不触碰容器/安全管道的前提下替换；变体由 suite 的互斥 Cargo feature 决定；核心可被其他项目复用 |
 | DEFLATE/gzip | **HP：libdeflate 1.27**（经 `libdeflater` 1.27.1，MIT）；**PR：flate2 1.2.0 + zlib-rs 0.6.10** | `=1.27.1` / `=0.6.10` | 06 §4 实现选择表（目标选择，待 S-COD 认证）；PR 备选 miniz_oxide；HP 不启用 zopfli 最高档（P2 再评估） |
 | XZ/LZMA | `lzma-rust2` 0.27.0（两模式；HP 未达门槛时切 `liblzma` 0.4.9，S-COD-3） | `^0.27` | 活跃，同作者；替代停更的 `lzma-rs`/`xz2` |
 | LZ4 | `lz4_flex` 1.0.1（PR）；HP 由 S-COD-4 判定是否切 C `lz4` 1.28.1（BSD-2） | `^1.0` / `^1.28` | 读两模式 P0（单流/tar.lz4，v0.3）；06 §4/§5 |
@@ -29,7 +29,7 @@
 | RAR 读（默认候选，**P0：v0.2 起**） | `rars` 0.13.6（Apache-2.0，自述纯 Rust），**特性子集待 S-10 前置验证 P-0 核实**（默认含 `write, parallel, recovery, encryption, cjk-names`；不得启用 `write`） | 过 S-10 四门槛后进默认构建 | 四门槛见 03 §2.2；未过转路径 2（opt-in unrar 组件，AC-P-07）；特性冲突见 §5 注 |
 | RAR 读（路径 2，opt-in） | `unrar` 0.5.8（包装 MIT/Apache + 内嵌 UnRAR C++ restriction），独立 feature `format-rar-unrar` | 不进默认分发 | 需法务签字、随附 restriction 文本、README 与源码注释声明 |
 | RAR 写 | 不进入产品范围 | — | 成熟度 + 专有算法/法务 |
-| 安全/平台 | 自研 `archive-security` + `archive-platform`；`zeroize`、`secrecy`、`getrandom`（版本见 [Cargo 草案](#附录-a依赖草案-不构建)） | — | 无 CPUI、无格式库类型 |
+| 安全/平台 | 自研 `tuckvyn-security` + `tuckvyn-platform`；`zeroize`、`secrecy`、`getrandom`（版本见 [Cargo 草案](#附录-a依赖草案-不构建)） | — | 无 CPUI、无格式库类型 |
 | 打包 | `cargo-packager` 2.x + NSIS（Win）、dmg（macOS）、deb/AppImage（Linux）；签名/公证见 §6 | 待 v0.1 验证 | CPUI 仅提供打包指引 |
 
 **一句话（v2.0 双模式）**：**默认发布 HP 高性能变体（按算法目标选择实现、待 S-COD 认证；可含宽松许可 C：libdeflate/zstd 及按门槛判定的 brotli/lz4/liblzma）与 PR 纯 Rust 变体（零第三方 C/C++ 编解码）两个一等产物**；所有 C++/受限许可后端（7-Zip C++、unrar、bzip2 C）均不进默认分发。逐算法选型、门槛与纯 Rust 收敛路线以 [06-dual-mode.md](./06-dual-mode.md) 为准。旧 v1.x"默认仅 C zstd"口径**废止**。
@@ -61,7 +61,7 @@
 
 ### 1.3 决策表：CPUI 主选、锁定 0.4.x、退路触发（与 tech-research §1.7 一致）
 
-**默认决策（生效）**：UI 壳采用 **CPUI `=0.4.3`**（crates.io 锁定，不用 git/path 依赖）；`archive-*` 核心与 `desktop-cpui` 物理隔离（02 §2）；每个里程碑做一次升级窗口评估（仅 0.4.x patch；0.5 需迁移评估）。**P0 开工即锁 0.4.x——只要 v0.1 Sprint 0 的 S-1..S-6 全部通过就锁定当前 0.4.x patch，不等待 30 天观察期**；若未通过，按下表触发退路评估。锁定不等于永不升级；每里程碑一次评估、每次升级跑同一套 UI 冒烟与性能用例。
+**默认决策（生效）**：UI 壳采用 **CPUI `=0.4.3`**（crates.io 锁定，不用 git/path 依赖）；`tuckvyn-*` 核心与 `tuckvyn-desktop` 物理隔离（02 §2）；每个里程碑做一次升级窗口评估（仅 0.4.x patch；0.5 需迁移评估）。**P0 开工即锁 0.4.x——只要 v0.1 Sprint 0 的 S-1..S-6 全部通过就锁定当前 0.4.x patch，不等待 30 天观察期**；若未通过，按下表触发退路评估。锁定不等于永不升级；每里程碑一次评估、每次升级跑同一套 UI 冒烟与性能用例。
 
 | 编号 | 触发条件（任一命中即启动退路评估） | 观察方式/时限 | 退路动作 |
 |---|---|---|---|
@@ -72,7 +72,7 @@
 | T4 | 维护中断：仓库 **30 天无提交 且 无 release 且 我方 issue 无回应**（起算 = 最后一次提交/回应）；或许可变更/安全事件未响应 | 每月巡检；30 天自记录日起算 | 冻结当前版本，启动 egui 迁移评估（先过 VDI/无 GPU 验证） |
 | T5 | 无障碍（Table/Tree 可读、键盘可达）在 CPUI 下无法通过验收 | S-6 + 评审 | 评估补丁/自研适配；仍不行切 Iced（原生 AccessKit）或 Tauri |
 
-**迁移成本可控的前提（硬约束）**：CPUI 类型只出现在 `desktop-cpui`；`archive-app` 对外暴露命令/事件/视图模型（纯 Rust 类型），不暴露 `cpui::Ui`（02 §2.1、§5）。退路顺序：**egui（2–4 人周）→ Iced（4–6 人周）→ Tauri 2.x 稳定线（6–10 人周）**；成本为 [推断]，由 v0.1 迁移 Spike（半天，抽 3 个视图做 egui 原型）校准。
+**迁移成本可控的前提（硬约束）**：CPUI 类型只出现在 `tuckvyn-desktop`；`tuckvyn-app` 对外暴露命令/事件/视图模型（纯 Rust 类型），不暴露 `cpui::Ui`（02 §2.1、§5）。退路顺序：**egui（2–4 人周）→ Iced（4–6 人周）→ Tauri 2.x 稳定线（6–10 人周）**；成本为 [推断]，由 v0.1 迁移 Spike（半天，抽 3 个视图做 egui 原型）校准。
 
 ### 1.4 CPUI 风险与必须验证的 Spike（K 系列，映射 05 §2）
 
@@ -107,11 +107,11 @@
 
 **构建变体与 feature flags（冻结口径，AC-P-01，06 §7）**：
 
-- 变体由互斥 feature 决定：`mode-hp`（默认）与 `mode-rust`（PR）；`mode-rust` 排除 `zstd-sys`/`libdeflater`/`brotli-sys`/`lz4-sys`/`liblzma-sys`/`unrar*` 等 C 编解码 crate（**整 crate 排除**，非仅关闭子特性；白名单 06 §7.3）。
+- 变体由 `tuckvyn-codec-suite` 的互斥 feature 决定：`mode-hp`（默认）与 `mode-rust`（PR），app/desktop/cli/mcp 只转发；`mode-rust` 排除 `zstd-sys`/`libdeflater`/`brotli-sys`/`lz4-sys`/`liblzma-sys`/`unrar*` 等 C 编解码 crate（**整 crate 排除**，非仅关闭子特性；白名单 06 §7.3）。禁止 `--all-features`（09 §4.2）。
 - 容器与压缩解耦：`zip` 容器保持 `default-features=false` + 显式特性（`aes-crypto,bzip2,deflate,deflate64,lzma,ppmd,xz,time` + HP 的 `zstd`）；PR 若 `zip` 的 zstd 读路径无法接 `ruzstd`，则 PR 关闭 `zstd` 并经 `CodecProvider`/最小 fork 实现 ZIP-ZSTD 读（S-COD-0）；`flate2`/`bzip2`/`sevenz-rust2`/`lzma-rust2` 两变体共用，仅编解码实现不同。
 - 两变体均禁止：`bzip2-rs` 特性（C）、`bzip2-sys` crate、`legacy-zip`、`unrar`/`unrar-sys`（除路径 2）、`lzma-rs`、`xz2`。
 - CI：`cargo tree -e features` 分 crate 与 feature 两组断言（HP 期望 C 依赖白名单；PR 断言无 C 编解码 crate）；`cargo deny` 分变体（01 AC-P-01、05 §4.6、06 §7.3）。
-- 公开 API 不因变体破坏：应用仅见 `CodecProvider` 与 `CodecCaps`（02 §5）。
+- 公开 API 不因变体破坏：应用仅见 `CodecProvider` 与 `CodecCaps`（经 suite 取得；02 §5、09）。
 
 **bzip2 说明（保留，评议 D-P1-1）**：`bzip2` crate 0.6.1 的 `default = ["dep:libbz2-rs-sys"]`（纯 Rust 重实现，许可 bzip2-1.0.6）[A]；`zip` 的 `bzip2` 特性 → `bzip2/default` → `libbz2-rs-sys`；命名为 `bzip2-rs` 的 `zip` 特性反而启用 `bzip2/bzip2-sys`（C）。**这是命名陷阱**：两变体都用 `zip` 的 `bzip2` 特性（纯 Rust），绝不启用 `bzip2-rs`。`libbz2-rs-sys` 许可为 bzip2-1.0.6，**须法务确认条文、随包附文本与署名、写入 NOTICE（S-11）**。
 ---
@@ -210,7 +210,7 @@
 | Linux | `.deb` + AppImage（glibc ≤2.28 基线） | cargo-packager | 依赖 `libgtk`? CPUI 纯 CPU 但文件对话框/系统集成可能依赖 X11/Wayland 库**待验证**；AppImage 打包 | S-13：glibc 2.28 旧发行版构建、Wayland/X11、桌面文件关联（P1） |
 
 - CPUI 自身只提供打包指引[B]；安装器/更新器/自动更新（P2）由我们自建；更新需 HTTPS + 签名校验（05 §2 风险）。
-- **发布物（v2.0）**：每平台两种变体——**HP `Tuckvyn-hp`（默认）** 与 **PR `Tuckvyn-rust`（纯 Rust，一等产物；v0.2 预览起）**；"关于"页与 `--version --json` 展示构建模式、`CodecCaps` 与 G 表摘要（03 §2.3、06 §6/§7）。Linux musl 静态包为 PR 候选（v1.x）。
+- **发布物（v2.0，v2.1 名称统一）**：每平台两种变体——**HP `Tuckvyn`（默认）** 与 **PR `Tuckvyn-rust`（纯 Rust，一等产物；v0.2 预览起）**；"关于"页与 `--version --json` 展示构建模式、`CodecCaps` 与 G 表摘要（03 §2.3、06 §6/§7）。Linux musl 静态包为 PR 候选（v1.x）。
 - 构建可复现：锁 `Cargo.lock`、固定工具链、SBOM 分变体（`cargo-cyclonedx` 或 `cargo-sbom`）、第三方许可清单（`cargo-about`）；CI 产出 `licenses.html`/`NOTICE`（分变体）；PR 构建断言零 C 编解码 crate（AC-P-01）。
 
 ---
@@ -252,36 +252,26 @@
 ```
 [workspace]  resolver = "2"   rust-version = "1.93"
 # features（workspace 级；互斥）：
-#   default = ["mode-hp"]；mode-hp = ["archive-codec-hp"]；mode-rust = ["archive-codec-rust"]
+#   default = ["mode-hp"]；mode-hp = ["tuckvyn-codec-hp"]；mode-rust = ["tuckvyn-codec-rust"]
 #   format-rar-rars（P0，S-10 后默认 feature）、format-rar-unrar（opt-in，永不默认）
 # UI 壳
-cpui = "=0.4.3"                 # Apache-2.0；仅 desktop-cpui 依赖
+cpui = "=0.4.3"                 # Apache-2.0；仅 tuckvyn-desktop 依赖
 cpui-desktop = "=0.4.3"         # 可选：原生对话框/拖出/菜单/拖放流（按 K-3/K-4 结论）
-# 编解码端口
-archive-codec = { path = "crates/archive-codec" }        # trait + 能力 + conformance
-archive-codec-hp = { path = "crates/archive-codec-hp", optional = true }      # mode-hp
-archive-codec-rust = { path = "crates/archive-codec-rust", optional = true }  # mode-rust
-# 容器（两模式共用）
+# 编解码核心（crates/codec/；各 crate 的实际 Cargo.toml 见 06 §3.1 与 09 §4）
+# 装配/端口（产品唯一入口）：
+# tuckvyn-codec-suite -> 按 mode-hp（默认）/mode-rust 二选一链接 provider，导出 provider()/caps()
+# tuckvyn-codec       -> API 契约（trait/能力/错误），无算法依赖
+# 共享纯 Rust 实现（common，按算法 feature 可选，默认空）：
+#   lzma-rust2 0.27.0 / bzip2 0.6.1（→libbz2-rs-sys 0.2.8） / brotli 9.1.6 / lz4_flex 1.0.1(frame)
+#   aes/ctr/cbc/hmac/sha1/sha2/pbkdf2 + crc32fast（版本随 lock 锁定）
+# PR provider（mode-rust）：common + flate2 1.2.0(zlib-rs 0.6.10) + ruzstd 0.9.1（Zstd 只读，写关闭直到 G4）
+# HP provider（mode-hp）：common + libdeflater 1.27.1 + zstd 0.14.6（C zstd 1.6.0）；按 S-COD-3/4/5 可切 C liblzma/brotli-sys/lz4
+# conformance：dev，直接依赖两个 provider 做差分；不进产品依赖图
+# 容器（format 层，两模式共用；只依赖 tuckvyn-codec API，provider 由 app 注入）
 zip = { version = "=9.10.1", default-features = false, features = [
   "aes-crypto","bzip2","deflate","deflate64","lzma","ppmd","xz","time"] }   # HP 再加 "zstd"；PR 不启用 zip 的 zstd（S-COD-0）
-flate2 = { version = "1.2.0", default-features = false }   # HP: features=["zlib-rs"]；PR: features=["rust_backend"]（miniz_oxide 备选）
-lzma-rust2 = "0.27.0"           # 两模式；HP 未达 S-COD-3 时由 archive-codec-hp 加 liblzma
 tar = "0.4.47"
 sevenz-rust2 = { version = "0.30.0", features = ["aes256","bzip2","ppmd","compress","util"] } # 编解码经端口注入；特性名 S-9 核实
-bzip2 = "0.6.1"                 # 两模式；默认 dep:libbz2-rs-sys（纯 Rust）；禁止 bzip2-sys / zip 的 bzip2-rs
-# HP 专属（mode-hp）
-libdeflater = "=1.27.1"          # libdeflate 1.27（MIT，C）；S-COD-1
-zstd = { version = "0.14.6", default-features = false }   # C zstd 1.6.0（BSD-3）；仅 mode-hp
-# 按 S-COD-4/5 判定才启用：
-# lz4 = { version = "1.28", optional = true }               # C（BSD-2）
-# brotli-sys = "0.3"                                        # C brotli（MIT）
-# liblzma = "0.4.9"                                         # C（仅 HP，S-COD-3 未达）
-# PR 专属（mode-rust）
-ruzstd = "=0.9.1"                # Zstd 只读；Zstd 写关闭直到 G4
-brotli = "9.1.6"                 # 纯 Rust（两模式也用于容器内 Brotli）
-lz4_flex = { version = "1.0.1", features = ["frame"] }     # 两模式；PR 唯一 LZ4 实现
-# AES/CRC（两模式）
-aes = "*"  ctr = "*"  cbc = "*"  hmac = "*"  sha1 = "*"  sha2 = "*"  pbkdf2 = "*"  crc32fast = "*"  # 版本随 lock 锁定
 # RAR（P0 读；必须过 S-10 才进默认构建）
 rars = { version = "=0.13.6", default-features = false, optional = true, features = ["<P-0 冻结的读取子集：候选 parallel, recovery, encryption, cjk-names>"] }
 unrar = { version = "0.5.8", optional = true }   # 仅 feature = "format-rar-unrar"；不进默认
@@ -293,7 +283,7 @@ tracing = "0.1"
 thiserror = "2"
 ```
 
-> 注：`bzip2` 的 `default-features = false` 会关闭 `libbz2-rs-sys` 默认后端；正确写法是 `bzip2 = "0.6.1"`（默认启用 `libbz2-rs-sys`）或显式 `features = ["libbz2-rs-sys"]`。**禁止** `features = ["bzip2-sys"]` 或 `zip` 的 `"bzip2-rs"`。依赖草案在 S-COD-0/6、S-11 时以 `cargo tree -e features` 实测后固化到 `Cargo.toml`（本阶段不写实现代码）。`secrecy`/`getrandom`/`cpui-desktop`/RustCrypto 版本须在 v0.1 锁定并与 `Cargo.lock` 一致；新增即评审。**变体归属（HP/PR）以 06 §7 为准；本草案中 `archive-codec-hp`/`archive-codec-rust` 的依赖由各自 crate 的 Cargo.toml 声明，workspace 通过可选依赖传递。**
+> 注：以上为选型视图而非完整 Cargo 清单；通用件（错误映射/流适配）与算法依赖均在 common/provider crate 内声明，版本以 06 §3.1/09 §4 为准；`bzip2` 的 `default-features = false` 会关闭 `libbz2-rs-sys` 默认后端；正确写法是 `bzip2 = "0.6.1"`（默认启用 `libbz2-rs-sys`）或显式 `features = ["libbz2-rs-sys"]`。**禁止** `features = ["bzip2-sys"]` 或 `zip` 的 `"bzip2-rs"`。依赖草案在 S-COD-0/6、S-11 时以 `cargo tree -e features` 实测后固化到 `Cargo.toml`（本阶段不写实现代码）。`secrecy`/`getrandom`/`cpui-desktop`/RustCrypto 版本须在 v0.1 锁定并与 `Cargo.lock` 一致；新增即评审。**变体归属（HP/PR）以 06 §7 为准；本草案中 `tuckvyn-codec-hp`/`tuckvyn-codec-rust` 的依赖由各自 crate 的 Cargo.toml 声明，workspace 通过可选依赖传递。**
 ---
 
 ## 附录 B：修订记录（本文档）
@@ -301,4 +291,5 @@ thiserror = "2"
 - v1.0（2026-12-30）：初版。综合 tech-research v1.3；CPUI 主选与 0.4.x 锁定/退路触发；纯 Rust 两档显式特性；bzip2 事实更正（默认 `libbz2-rs-sys` 纯 Rust，`bzip2-rs` 为 C 禁用）；`sevenz-rust2` 0.30 唯一默认 7z 写入与 MSRV 1.93；`rars` 0.13.6 `default-features=false` + S-10 四门槛（**v1.3 已改为显式读取子集待 P-0 核实**）；包装器许可≠底层许可与 UnRAR 隔离；Ziplyn 同名消歧。待评审。
 - v1.3（2026-12-30）：Ziplyn 口径统一 MIT/v1.1.1/三平台发布物/CPUI+ziplark-core/RAR 经官方 UnRAR C++ 只读（D-B-R3-1）；rars `default-features=false` 同时关闭读向特性 → 显式读取子集 S-10 P-0 核实、不得启用 `write`（D-B-R3-2）；`deflate` 特性带入 `zopfli` 与 `flate2/zlib-rs` 说明、`lzma-rust2` 0.26/0.27 预期并存；T2a/T2b、T4 三条件、egui GPU/VDI 前提；性能单线程 7-Zip 26.06 主门槛口径。
 - v2.0（2026-12-31，第二轮）：转为**双模式选型**（06 为最终口径）——HP 按算法目标选择（待 S-COD 认证；libdeflate/zstd C，按 S-COD-4/5 判定 brotli/lz4，S-COD-3 判定 liblzma）+ PR 零第三方 C 编解码（zlib-rs/ruzstd 读/lzma-rust2/libbz2-rs-sys/brotli/lz4_flex）；`CodecProvider` 端口（02 §5）；`pure-rust` 旧档废止 → PR 一等产物（v0.2 预览起）；zstd-rs 0.1.0 仅观察（G4 不达标风险）；libzstd-rs-sys 0.0.1-prerelease.2 入候选表（06 §7.1）；「2027 Q1 路线图」为早期自述、未再核实，不作承诺/排期；RAR 读 `rars` 提升为 P0（v0.2 起，S-10/路径 2）；bzip2 两模式相同（libbz2-rs-sys）；许可/SBOM 分变体，CI 断言 PR 零 C 编解码；附录 A 依赖草案重写。
-- v2.0 rev3（2026-12-31，reviewer-r2 D-R2-05/08/12/13/14）：06 §4 表改称「目标选择；待 S-COD 认证」，HP/PR 共享纯 Rust 实现抽为 `archive-codec-common`；S-COD-0..6/SPIKE-COD-0 判定阶段由 M0 改为 08 的 v0.1/v0.2；删「每算法最优」表述；`zstd-rs`/`libzstd-rs-sys` 观察/候选口径更新（见 §1.4 注与 06 §4/§5/§7）。
+- v2.0 rev3（2026-12-31，reviewer-r2 D-R2-05/08/12/13/14）：06 §4 表改称「目标选择；待 S-COD 认证」，HP/PR 共享纯 Rust 实现抽为 `tuckvyn-codec-common`；S-COD-0..6/SPIKE-COD-0 判定阶段由 M0 改为 08 的 v0.1/v0.2；删「每算法最优」表述；`zstd-rs`/`libzstd-rs-sys` 观察/候选口径更新（见 §1.4 注与 06 §4/§5/§7）。
+- v2.1（2027-01-02）：同步 09 编解码核心复用分层——新增 `tuckvyn-codec-suite`（模式装配/默认 provider），格式层只依赖 API，app 为产品装配根；feature 归属改为 common 按算法可选（默认空）、provider 默认 full、suite 拥有 mode-hp/mode-rust；附录 A 编解码依赖草案按新分层重写；发布物名称统一为 `Tuckvyn`/`Tuckvyn-rust`。

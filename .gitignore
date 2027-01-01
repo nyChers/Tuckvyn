@@ -1,3 +1,12 @@
 # 协作基础设施（worktree 与巡检缓存），不属于交付内容
 /.worktrees/
 /.cap/
+
+# Rust 构建产物
+/target/
+**/target/
+
+# 本地临时与打包产物
+*.pdb
+/dist/
+/tmp/

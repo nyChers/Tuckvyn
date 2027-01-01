@@ -1,0 +1,25 @@
+[package]
+name = "tuckvyn-desktop"
+description = "Tuckvyn desktop shell (CPUI)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[features]
+default = ["mode-hp"]
+mode-hp = ["tuckvyn-app/mode-hp"]
+mode-rust = ["tuckvyn-app/mode-rust"]
+
+[dependencies]
+tuckvyn-app = { workspace = true }
+tuckvyn-core.workspace = true
+# Desktop shell toolkit. This is the only crate in the workspace allowed to
+# depend on cpui; the version is pinned exactly to 0.4.3.
+cpui = "=0.4.3"
+
+[[bin]]
+name = "tuckvyn-desktop"
+path = "src/main.rs"

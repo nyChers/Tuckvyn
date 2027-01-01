@@ -1,6 +1,7 @@
 # 第二轮独立评审（R2）：分析 A @8776785 / 分析 B @dcf2ffb / 设计 @55b0ffc
 
 > 更名注（2026-12-31，评审定稿后）：原文产品工作代号 Kestrel 已由用户正式定名为 **Tuckvyn**，产品名与标识已统一替换；评审结论与日期不变。
+> 模块名注（2027-01-02，v2.1）：本文评审时使用的旧模块名（`archive-*`、`desktop-cpui` 等）已于 v2.1 统一为 `tuckvyn-*`、`tuckvyn-desktop`（见 REVISION §10）；评审原文作为历史记录保留，结论与日期不变。
 - 评审员：reviewer-r2（独立评审员）　日期：2026-12-31（Asia/Hong_Kong）
 - Tree / Task：`tree-e3ddd575585dcb72` / 团队 `task-16`（review-v2）
 - 评审基线（已 `git merge main --no-edit` 后核对）：`main = b3d740b`；`dev = 52a339c`

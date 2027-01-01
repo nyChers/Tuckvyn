@@ -1,7 +1,7 @@
 # 05 · 路线图、Spike、测试基准与风险登记
 
-- 版本：v2.0 rev5（2026-12-31）　状态：设计 v2.0 rev5，随主设计评审（第二轮；rev4 为 D-R2-15..18 旧口径清理；rev5 补 G7 追溯：S-COD-3 纳入 BZip2）
-- 相关：[00-prd.md](./00-prd.md)｜[01-mvp.md](./01-mvp.md)｜[02-architecture.md](./02-architecture.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[04-tech-selection.md](./04-tech-selection.md)｜**双模式/功能版本/AI 计划：[06-dual-mode.md](./06-dual-mode.md)｜[07-feature-plan.md](./07-feature-plan.md)｜[08-ai-delivery-plan.md](./08-ai-delivery-plan.md)**｜[tech-research.md](./tech-research.md)（Spike 原始条目 §3）
+- 版本：v2.1（2027-01-02，同步 09 codec 核心复用分层与命名统一）　状态：设计 v2.1（基于 v2.0 rev5；v2.1 仅改 crate 分层/构建命令/CI 门禁与残留旧名，Spike/门槛/工时不变），随主设计评审
+- 相关：[00-prd.md](./00-prd.md)｜[01-mvp.md](./01-mvp.md)｜[02-architecture.md](./02-architecture.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[04-tech-selection.md](./04-tech-selection.md)｜**双模式/功能版本/AI 计划：[06-dual-mode.md](./06-dual-mode.md)｜[07-feature-plan.md](./07-feature-plan.md)｜[08-ai-delivery-plan.md](./08-ai-delivery-plan.md)**｜[09-codec-core-reuse.md](./09-codec-core-reuse.md)｜[tech-research.md](./tech-research.md)（Spike 原始条目 §3）
 - 证据标记：**[A]** 一手/已核；**[B]** 仓库自述，未独立复现；**[推断]** 判断；**[待验证]** 未实测。**本文所有日期/人日/性能数字均为计划值或目标值，须由 v0.1/v0.2 Spike 与 S-COD 实测校准；不是既成事实。**
 - 本文不含实现代码。Spike 产出在实现阶段落到 `docs/spikes/`（脚本、样本、数据、结论各一份），本阶段只定义方法与判据。
 
@@ -40,7 +40,7 @@
 | **S-11** | 依赖安全审计（**分变体**） | `cargo-audit`/`cargo-deny` 对锁文件跑；核对 zip 全部 2026 公告修复版本（0545/0548 等）；许可核对（libbz2-rs-sys 的 bzip2-1.0.6 文本、HP 新增 libdeflate MIT/zstd BSD-3、按门槛 brotli MIT/lz4 BSD-2/liblzma、CPUI NOTICE）；**crate 断言与 feature 断言两组，HP 与 PR 各跑**（§4.6）；**`cargo tree -d` 期望输出归档**（含 `lzma-rust2` 0.26.x 与 0.27.x 并存：zip 9.10.1 `deflate`/`lzma` 依赖 `^0.26`，`sevenz-rust2` 直锁 0.27，见 04 §3 注）；SBOM 工具（分变体） | 0 个 unpatched high/critical；许可白名单通过；`unrar` 不在默认树；**PR 树无任何 C 编解码 crate（AC-P-01 白名单 06 §7.3）**；SBOM 双变体生成；两组断言通过且 `cargo tree -d` 与期望输出一致 | 阻断发布，降级/替换依赖；补丁版本升级 |
 | **S-12** | 性能基线（**HP 相对竞品；PR 记录 G 表**） | ZIP/7z 压缩与解压吞吐、CPU、RSS、取消延迟（1 GiB 数据集）对比 **7-Zip 26.06 CLI 单线程（`-mmt=1`，`a` 与 `x` 均显式指定）= 主门槛**（HP 变体）；Bandizip 8.03（参考）/NanaZip（可选）/7-Zip 多线程默认（仅对照，不设门槛）；PR 变体跑同一协议，逐算法填 06 §5 的 G 表（差距登记、不设绝对门槛）；协议见 §4.3 | HP：**绝对下限与相对门槛须同时满足**：解压吞吐 ≥150 MB/s **且** ≥7-Zip 单线程 70%；压缩吞吐 ≥30 MB/s **且** ≥7-Zip 单线程 60%；每项标注子集；取消 ≤200 ms（目标）；峰值 RSS 可控；100k 列表 ≤1.5 s（S-1 校准）。PR：每算法有实测吞吐/压缩比/RSS，与 06 门槛比较并注明达标/差距 | HP 未达：书面豁免入 §6 风险，必要时优化或按 06 §4 换实现（不得悄悄改阈值，变更走 REVISION）；PR 未达：不阻断发布，登记差距并在"关于"页标注（不承诺与 HP 同性能） |
 | **S-13** | 打包与签名/公证 | `cargo-packager` 产物在干净虚拟机安装/启动；macOS 公证；Windows 签名/SmartScreen；Linux glibc 2.28 构建（**AlmaLinux 8 为主基线**；Debian 10 仅兼容验证）；最低支持系统冒烟（Win10 22H2、macOS 13、Ubuntu 24.04）；**HP 与 PR 两变体各出一包** | 三平台安装包（两变体）可启动并完成"打开+解压+创建 ZIP"冒烟；卸载干净；Linux 在 glibc 2.28 运行；Win10 22H2 与 macOS 13 冒烟通过（矩阵见 §4.2） | 改用各平台原生打包脚本；不阻塞架构，但阻塞 GA |
-| **S-COD-0** | `CodecProvider` 端口与 `zip` raw/最小 fork | v0.1（K-0.1-15）：在 `archive-codec` 端口两侧各接一个实现（HP libdeflate/zstd C；PR zlib-rs/ruzstd），跑同一 conformance 套件；核实 `zip` 9.10.1 的 raw 读写入口能否注入压缩/解压实现，不足则评估最小 fork 成本（06 §3/§9）；并跑特性组合断言：`zip` 9.10.1 `default-features=false` + `zstd-rs`、`sevenz-rust2` `zstd = dep:zstd`、PR 侧 `zstd 0.14.6 + rust-backend` 的编译/能力（DB-R2-14，06 §2.3/§8） | 两变体跑同一 conformance 套件绿（解压字节一致、损坏样本报错一致）；zip raw 路径可用于 HP 与 PR；fork 范围/成本有结论 | 调整端口/容器封装；fork 作为 v0.1 关键路径（+5–15 h，08 缓冲）；不得绕开端口在容器内直接调 C |
+| **S-COD-0** | `CodecProvider` 端口与 `zip` raw/最小 fork | v0.1（K-0.1-15）：在 `tuckvyn-codec` 端口两侧各接一个实现（HP libdeflate/zstd C；PR zlib-rs/ruzstd），跑同一 conformance 套件；核实 `zip` 9.10.1 的 raw 读写入口能否注入压缩/解压实现，不足则评估最小 fork 成本（06 §3/§9）；并跑特性组合断言：`zip` 9.10.1 `default-features=false` + `zstd-rs`、`sevenz-rust2` `zstd = dep:zstd`、PR 侧 `zstd 0.14.6 + rust-backend` 的编译/能力（DB-R2-14，06 §2.3/§8） | 两变体跑同一 conformance 套件绿（解压字节一致、损坏样本报错一致）；zip raw 路径可用于 HP 与 PR；fork 范围/成本有结论 | 调整端口/容器封装；fork 作为 v0.1 关键路径（+5–15 h，08 缓冲）；不得绕开端口在容器内直接调 C |
 | **S-COD-1** | Deflate：libdeflate vs zlib-rs / sirocco（门槛 G1–G2） | 同机同数据（文本/日志、已压缩媒体、随机）跑压缩 level 1/6/9 与解压；同一 harness；HP 基准 libdeflate 1.27.1；PR zlib-rs；sirocco 0.4.3 为 HP/PR 候选（需 fuzz+复现+认证） | HP libdeflate 达标（≥7-Zip 单线程 60%/70%，S-12）；PR zlib-rs 解压 ≥ libdeflate 的 95%（G1）、压缩 ≥90%（9 级 ≥85%，G2），未达登记差距；解压若 zlib-rs 更快则 HP 解压也用它（S-COD-1 备选）；sirocco 仅在认证后按 06 §4 采用 | HP 维持 libdeflate（或按 06 §4 认证 sirocco）；PR 不改实现，登记 G 表差距；zopfli 仅 P2 |
 | **S-COD-2** | Zstd 压缩/解压：C 参照 vs ruzstd / `zstd 0.14.6 + rust-backend`（=libzstd-rs-sys 预发布） / zstd-rs（G3/G4） | 同机测 ruzstd 0.9.1 读性能、候选 `zstd + rust-backend` 编+解吞吐与压缩率（参照 zstd 1.6.0）；覆盖 `zip` 9.10.1 `default-features=false` + `zstd-rs`、`sevenz-rust2` `zstd = dep:zstd`、`zstd + rust-backend` 特性组合（DB-R2-14，06 §8）；`zstd-rs` 0.1.0 仅观察；「2027 Q1」为未核实自述，不作承诺 | G3 解压 ≥95%、G4 压缩 ≥90%（level 9 ≥85%）；达标且候选发布版+许可/审计/fuzz 通过 → PR 开放 `zstd_encode`；未达 → PR 维持只读 | PR 继续 ruzstd 读 + 写关闭（能力门禁显示）；不改 R0–R2 范围 |
 | **S-COD-3** | LZMA/LZMA2/XZ（G5–G6）与 BZip2（G7）：lzma-rust2 vs liblzma；libbz2-rs-sys vs libbz2 | 同数据跑 7z LZMA2 与 tar.xz，level 0–9，对比 C liblzma；tar.bz2/7z BZip2 对照 bzip2 1.0.8（libbz2-rs-sys） | lzma-rust2 两模式；PR 解码 ≥ liblzma 的 100%（G5）且压缩 level 4–9 ≥95%（G6）；HP 未达 100% 则解压切 liblzma（C，0BSD 兼容，06 §4）；**BZip2 压缩/解压均 ≥100%（G7）**；未达 → HP 可启用 C libbz2 备选（许可审查），PR 保留纯 Rust 并标注（06 §5.3） | HP 按门槛切 liblzma（许可/体积评审）；BZip2 未达按 06 §5.3 降级（HP 可启用 C libbz2 备选需许可审查，PR 保留纯 Rust 并标注）；PR 登记差距；不改变 zstd 口径 |
@@ -60,7 +60,7 @@
 
 | Spike | 失败条件 | 确定动作（不临时发明） |
 |---|---|---|
-| S-1/S-2/S-6 | CPUI 构建/输入/无障碍阻塞且触发 T1/T5 | 冻结 CPUI 0.4.3 → 切 egui（第一退路）；`desktop-cpui` 重写为 `desktop-egui`，`archive-*` 不变；估 2–4 人周；更新 04 §1.3 决策记录 |
+| S-1/S-2/S-6 | CPUI 构建/输入/无障碍阻塞且触发 T1/T5 | 冻结 CPUI 0.4.3 → 切 egui（第一退路）；`tuckvyn-desktop` 重写为 `desktop-egui`，`tuckvyn-*` 核心不变；估 2–4 人周；更新 04 §1.3 决策记录 |
 | S-3 | 拖入/原生文件对话框在任一平台阻塞 | 应用层补丁或替代 UX（路径输入）；**T2a** 评估退路 |
 | S-4 | **仅**拖出不可用 | **T2b**：按 K-4 降级（解压到临时目录/先解压再拖出），**不换框架**；P1 拖出条目写明降级验收（01 AC-P-06） |
 | S-7 | SingleInstance 不可用 | 跨进程文件锁（锁文件 + 心跳/租约，03 §3.6）提前到 P0；AC-S-08 执行 |
@@ -87,9 +87,9 @@
 | 层级 | 对象 | 手段 | 覆盖 AC |
 |---|---|---|---|
 | 单元 | 路径校验/名称规则/限额/编码器/格式解析（无 IO 或内存 IO） | `cargo test`；属性测试（proptest，可选） | AC-S-01/02/03/04/05、格式解析边界 |
-| 集成（无头） | `archive-app` 命令→事件序列（真实临时目录或 `MockFs`） | 脚本化任务：打开/解压/创建/取消/冲突/密码；断言事件与最终文件树 | AC-F-01..12、AC-S-06/08 |
+| 集成（无头） | `tuckvyn-app` 命令→事件序列（真实临时目录或 `MockFs`） | 脚本化任务：打开/解压/创建/取消/冲突/密码；断言事件与最终文件树 | AC-F-01..12、AC-S-06/08 |
 | 兼容矩阵 | 外部工具产物 ↔ 我们的产物 | 固定参考 VM/容器（§4.2）；夹具库 | AC-F-01/02/03/04 |
-| 编解码一致性（conformance） | `archive-codec` 端口 vs 参考工具（7-Zip/zstd/gzip/xz/bzip2/lz4）；HP 与 PR 同一用例集 | 两变体跑同一 conformance 套件：解压字节一致、损坏样本报错一致、加密正确；差分样本见 06 §5；S-COD | AC-P-01、AC-F-01..04 |
+| 编解码一致性（conformance） | `tuckvyn-codec` 端口 vs 参考工具（7-Zip/zstd/gzip/xz/bzip2/lz4）；HP 与 PR 同一用例集；由 `tuckvyn-codec-conformance` 完成（dev-only，直接依赖两个 provider 做差分；产品依赖图永不双接，09 §3） | 两变体跑同一 conformance 套件：解压字节一致、损坏样本报错一致、加密正确；差分样本见 06 §5；S-COD | AC-P-01、AC-F-01..04 |
 | 编辑/拖出/原地解压 | 包内编辑（ZIP/7z）、拖出缓存与流式、原地解压 kill-point 矩阵 | 临时包原子重写测试；拖出准备/清理；kill -9/磁盘满/取消矩阵（03 §3.9–3.11、07 §3.4–3.6） | AC-F-Edit-1..3、AC-F-12/12b、AC-S-10 |
 | 恶意样本回归 | 安全样本集（§4.4） | 每次 CI 跑；断言无越界写入、无明文提交、无崩溃 | AC-S-01..08 |
 | UI 手工清单 | 三平台 GUI：中文/IME/拖入/拖出/高分屏/对话框/无障碍/安装 | 发布前逐项勾选，记录版本/日期 | AC-F-06/09/11、AC-P-02、K-1..K-7 |
@@ -162,7 +162,7 @@
 - 无障碍：NVDA/VoiceOver/Orca 读取关键状态；纯键盘完成解压。
 - 安装/卸载/首启、无广告无弹窗无联网（抓包）。
 
-### 4.6 CI 门禁（v2.0 双变体）
+### 4.6 CI 门禁（v2.1；模式由 suite 拥有，产品包按包名构建，禁止 `--all-features`）
 
 ```yaml
 # 结构示意，非实现
@@ -170,10 +170,12 @@ matrix:
   os: [windows-latest, macos-14, ubuntu-24.04]   # + glibc 2.28 容器（almalinux:8）
   mode: [hp, rust]                                # HP 默认 / PR 纯 Rust
 steps:
-  - cargo fmt --check; cargo clippy --all-targets -- -D warnings
-  - cargo build --locked --no-default-features --features mode-hp    # HP（默认变体）
-  - cargo build --locked --no-default-features --features mode-rust  # PR（纯 Rust）
-  - cargo test --locked --features mode-hp;  cargo test --locked --features mode-rust  # + codec conformance 套件
+  - cargo fmt --check; cargo clippy --workspace --all-targets -- -D warnings  # 禁止 --all-features；suite/产品包互斥 feature 逐包检查
+  - cargo build --locked -p tuckvyn-desktop --features mode-hp                   # HP（默认变体；勿加 --no-default-features）
+  - cargo build --locked -p tuckvyn-desktop --no-default-features --features mode-rust  # PR（纯 Rust）
+  - cargo build --locked -p tuckvyn-cli --features mode-hp; cargo build --locked -p tuckvyn-cli --no-default-features --features mode-rust
+  - cargo test --locked -p tuckvyn-codec-conformance   # 双 provider 差分（dev-only）；产品包按 HP/PR 各测一轮
+  - cargo test --locked -p tuckvyn-desktop --features mode-hp; cargo test --locked -p tuckvyn-desktop --no-default-features --features mode-rust
   - HP crate 断言: 允许 C 白名单 [zstd-sys, libdeflater；按 S-COD-4/5 判定的 lz4/libbrotli/liblzma]；禁 [bzip2-sys, unrar, libunrar, lzma-rs, xz2, legacy-zip]
   - PR crate 断言: 禁 [zstd-sys, libdeflater, brotli-sys, lz4-sys, liblzma-sys, bzip2-sys, unrar, unrar-sys]（06 §7.3 白名单）；cargo tree -e features 验证无 C 编解码
   - feature 断言: 两变体均禁 [bzip2-rs(C 后端), legacy-zip]；允许 HP 的 zopfli、flate2/zlib-rs
@@ -206,7 +208,7 @@ steps:
 | | T-3.2 | 归档列表：虚拟 Table、列（名/大小/压缩后/时间/CRC）、多选/排序/键盘、详情 | P0 | T-3.1/T-2.1 | AC-F-06, AC-Q-01 | 5–6 |
 | | T-3.3 | 打开/拖入/对话框接入、任务面板（进度/取消/结果/打开目录）、冲突与密码对话框 | P0 | T-3.2/T-2.2 | AC-F-09/07/08/12 | 4–5 |
 | | T-3.4 | 新建/压缩面板（格式/级别/加密/固实/来源摘要）、设置页、关于/许可 | P0 | T-3.1/T-1.4 | AC-F-01/11, AC-P-04 | 3–4 |
-| **E4 平台** | T-4.1 | `archive-platform`：路径/文件系统句柄抽象、打开方式、单实例/跨进程锁（S-7 结论） | P0 | T-0.1 | AC-S-06/08 | 4–6 |
+| **E4 平台** | T-4.1 | `tuckvyn-platform`：路径/文件系统句柄抽象、打开方式、单实例/跨进程锁（S-7 结论） | P0 | T-0.1 | AC-S-06/08 | 4–6 |
 | | T-4.2 | 拖出 P1（S-4 结论）、托盘、右键/关联、.desktop（P1） | P1 | S-4/S-5/S-7 | P1 AC | 5–7 |
 | **E5 交付** | T-5.1 | cargo-packager 三平台产物、图标/版本、安装/卸载脚本、glibc 2.28 构建 | P0 | T-3.x | AC-P-02 | 3–5 |
 | | T-5.2 | 代码签名/公证、SmartScreen、SBOM、许可/NOTICE、发布说明 | P0 | T-5.1 | AC-P-04 | 2–3 |

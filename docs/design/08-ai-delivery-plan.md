@@ -1,8 +1,9 @@
 # 08 · 版本迭代路线图与 AI 主导实现的工作量、日历与 token 预算
 
-> 版本：v2.0 rev4（2026-12-31，评审修订；rev4 仅 D-R2-15..18 口径同步）· 状态：第二轮设计，待评审 · 关联：05（旧里程碑/人日口径，本文取代其排期部分）、06、07、01 §2、REVIEW
+> 版本：v2.1（2027-01-02，同步 09 codec 核心复用分层；工时/日历/token 数字不变）· 状态：第二轮设计，待评审 · 关联：05（旧里程碑/人日口径，本文取代其排期部分）、06、07、09、01 §2、REVIEW
 > **重要声明：本文所有数字是估算，不是承诺。** 估算基于 2026-12-31 的依赖版本与团队假设；每个版本在检查点（§5）用实测数据重估，超支按 §6 处理。
 > **rev2（按 analyst-b-r2《feature-demand-and-rust-ecosystem.md》，commit 89fdeac）**：把需求证据弱的项目从 v1.0 移出——图片/媒体预览、包内直接编辑、流式"无临时文件"拖出、分卷读写、SFX 读、MCP、便携版、密码本、哈希清单、有限修复——目标版本改为 v1.1/v2.0（详见 07 §2 与 §6）；v1.0 只保留**标配基线**（核心归档、右键、智能解压、编码、拖出缓存基线、测试、深色/高 DPI、CLI、安全默认、双模式）。因此 v1.0 AI 活跃工时由 826 h 下调为 **652 h**（v1.1 110→208 h，v2.0 增 7z 编辑/修复/MCP/SFX 等 → v2.0 累计 1,123 h）。数字重排见 §0/§1/§2/§3/§4/§6/§7/§8。
+> **v2.1（2027-01-02）**：编解码任务按 09 复用分层重述——新增 `tuckvyn-codec-suite`/`tuckvyn-codec-common` 归属，K-0.1-01 含 `crates/codec/` 骨架，K-0.1-04 改为端口+common+rust provider+suite，K-0.1-05 改为 HP provider+conformance+tree/feature 断言+外部复用干跑；总工时与版本门槛不变。
 > **rev3（评审员 R2 首轮 D-R2-04/06/07/09 修订）**：补 shell 增强 WBS（K-0.5-05 Win11 Sparse MSIX+IExplorerCommand 18 h、K-0.5-06 macOS Finder 扩展 10 h，共 28 h，随 v1.0 GA 交付）与 Spike 行（K-0.1-15 SPIKE-COD-0 3 h；K-0.2-09 SPIKE-EDIT-7Z 6 h + SPIKE-DRAG-1 8 h）；v0.1 298→301 h、v0.2 114→128 h、v0.5 70→98 h，**v1.0 由 652 h → 697 h**（v1.1 905、v2.0 1168），三档日历与 token 预算同步重算；token 每小时口径改为 **2.15M 输入 / 0.19M 输出**（1.5M×1.43、0.135M×1.43）；K-1.1-02 已注明固实包图片预览约束（DB-R2-04）。所有数字为估算，不是承诺。
 
 ## 0. 一页结论
@@ -29,7 +30,7 @@
 | **v0.1.0-alpha**（内部） | 引擎 + 骨架 + 双构建可跑 | ZIP 读写/加密、TAR、.gz 读写、.bz2/.xz/.zst 读、7z 读写（LZMA2/AES/固实，S-9 条件）；安全管道；CPUI 最小壳（打开/浏览/解压/创建/测试/进度/取消/冲突/密码）；zh/en；dev CLI；HP 与 PR 两构建；CI 双变体 + 断言；SPIKE-COD-0（K-0.1-15，3 h） | AC-F-01..06、AC-F-12、AC-S-01..08（主干）、AC-P-01（新口径）/02；`cargo test` 双变体绿；两变体一致性套件通过；HP 性能基线报告产出（不设通过线，v0.2 起设） | 端口与 `zip` raw/最小 fork 结论（SPIKE-COD-0）；CPUI S-1..S-4；S-9 首轮结论；S-11 依赖审计 |
 | **v0.2.0-alpha**（公开 alpha） | 可安装、可给人用、安全加固 | 7z 创建补齐（S-9）、RAR 只读（S-10 过四门槛；否则路径 2 opt-in）、三平台安装包（未签名预览或签名样机）、PR 构建公开发布并在"关于"页标注能力缺口、编码手动切换、100k 列表、错误面板、日志脱敏、安全语料与 fuzz 首轮、bench 首轮（S-COD）、O6 解压前空间预算预检；SPIKE-EDIT-7Z（6 h）+ SPIKE-DRAG-1（8 h）出结论（K-0.2-09，14 h） | 三平台干净 VM 安装/启动/解压冒烟；AC-F/AC-S 主干全过；`cargo audit/deny` 无未修复高危；HP 性能报告含 7-Zip 对照（不设 GA 线）；PR 构建无 C 编解码依赖（cargo tree 断言） | v0.1；S-13 打包；S-10 结论 |
 | **v0.3.0-beta**（日常基线） | 体验基线追平：右键、智能解压、编码、拖出缓存、测试、深色 | F-03 Shell 基础（Win 用户级 verbs/关联、macOS 文档类型+Services、Linux .desktop）、F-05 拖出缓存基线、F-06 智能解压、F-07 自动编码检测、F-08 测试报告（校验/逐条错误/导出）、F-13 深色/高 DPI、F-15 MOTW、F-17 批量增强、lz4 读；PR 构建标注"合规/可审计推荐" | 07 各功能的 AC-F-* 对 v0.3 部分；AC-Q-01/02/03 基线；安全语料全过；三平台 beta 包（签名/公证就绪）；可访问性首测；从 beta 收集反馈（≥2 周） | v0.2；S-5（壳集成）；S-10 已过 |
-| **v0.4.0-beta**（并行与自动化） | 并行、CLI、性能 | 条目级并行/流水线（ZIP/TAR 非固实；HP/PR 共有）；F-11 CLI 产品化 beta（子命令/--json/退出码/--allow-write/补全/文档）；CLI 与 GUI 共享 archive-app | AC-F-CLI-1（命令/退出码/JSON）；AC-Q-04 并行加速比 ≥1.6×（4 核，非固实 ZIP 解压，参考机）；HP 性能 ≥ 7-Zip 26.06 同机单线程 100% 解压 / 90% 压缩（DEFLATE）目标首测；文档与 CLI 帮助 | v0.3；SPIKE-COD-0 结论 |
+| **v0.4.0-beta**（并行与自动化） | 并行、CLI、性能 | 条目级并行/流水线（ZIP/TAR 非固实；HP/PR 共有）；F-11 CLI 产品化 beta（子命令/--json/退出码/--allow-write/补全/文档）；CLI 与 GUI 共享 tuckvyn-app | AC-F-CLI-1（命令/退出码/JSON）；AC-Q-04 并行加速比 ≥1.6×（4 核，非固实 ZIP 解压，参考机）；HP 性能 ≥ 7-Zip 26.06 同机单线程 100% 解压 / 90% 压缩（DEFLATE）目标首测；文档与 CLI 帮助 | v0.3；SPIKE-COD-0 结论 |
 | **v0.5.0-rc**（功能冻结/硬化） | 无障碍、审计、硬化、RC | F-13 无障碍专项（键盘/读屏/NVDA/VoiceOver/Orca）；**F-03 壳层增强：Win11 顶层菜单（Sparse MSIX + IExplorerCommand + 证书/签名配合；K-0.5-05 18 h）与 macOS Finder 扩展（K-0.5-06 10 h，Swift/ObjC shim 仅 HP 构建）**；发布硬化（安全审计、fuzz 长跑、SBOM、安装器、签名/公证）；S-COD 第二轮（纯 Rust 门槛复测）；RC 缺陷缓冲 | 全部 P0 AC（01 §4 + 07）通过或书面豁免入 05 §6；安全（AC-S 全套、fuzz、ASan/UBSan）；三平台签名包 + 公证；性能：HP 达 v1.0 门槛，PR 每个算法 G 表有实测值；无障碍手工清单通过；**功能冻结** | v0.4；S-10/S-9 已过；签名证书/公证就绪 |
 | **v1.0.0 GA** | 稳定发布 | 仅缺陷修复、文档、发布说明、帮助；无新功能 | RC 之后无 P0/P1 未关闭缺陷；发布检查单全过；三平台 GA 包签名/公证；发布说明列出双模式差异、PR 构建能力缺口、不做清单、性能表 | v0.5 |
 | **v1.1.0** | 差异化增强（P1） | **实验性**：F-18 低磁盘原地解压 ZIP/TAR（仅 PoC；独立 feature `lowspace-poc`、默认构建不含、显式确认；不承诺 GA）；**P1 差异化**：F-02 图片预览（文本/hex 查看器打磨）、F-04 ZIP 包内直接编辑（原子重写/raw-copy/校验/加密/互斥）、F-05 流式"无临时文件"拖出（Win `IDataObject` + macOS `NSFilePromise`；Linux 保持缓存降级）、F-09 分卷读（ZIP/RAR/7z 多卷）+ ZIP 分卷写、F-14 便携版、F-15 密码本、F-16 哈希清单/导出、F-03 壳层兼容性收尾 | 07 §3.6 in-place 门槛（G1–G12 + A1–A12）；AC-F-Preview；AC-F-Edit-1..5/7（ZIP，含 kill-point）；AC-F-Drag-2（Win 流式，缓存目录为空）；AC-F-Split-*（分卷读/写、缺卷/错卷）；AC-F-Pwd-1；AC-F-Hash-1；无数据丢失/破坏回归 | v1.0；S-14（in-place 设计评审/安全评审；未过则 v1.1 不提供实验开关）；SPIKE-DRAG-1；SPIKE-EDIT-7Z（仅 7z 编辑，v2.0） |
@@ -52,20 +53,20 @@
 
 | 任务 ID | 模块 | 任务 | AI 活跃 h |
 |---|---|---|---|
-| K-0.1-01 | workspace/CI | workspace、双变体 CI、i18n 骨架、错误码、日志脱敏约定 | 10 |
-| K-0.1-02 | archive-core | 契约（EntryMeta/ArchPath/FormatCapabilities/ArchiveReader/Writer/EntryStream/错误模型/探测） | 10 |
-| K-0.1-03 | archive-security | 安全管道（路径/名称冻结/链接拒绝/配额/暂存根/逐条 rename/no-follow 句柄/TOCTOU 防护；三平台） | 30 |
-| K-0.1-04 | archive-codec / -rust | 端口 + 纯 Rust provider（zlib-rs、lzma-rust2、libbz2-rs-sys、lz4_flex、ruzstd 只读、AES/ZipCrypto/CRC） | 22 |
-| K-0.1-05 | archive-codec-hp / conformance | HP provider（libdeflate、zstd C、备选 brotli C/lz4 C）+ 端口一致性套件 + cargo tree 断言 | 14 |
+| K-0.1-01 | workspace/CI | workspace（含 `crates/codec/` 六 crate 骨架：api/common/rust/hp/suite/conformance）、双变体 CI、i18n 骨架、错误码、日志脱敏约定 | 10 |
+| K-0.1-02 | tuckvyn-core | 契约（EntryMeta/ArchPath/FormatCapabilities/ArchiveReader/Writer/EntryStream/错误模型/探测） | 10 |
+| K-0.1-03 | tuckvyn-security | 安全管道（路径/名称冻结/链接拒绝/配额/暂存根/逐条 rename/no-follow 句柄/TOCTOU 防护；三平台） | 30 |
+| K-0.1-04 | codec / -common / -rust / -suite | 端口 `CodecProvider`/`Caps`/错误；common 共享纯 Rust 算法（lzma-rust2、libbz2-rs-sys、brotli、lz4_flex、AES/ZipCrypto/CRC；按算法 feature、默认空）；PR provider（zlib-rs、ruzstd 只读 + common）；suite（`mode-hp` 默认/`mode-rust` 互斥，`provider()`/`caps()`）；外部复用最小示例编译 | 22 |
+| K-0.1-05 | codec-hp / conformance | HP provider（libdeflate、zstd C、备选 brotli C/lz4 C；复用 common）+ 双 provider 一致性套件（dev-only）+ cargo tree 断言 + suite 双开/双关 fail 测试 + 外部复用发布干跑 | 14 |
 | K-0.1-06 | format-zip | ZIP 读/写/加密，端口化（raw 接口或最小 fork，含 SPIKE-COD-0 结论落地） | 30 |
 | K-0.1-07 | format-tar / stream | TAR + 单流（.gz 读写；.bz2/.xz/.zst 读） | 22 |
 | K-0.1-08 | format-sevenz | 7z 读写封装（LZMA2/AES-256/固实；S-9 条件分支） | 24 |
-| K-0.1-09 | archive-app | 任务模型/队列/事件/解压与创建编排/冲突/密码 broker/取消/错误面板数据 | 26 |
-| K-0.1-10 | archive-cli / testkit | 内部 dev CLI（list/extract/create/test）+ 夹具库 + testkit | 14 |
-| K-0.1-11 | desktop-cpui | 主窗口/虚拟列表/打开与拖入/文件对话框/任务面板/创建对话框/设置/关于（含模式与能力）/主题基础/zh-en | 40 |
-| K-0.1-12 | archive-platform | 原子提交（各 OS）、单实例、路径、启动清扫 | 14 |
+| K-0.1-09 | tuckvyn-app | 任务模型/队列/事件/解压与创建编排/冲突/密码 broker/取消/错误面板数据 | 26 |
+| K-0.1-10 | tuckvyn-cli / testkit | 内部 dev CLI（list/extract/create/test）+ 夹具库 + testkit | 14 |
+| K-0.1-11 | tuckvyn-desktop | 主窗口/虚拟列表/打开与拖入/文件对话框/任务面板/创建对话框/设置/关于（含模式与能力）/主题基础/zh-en | 40 |
+| K-0.1-12 | tuckvyn-platform | 原子提交（各 OS）、单实例、路径、启动清扫 | 14 |
 | K-0.1-13 | 打包/合规 | 三平台打包骨架、SBOM/许可/NOTICE、CI 双变体、关于页构建信息 | 16 |
-| K-0.1-14 | 测试 | 单元/集成/端口一致性/安全语料/bench harness | 26 |
+| K-0.1-14 | 测试 | 单元/集成/端口一致性/安全语料/bench harness + common/provider/suite 的 feature 组合矩阵与外部复用测试（AC-REUSE-01..07） | 26 |
 | K-0.1-15 | format-zip/codec | SPIKE-COD-0：zip 9.10.1 raw 读写/加密头接口与 sevenz-rust2 zstd 特性组合（default-features=false / zstd-rs / dep:zstd）验证，输出三选一结论（2–3 h 估） | 3 |
 
 **v0.1 检查点**：CP-0（§5）——实测工时/token 校准；S-COD-0/1/3/4/5/6 首轮数据；SPIKE-COD-0 结论（K-0.1-15）。**修正（rev3）**：SPIKE-EDIT-7Z（6 h）与 SPIKE-DRAG-1（8 h）在 v0.2 内出结论（K-0.2-09），不属 CP-0。
@@ -82,13 +83,13 @@
 | K-0.2-06 | 安全 | 安全语料加固、fuzz、ASan/UBSan CI | 14 |
 | K-0.2-07 | 性能 | S-COD 基准首轮（全算法矩阵）+ 热点修复 | 14 |
 | K-0.2-08 | QA/UI | alpha 缺陷修复与三平台打磨（含 O6 解压前空间预算预检的 app 层交付） | 16 |
-| K-0.2-09 | format-sevenz / archive-platform | SPIKE-EDIT-7Z（6 h，评估 sevenz-rust2 修改现有 7z 能力/回退重打包）＋ SPIKE-DRAG-1（8 h，Win COM IDataObject/IStream 原型到 Explorer，v1.1 前置） | 14 |
+| K-0.2-09 | format-sevenz / tuckvyn-platform | SPIKE-EDIT-7Z（6 h，评估 sevenz-rust2 修改现有 7z 能力/回退重打包）＋ SPIKE-DRAG-1（8 h，Win COM IDataObject/IStream 原型到 Explorer，v1.1 前置） | 14 |
 
 ### 2.3 v0.3.0-beta — 日常基线（88 h）
 
 | 任务 ID | 模块 | 任务（对应 07） | AI 活跃 h |
 |---|---|---|---|
-| K-0.3-01 | archive-platform/安装器 | F-03 Shell 基础：Win 用户级 verbs+关联（14）、macOS 文档类型+Services（10）、Linux .desktop（6） | 30 |
+| K-0.3-01 | tuckvyn-platform/安装器 | F-03 Shell 基础：Win 用户级 verbs+关联（14）、macOS 文档类型+Services（10）、Linux .desktop（6） | 30 |
 | K-0.3-02 | app | F-06 智能解压 + F-07 自动编码检测（置信度/来源/一键切换） | 12 |
 | K-0.3-03 | app/platform | F-05 拖出缓存基线（DragOut files/files_later、配额、清理、取消；标明临时目录与清理策略） | 12 |
 | K-0.3-04 | app/UI | F-08 测试报告（逐条 CRC/认证校验、错误码、可导出文本/JSON） | 8 |
@@ -99,8 +100,8 @@
 
 | 任务 ID | 模块 | 任务（对应 07） | AI 活跃 h |
 |---|---|---|---|
-| K-0.4-01 | app/codec/bench | 条目级并行/流水线（ZIP/TAR 非固实；HP/PR 共有）+ 加速比基准（AC-Q-04） | 22 |
-| K-0.4-02 | archive-cli | F-11 CLI 产品化（子命令/--json/退出码/--allow-write/补全/文档；密码走 stdin/环境变量） | 18 |
+| K-0.4-01 | app / bench（codec 经 suite） | 条目级并行/流水线（ZIP/TAR 非固实；HP/PR 共有）+ 加速比基准（AC-Q-04） | 22 |
+| K-0.4-02 | tuckvyn-cli | F-11 CLI 产品化（子命令/--json/退出码/--allow-write/补全/文档；密码走 stdin/环境变量） | 18 |
 | K-0.4-03 | QA | beta QA/回归/文档 | 12 |
 
 ### 2.5 v0.5.0-rc — 硬化（98 h）
@@ -111,8 +112,8 @@
 | K-0.5-02 | 性能/上游 | S-COD 第二轮（纯 Rust G 表复测）+ 贡献演练 + 默认切换评估准备 | 16 |
 | K-0.5-03 | 发布/安全 | 安全审计、fuzz 长跑、SBOM、安装器、签名/公证、发布页文案 | 22 |
 | K-0.5-04 | 缓冲 | RC 缺陷修复缓冲（缺陷/回归/兼容） | 20 |
-| K-0.5-05 | archive-shell / 安装器 | F-03 Win11 顶层菜单：签名 Sparse MSIX + IExplorerCommand（含 S-13 证书/签名配合、卸载清理；纯 Rust COM 绑定） | 18 |
-| K-0.5-06 | archive-shell / 平台 | F-03 macOS Finder 扩展（SF-10；Swift/ObjC 小 shim，仅标准/HP 构建；纯 Rust PR 保留 Services 路径） | 10 |
+| K-0.5-05 | tuckvyn-shell / 安装器 | F-03 Win11 顶层菜单：签名 Sparse MSIX + IExplorerCommand（含 S-13 证书/签名配合、卸载清理；纯 Rust COM 绑定） | 18 |
+| K-0.5-06 | tuckvyn-shell / 平台 | F-03 macOS Finder 扩展（SF-10；Swift/ObjC 小 shim，仅标准/HP 构建；纯 Rust PR 保留 Services 路径） | 10 |
 
 ### 2.6 v1.0.0 GA（30 h）
 
@@ -125,15 +126,15 @@
 
 | 任务 ID | 版本 | 模块 | 任务 | AI 活跃 h |
 |---|---|---|---|---|
-| K-1.1-01 | v1.1 | archive-inplace | F-18 低磁盘原地解压 ZIP/TAR **实验 PoC**（独立 feature `lowspace-poc`、默认不含；独立模块/profile 内 journal+OS 身份绑定/check/UI/二次确认/restore/kill-point）；不承诺 GA | 48 |
-| K-1.1-02 | v1.1 | app/desktop-cpui | F-02 图片预览（PNG/JPEG/GIF 首帧/WebP/BMP，白名单、像素/内存限额、worker、CPUI 纹理；K-8）+ 文本/hex 查看器打磨；**固实 7z/RAR 图片预览需整块解压**：按 07 §3.1 预算/耗时评估，默认不预览或明示约束+需确认 | 24 |
+| K-1.1-01 | v1.1 | tuckvyn-inplace | F-18 低磁盘原地解压 ZIP/TAR **实验 PoC**（独立 feature `lowspace-poc`、默认不含；独立模块/profile 内 journal+OS 身份绑定/check/UI/二次确认/restore/kill-point）；不承诺 GA | 48 |
+| K-1.1-02 | v1.1 | app/tuckvyn-desktop | F-02 图片预览（PNG/JPEG/GIF 首帧/WebP/BMP，白名单、像素/内存限额、worker、CPUI 纹理；K-8）+ 文本/hex 查看器打磨；**固实 7z/RAR 图片预览需整块解压**：按 07 §3.1 预算/耗时评估，默认不预览或明示约束+需确认 | 24 |
 | K-1.1-03 | v1.1 | app/format-zip | F-04 ZIP 包内编辑（原子重写、raw-copy、校验、加密、互斥、UI；AC-F-Edit-1..5/7） | 34 |
-| K-1.1-04 | v1.1 | archive-platform-win / -macos | F-05 流式"无临时文件"拖出：Windows `IDataObject`（16）+ macOS `NSFilePromise`（10）；**所有权 = `archive-platform` 的 `-win`/`-macos` `virtual_drag`，CPUI 仅触发/进度/取消事件**；先过 SPIKE-DRAG-1（v0.2 出结论，K-0.2-09），Linux 保持缓存降级 | 26 |
+| K-1.1-04 | v1.1 | tuckvyn-platform-win / -macos | F-05 流式"无临时文件"拖出：Windows `IDataObject`（16）+ macOS `NSFilePromise`（10）；**所有权 = `tuckvyn-platform` 的 `-win`/`-macos` `virtual_drag`，CPUI 仅触发/进度/取消事件**；先过 SPIKE-DRAG-1（v0.2 出结论，K-0.2-09），Linux 保持缓存降级 | 26 |
 | K-1.1-05 | v1.1 | format-zip/format | F-09 分卷：读（ZIP/RAR/7z 多卷补齐）（12）+ ZIP 分卷写（8） | 20 |
 | K-1.1-06 | v1.1 | platform/app | F-14 便携版 Windows zip（8）+ F-16 哈希清单/粘贴比对/导出（6）+ F-15 密码本（OS keychain，默认关）（10） | 24 |
 | K-1.1-07 | v1.1 | 平台 | 壳层兼容性修复、beta 反馈修复 | 12 |
 | K-1.1-08 | v1.1 | 维护 | 缺陷/安全/依赖升级 | 20 |
-| K-1.2-01 | v1.2 | archive-inplace | 7z 低磁盘（单固实块）**仅评估 spike**（不承诺实现；GA 门槛在 v2.0） | 24 |
+| K-1.2-01 | v1.2 | tuckvyn-inplace | 7z 低磁盘（单固实块）**仅评估 spike**（不承诺实现；GA 门槛在 v2.0） | 24 |
 | K-1.2-02 | v1.2 | codec/上游 | 纯 Rust 门槛改进/上游贡献/Zstd 候选评估（zstd-rs 0.1.0、libzstd-rs-sys 预发布、ruzstd 0.9.1） | 20 |
 | K-1.2-03 | v1.2 | format | 7z 分卷写（若可行）/SFX 研究结论 | 8 |
 | K-1.2-04 | v1.2 | 维护 | 本地化/缺陷 | 10 |
@@ -142,7 +143,7 @@
 | K-2.0-01 | v2.0 | 发布/平台 | 纯 Rust 默认收尾/归档 C 后端、低磁盘 GA（仅当 G1–G12 + A1–A12 全过） | 50 |
 | K-2.0-02 | v2.0 | format-sevenz/app | F-04 7z 编辑硬化（固实/大包/恢复记录提示/方法变化报告；SPIKE-EDIT-7Z 后；P2） | 40 |
 | K-2.0-03 | v2.0 | format-zip | F-08 有限修复 ZIP（重建中央目录/EOCD，raw-copy 未损条目；P2，明示不能恢复数据区） | 18 |
-| K-2.0-04 | v2.0 | archive-mcp | F-12 MCP：只读（stdio/白名单/输出限额，14）+ 写工具（allowlist/确认/审计，12）；不监听网络 | 26 |
+| K-2.0-04 | v2.0 | tuckvyn-mcp | F-12 MCP：只读（stdio/白名单/输出限额，14）+ 写工具（allowlist/确认/审计，12）；不监听网络 | 26 |
 | K-2.0-05 | v2.0 | format/app | F-10 SFX 读（stub 前缀扫描定位 ZIP/RAR/7z，只读，8）+ F-02 媒体元数据+"用系统程序打开"（8） | 16 |
 | K-2.0-06 | v2.0 | 维护 | 缺陷/依赖 | 15 |
 
@@ -151,7 +152,7 @@
 | 模块族 | 估算 h | 主要任务 |
 |---|---|---|
 | 契约/安全/平台基础（core/security/platform/packaging） | 112 | K-0.1-01/02/03/12/13 + K-0.2-03/06 |
-| 编解码双模式与并行（codec/codec-rust/codec-hp/conformance/bench/并行/SPIKE-COD-0） | 91 | K-0.1-04/05/15 + K-0.2-07 + K-0.4-01 + K-0.5-02 |
+| 编解码双模式与复用分层（codec/common/rust/hp/suite/conformance/bench/并行/SPIKE-COD-0） | 91 | K-0.1-04/05/15 + K-0.2-07 + K-0.4-01 + K-0.5-02 |
 | 容器与格式（zip/tar/stream/sevenz/rar/SPIKE-EDIT-7Z） | 116 | K-0.1-06/07/08 + K-0.2-01/02 + K-0.2-09 中的 6 |
 | 应用层/CLI/特性（app/cli/智能解压/编码/拖出缓存/测试报告/SPIKE-DRAG-1 原型） | 116 | K-0.1-09/10 + K-0.2-04/05 + K-0.2-09 中的 8 + K-0.3-02/03/04 + K-0.4-02 |
 | GUI/CPUI/壳集成/无障碍/深色/MOTW/本地化 | 124 | K-0.1-11 + K-0.3-01/05 + K-0.5-01/05/06 |
@@ -294,3 +295,4 @@
 4. 新增：token 预算（输入/输出/缓存）、检查点 CP-0..CP-5、超支控制（§6）、估算非承诺声明。
 5. rev2（按 analyst-b-r2 需求证据）：v1.0 由 826 h/中档 20–21 周 → 652 h/中档 17 周；预览、ZIP 编辑、流式拖出、分卷、便携、密码本、哈希从 v0.3/v0.4/v0.5 移至 v1.1；SFX 读、MCP、7z 编辑、有限修复移至 v2.0；"无临时文件拖出"先过 Spike。
 6. rev3（评审员 D-R2-04/06/07/09）：v1.0 由 652 h → **697 h** / 中档 **18.0 周**（低/高 14.0/25.0）；新增 K-0.1-15（3 h）、K-0.2-09（14 h）、K-0.5-05（18 h）、K-0.5-06（10 h）；token 每小时口径 2.15M/0.19M，v1.0 累计输入 1,498.6M、输出 132.4M；F↔K 对账见 07 §2.2。
+7. v2.1（2027-01-02）：仅重述 K-0.1-01/04/05/14 的 codec 复用分层范围与模块族名称，新增 suite/common/suite 外部复用干跑；**不新增任务、不改工时（v1.0 697 h）、不改日历与 token 预算**。

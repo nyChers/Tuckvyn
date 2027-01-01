@@ -1,0 +1,27 @@
+[package]
+name = "tuckvyn-codec-rust"
+description = "Tuckvyn pure-Rust codec provider (zlib-rs Deflate, ruzstd read-only Zstd)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[features]
+default = ["full"]
+full = ["deflate", "zstd", "lzma", "bzip2", "brotli", "lz4", "crypto"]
+deflate = ["dep:flate2"]
+zstd = ["dep:ruzstd"]
+lzma = ["tuckvyn-codec-common/lzma"]
+bzip2 = ["tuckvyn-codec-common/bzip2"]
+brotli = ["tuckvyn-codec-common/brotli"]
+lz4 = ["tuckvyn-codec-common/lz4"]
+crypto = ["tuckvyn-codec-common/crypto", "tuckvyn-codec-common/checksum"]
+
+[dependencies]
+tuckvyn-codec.workspace = true
+tuckvyn-codec-common.workspace = true
+tuckvyn-core.workspace = true
+flate2 = { version = "1.2.0", optional = true, default-features = false, features = ["zlib-rs"] }
+ruzstd = { version = "0.9.1", optional = true, default-features = false, features = ["std"] }

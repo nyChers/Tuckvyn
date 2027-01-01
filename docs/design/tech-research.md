@@ -13,7 +13,7 @@
 ## 0. 结论摘要
 
 1. **UI 主方案：Rust + CPUI 0.4.3，锁定版本，仅 UI 壳使用 CPUI。** CPUI 的平台声明（Windows 10、macOS 13、Linux glibc 2.28 均为 Verified）、控件覆盖（虚拟列表/Table/Tree/滚动/右键菜单/文件对话框/拖出）与 Ziplyn 的可运行样本（CPUI 壳；MIT；v1.1.1 2026-12-26；Win/macOS/Linux 均有发布物；可用性/质量未经本机实测；RAR 只读经官方 UnRAR C++）为可行性提供旁证、足以支撑压缩管理器形态；但它仅约 1 个月大、0.x 语义、由单一组织维护，必须按「可替换壳」设计并设退路。（§2）
-2. **架构硬约束：`archive-core`、`archive-format`、`archive-security`、`archive-platform`、`archive-app` 不依赖 CPUI 或任何具体压缩 crate 的公开类型。** CPUI 只出现在 `desktop-cpui` crate；这样退路成本被限制在 UI 层，而不是整个应用。（§2.6、主设计将细化）
+2. **架构硬约束：`tuckvyn-core`、`tuckvyn-format`、`tuckvyn-security`、`tuckvyn-platform`、`tuckvyn-app` 不依赖 CPUI 或任何具体压缩 crate 的公开类型。** CPUI 只出现在 `tuckvyn-desktop` crate；这样退路成本被限制在 UI 层，而不是整个应用。（§2.6、主设计将细化）
 3. **解压不调用各库的 `extract()`/`decompress_file()` 直接落盘。** 统一走自研安全管道：路径规范化校验、**不创建任何符号链接/硬链接条目（P0 起全阶段默认拒绝——唯一口径，见 §3.1）**、Windows 保留名与 ADS 过滤、解压配额、临时目录 + 原子改名。`zip` 安全下限 **>= 9.0.5**（RUSTSEC-2026-0548，patched `>=9.0.5`），锁定 **=9.10.1**。（§3.1、§3.5）
 4. **ZIP：`zip` 9.10.1（`default-features = false` + 显式特性）+ `flate2` 1.2.0（纯 Rust 后端）+ `lzma-rust2` 0.27.0 + `lz4_flex` 1.0.1 + `zstd` 0.14.6（默认 C 后端，Rust 后端待验证）**；`zip` 9.10.1 的 **默认特性**（`aes-crypto, bzip2, deflate64, deflate, lzma, ppmd, time, zstd, xz`）中：**`bzip2` 经 `bzip2/default` → `libbz2-rs-sys` 为纯 Rust**（评审员 2026-12-30 更正，本文件 2026-12-30 下载 `bzip2` 0.6.1 源码包核对 `Cargo.toml`：`default = ["dep:libbz2-rs-sys"]`）；名为 `bzip2-rs` 的特性反而启用 `bzip2/bzip2-sys`（C，命名有迷惑性）；`zstd` 默认仍为 C 后端。因此标准版 bzip2 可为纯 Rust（不选 `bzip2-rs` 特性）；纯 Rust 档只需关闭 `zstd`（或待验 `zstd-rs`）——`zip` 用 `default-features = false` + 显式选 `aes-crypto, bzip2, deflate64, deflate, lzma, ppmd, xz, time`（+ 标准版 `zstd` 或待验 `zstd-rs`）（2026-12-30 从 crates.io 下载源码包核对 `Cargo.toml`，[A]）。
 5. **7z 写入策略：MVP 用 `sevenz-rust2` 0.30.0（纯 Rust、Apache-2.0）作为唯一默认写入实现，覆盖 LZMA2/AES-256/固实/基础格式。** 其未覆盖或互通失败的能力（多卷、加密头、恢复记录、NTFS 安全描述符等）先通过兼容性测试判定；**不默认引入 7-Zip C++/LGPL 代码**，仅在触发条件满足时作为可选外部后端。（§3.4）
@@ -102,7 +102,7 @@ CPUI 不自行打包；官方 `docs/distribution.md` 使用 **cargo-packager**�
 
 ### 1.7 决策表：CPUI 主选与退路触发
 
-**默认决策（生效）**：UI 壳采用 CPUI `=0.4.3`，`archive-*` 核心与 `desktop-cpui` 物理隔离；每个里程碑对 CPUI 做一次升级窗口评估（只接受 0.4.x patch）。
+**默认决策（生效）**：UI 壳采用 CPUI `=0.4.3`，`tuckvyn-core`/`tuckvyn-format-*` 等核心与 `tuckvyn-desktop` 物理隔离；每个里程碑对 CPUI 做一次升级窗口评估（只接受 0.4.x patch）。
 
 | 编号 | 触发条件（任一命中即启动退路评估） | 观察方式/时限 | 退路动作 |
 |---|---|---|---|
@@ -114,12 +114,12 @@ CPUI 不自行打包；官方 `docs/distribution.md` 使用 **cargo-packager**�
 
 **退路顺序与迁移成本（[推断]，待迁移 Spike 校准）**：
 
-1. **egui 0.38.x**：同为立即模式，`desktop-cpui` → `desktop-egui` 重写视图层；核心/应用层零改动；预计 2–4 人周（待验证）。
+1. **egui 0.38.x**：同为立即模式，`tuckvyn-desktop` → `desktop-egui` 重写视图层；核心/应用层零改动；预计 2–4 人周（待验证）。
 2. **Iced 0.14**：保留模式，需重写视图与消息模型；预计 4–6 人周（待验证）。
 3. **Tauri 2.x 稳定线**（不用 3.0 alpha）：若需要 Web 前端生态或团队有前端能力；壳与前端均需新写；预计 6–10 人周（待验证）。
 4. **自研/原生扩展 CPUI** 只作为 T2 下的短期修补，不作为长期退路。
 
-> 退路成本可控的**前提**是主设计把全部 CPUI 类型限制在 `desktop-cpui`；`archive-app` 对外暴露命令/事件/视图模型的 Rust 类型，不暴露 `cpui::Ui`。
+> 退路成本可控的**前提**是主设计把全部 CPUI 类型限制在 `tuckvyn-desktop`；`tuckvyn-app` 对外暴露命令/事件/视图模型的 Rust 类型，不暴露 `cpui::Ui`。
 
 ---
 
@@ -280,8 +280,8 @@ CPUI 不自行打包；官方 `docs/distribution.md` 使用 **cargo-packager**�
 
 ```
 UI 壳            cpui = "=0.4.3"（+ cpui-desktop 0.4.3 可选）        Apache-2.0
-应用/编排        自研 archive-app（命令/任务/事件/视图模型，无 UI 类型）
-核心/容器        自研 archive-core + archive-format                 —
+应用/编排        自研 tuckvyn-app（命令/任务/事件/视图模型，无 UI 类型）
+核心/容器        自研 tuckvyn-core + tuckvyn-format                 —
 ZIP              zip =9.10.1（default-features=false + 显式特性）+ flate2 1.2.0（纯 Rust）
                  + lzma-rust2 0.27（纯 Rust）+ lz4_flex 1.0.1（纯 Rust）
                  + bzip2 0.6.1（默认纯 Rust libbz2-rs-sys）            MIT/Apache/BSD-3/bzip2-1.0.6
@@ -290,7 +290,7 @@ ZIP              zip =9.10.1（default-features=false + 显式特性）+ flate2 
 TAR              tar 0.4.47（纯 Rust）                                MIT OR Apache-2.0
 RAR 读取(默认)    rars 0.13.6（通过 S-10 后）                         Apache-2.0
 RAR 读取(可选)    unrar 0.5.8（C++，UnRAR restriction，不进默认分发）  MIT/Apache + UnRAR
-安全/平台        自研 archive-security + archive-platform（无 CPUI、无格式库类型）
+安全/平台        自研 tuckvyn-security + tuckvyn-platform（无 CPUI、无格式库类型）
 ```
 
 - 统一 MSRV：**Rust 1.93+**（因 `sevenz-rust2` 0.30.0；若需降级 MSRV，只能降级 sevenz-rust2，需重新评估，不优先）。

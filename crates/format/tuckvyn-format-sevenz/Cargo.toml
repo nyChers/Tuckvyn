@@ -1,0 +1,17 @@
+[package]
+name = "tuckvyn-format-sevenz"
+description = "Tuckvyn 7z format reader and writer wrapper"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+tuckvyn-core.workspace = true
+tuckvyn-codec.workspace = true
+sevenz-rust2 = { version = "0.30.0", default-features = true }
+
+[dev-dependencies]
+tempfile = "3"

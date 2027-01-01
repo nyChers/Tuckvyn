@@ -1,6 +1,7 @@
 # 评审报告：设计 v1（00-prd / 01-mvp / 02-architecture / 03-security-and-formats）
 
 > 更名注（2026-12-31）：原文产品工作代号 Kestrel 已由用户正式定名为 **Tuckvyn**，产品名与标识已统一替换；评审结论与日期不变。
+> 模块名注（2027-01-02，v2.1）：本文评审时使用的旧模块名（如 `desktop-cpui`）已于 v2.1 统一为 `tuckvyn-*`、`tuckvyn-desktop`（见 REVISION §10）；评审原文作为历史记录保留，结论与日期不变。
 - 评审人：评审员（独立）；日期：2026-12-30
 - 评审基线：design 分支 `1d9d5a1`（00-prd.md、01-mvp.md）+ 评审时未提交的工作树版本 02-architecture.md、03-security-and-formats.md（v1.0）；tech-research.md 见另册 `tech-research-review.md`。截至评审时 design 树尚无 04-tech-selection.md、05-roadmap-and-testing.md、REVISION.md。
 - 方法：通读四份文档 + 交叉核对 00/01/02/03 与 tech-research 的条款一致性 + 对涉及的事实声明做一手复核（crates.io API、RustSec）。

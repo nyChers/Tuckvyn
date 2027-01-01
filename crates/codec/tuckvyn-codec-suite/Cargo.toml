@@ -1,0 +1,20 @@
+[package]
+name = "tuckvyn-codec-suite"
+description = "Tuckvyn codec suite: selects exactly one provider at compile time"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[features]
+default = ["mode-hp"]
+mode-hp = ["dep:tuckvyn-codec-hp"]
+mode-rust = ["dep:tuckvyn-codec-rust"]
+
+[dependencies]
+tuckvyn-codec.workspace = true
+tuckvyn-core.workspace = true
+tuckvyn-codec-hp = { workspace = true, optional = true, default-features = false, features = ["full"] }
+tuckvyn-codec-rust = { workspace = true, optional = true, default-features = false, features = ["full"] }

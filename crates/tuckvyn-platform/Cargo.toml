@@ -1,0 +1,14 @@
+[package]
+name = "tuckvyn-platform"
+description = "Tuckvyn platform primitives: paths, atomic rename, single instance and startup sweep"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }

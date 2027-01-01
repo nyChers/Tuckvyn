@@ -162,7 +162,7 @@ A v3.1 对主设计 02–05 的交叉评审（@3c1d6a8 §7，2026-12-30）四条
 - **重写/修订**：`00-prd.md`、`01-mvp.md`、`02-architecture.md`、`03-security-and-formats.md`、`04-tech-selection.md`、`05-roadmap-and-testing.md`、`README.md` 至 v2.0（旧 Won't「包内编辑」「单 C 后端」、旧 P 级、旧 826 h 排期作废）。
 - **rev2（本轮，按 A r2/B r2 证据）**：功能分档回归证据——v1.0 = 日常基线（Shell 右键、智能解压、编码、拖出缓存、测试、深色/高 DPI、MOTW、批量、CLI、双模式）；图片预览、ZIP 包内编辑、流式无临时文件拖出、分卷读写、便携、密码本、哈希清单移至 v1.1；7z 编辑、MCP（只读+写，写默认关闭）、SFX 读、有限 ZIP 修复、媒体元数据移至 v2.0；原地解压维持「v1.0 不做 + v1.1 仅实验 PoC + GA 门槛 v2.0」。**v1.0 估算 826 h/中档 20–21 周 → 652 h/低档 13.5 周/中档 17 周/高档 24 周；全周期至 v2.0 约 1123 h/中档 28.5 周**（08 rev2、01 rev2、README 同步）。
 - **06 G 表 rev2**：G1/G2 候选新增 `sirocco` 0.4.3 与 `libdeflate_nrp` 0.4.0（MSRV 1.100 与项目 1.93 冲突，当前不可用）；G3/G4 首选候选改为 `zstd 0.14.6 + rust-backend`（= `libzstd-rs-sys` 0.0.1-prerelease.2），参照 zstd 1.6.0；G10 参照改 lz4 1.10.0；G5–G7/G11 标「A 级自述（非本团队复现）」；H10 改 [待验证]；新增 H16（`zstd+rust-backend` 预发布路径）、H17（sirocco/libdeflate_nrp 新库）。
-- **rev3（reviewer-r2 首轮 D-R2-01..14 + A/B 修订稿）**：08 补 Shell 增强 WBS 与 Spike（K-0.5-05 18 h、K-0.5-06 10 h、K-0.1-15 3 h、K-0.2-09 14 h），**v1.0 697 h / 日历 14.0–25.0 周（低/中/高 14.0/18.0/25.0）；v1.1 905 h、v2.0 1,168 h / 中档 29.5 周**；06 §5.3 增唯一 G→阶段→08 版本→动作映射表与「条件目标」终局口径，R4 只做默认切换不判 G；HP/PR 共享纯 Rust 实现抽为 `archive-codec-common`；06 §4 所有单元格标「目标选择；待 S-COD 认证」；03 §3.11/07 §3.6 写入前 intent、A1b kill 点、A §8.4.1 恢复规则（补记 committed / 三选一）与 D-R2-14 验收原文；FS 白名单 NTFS/APFS/ext4/btrfs（XFS/ZFS 须先入 S-14 矩阵；FAT32/exFAT 理由更正）；流式拖出 Win/macOS 统一 v1.1（02/03/05/00/01/README）；TAR 编辑移出范围（07 §3.4）；00/01/02/03/04/05/README 同步至 v2.0 rev3。
+- **rev3（reviewer-r2 首轮 D-R2-01..14 + A/B 修订稿）**：08 补 Shell 增强 WBS 与 Spike（K-0.5-05 18 h、K-0.5-06 10 h、K-0.1-15 3 h、K-0.2-09 14 h），**v1.0 697 h / 日历 14.0–25.0 周（低/中/高 14.0/18.0/25.0）；v1.1 905 h、v2.0 1,168 h / 中档 29.5 周**；06 §5.3 增唯一 G→阶段→08 版本→动作映射表与「条件目标」终局口径，R4 只做默认切换不判 G；HP/PR 共享纯 Rust 实现抽为 `tuckvyn-codec-common`；06 §4 所有单元格标「目标选择；待 S-COD 认证」；03 §3.11/07 §3.6 写入前 intent、A1b kill 点、A §8.4.1 恢复规则（补记 committed / 三选一）与 D-R2-14 验收原文；FS 白名单 NTFS/APFS/ext4/btrfs（XFS/ZFS 须先入 S-14 矩阵；FAT32/exFAT 理由更正）；流式拖出 Win/macOS 统一 v1.1（02/03/05/00/01/README）；TAR 编辑移出范围（07 §3.4）；00/01/02/03/04/05/README 同步至 v2.0 rev3。
 
 ### 9.2 对 analyst-b-r2 DB-R2-01..18 的逐条回应
 
@@ -210,7 +210,7 @@ A v3.1 对主设计 02–05 的交叉评审（@3c1d6a8 §7，2026-12-30）四条
 |---|---|---|---|
 | D-R2-15 | P1 | (1) 00 §3.3（:75–76）：有限结构修复 v1.1→v2.0；lz4 读 v0.3（随核心）；**SFX 读 v2.0；分卷读（ZIP/RAR/7z 多卷）与 ZIP 分卷写 v1.1；7z 分卷写 v1.2 仅评估**（与 07 F-09/F-10、08 K-2.0-05、01 §2 一致）。(2) 05 SPIKE-EDIT-7Z 行（:52）与降级表（:77）统一为「7z 编辑延后（v2.0；spike 不可行则保持 P2 研究/不做）；ZIP 编辑不阻塞 v1.0（P1/v1.1）」。(3) 05 SPIKE-DRAG-1 失败行（:78）统一为 Win/macOS 分别判定、v0.2 出结论；05 S-COD-1/4/5/6 的 G 编号与门槛对齐 06 §5.2（G1–G2、G10、G8–G9+G11、G12/G13；S-COD-6 标非 G 门禁） | 00 §3.3（:75–76）；05 §2（:52/:77/:78、S-COD-1/4/5/6 行 :44/:47/:48/:49）；REVISION §9.6 |
 | D-R2-16 | P2 | 00 §6 H5（:110）改为与 H10、06 §5.2 C-1 一致：Zstd 纯 Rust 解码 ruzstd 自述 1.4–3.5× 慢（A 级），但候选 `zstd 0.14.6 + rust-backend`（=`libzstd-rs-sys` 0.0.1-prerelease.2）dashboard 压缩 cycles 0.98–1.01×、解压 1.03–1.09×（≈C，A 级未复核；编码侧清理未完成、预发布）；`zstd-rs` 0.1.0 慢 1.5–2.3× 保留观察；2027 Q1 无一手核实；G3/G4 待 S-COD-2（v0.2 首轮）；H12（:117）改「v0.2 出结论（K-0.2-09），v1.1 交付」 | 00 §6 H5/H12（:106/:113）；06 §5.2 C-1 |
-| D-R2-17 | P2 | 02 §5（:181）密码本 v0.4→v1.1（F-15 / K-1.1-06）；虚拟拖放源所有权统一为 `archive-platform`（`-win` 的 `virtual_drag`：`IDataObject`+`IStream`；`-macos` 的 `NSFilePromise`），`desktop-cpui` 仅负责触发/进度/取消 UI 事件；03 §4.4（:278）、07 §3.5（:170）、08 K-1.1-04 三处同一口径；SPIKE-DRAG-1 若判定上游 CPUI `DragOut::virtual_files` 更优，须三处同步改口径后再实施 | 02 §5（:181）；03 §4.4（:278）；07 §3.5（:170）；08 K-1.1-04；REVISION §9.6 |
+| D-R2-17 | P2 | 02 §5（:181）密码本 v0.4→v1.1（F-15 / K-1.1-06）；虚拟拖放源所有权统一为 `tuckvyn-platform`（`-win` 的 `virtual_drag`：`IDataObject`+`IStream`；`-macos` 的 `NSFilePromise`），`tuckvyn-desktop` 仅负责触发/进度/取消 UI 事件；03 §4.4（:278）、07 §3.5（:170）、08 K-1.1-04 三处同一口径；SPIKE-DRAG-1 若判定上游 CPUI `DragOut::virtual_files` 更优，须三处同步改口径后再实施 | 02 §5（:181）；03 §4.4（:278）；07 §3.5（:170）；08 K-1.1-04；REVISION §9.6 |
 | D-R2-18 | P2 | 00 §0（:11）rev3 引用块从 rev2 行尾拆为独立引用行（原字面 `` `n `` 修正为真正换行）；已校验该行不再含字面 `` `n ``；§0 行 11 现为 rev2 引用行 + 空行 + rev3 引用行 + rev4 引用行 | 00 §0（:11–15）；REVISION §9.6 |
 
 > **rev4 结论**：仅旧口径清理，无范围/架构/工时/版本门槛变更；设计 v2.0 rev4 可进入定稿，S-COD/S-14 实测与 C-1/C-2 待验证项不阻塞定稿。
@@ -237,7 +237,20 @@ A v3.1 对主设计 02–05 的交叉评审（@3c1d6a8 §7，2026-12-30）四条
 | D-R2-08 | P1 | FS 白名单改为 NTFS/APFS/ext4/btrfs（实测+分配单元/元数据/hole-punch 检测）；XFS/ZFS 须先纳入 S-14 实测矩阵并通过后才开放（03:227、07:157 一致）；FAT32/exFAT 拒绝理由=分配单元/元数据/崩溃一致性未验证且不在 S-14 矩阵，无 hole-punch 仅为附加理由 | 03 §3.11（:227–229）；07 §3.6 第 6 条（:186）；00 §0 第 5 条；01 AC-S-10；05 S-14；06? 无（仅 03/07） |
 | D-R2-09 | P2 | token 每小时口径 2.15M 输入 / 0.19M 输出（1.5M×1.43、0.135M×1.43）；v1.0 累计输入 1,498.6M / 输出 132.4M / 未缓存 449.6M；v2.0 累计输入 2,511M / 输出 221.9M | 08 §4.1–§4.3、§7；00 §0 第 4 条 |
 | D-R2-10 | P2 | 06 §0/§5.3 写入「条件目标、非时间承诺」终局口径：最快 v1.3、否则 v2.0 评估；到 v2.0 未达标保持 HP 默认、PR 长期可选；C-9 新增；08 K-1.3-01/K-2.0-01 切换部分为条件触发，未触发不消耗预算 | 06 §0 第 3/4 条、§5.3「终局口径」+ C-9、§10 第 6 条；08 §1/§5/§9；00 §0 第 1 条；README |
-| D-R2-11 | P2 | 共享纯 Rust 实现抽为 `archive-codec-common`（HP/PR 普通依赖，同源）；feature 写法 `mode-hp = ["dep:archive-codec-hp"]`/`mode-rust = ["dep:archive-codec-rust"]`；PR 依赖断言阻断 C 绑定 crate、不阻断 common；§7.3 白名单允许 common | 06 §2.1（crate 树/依赖关系）、§3.1（Cargo 块 + feature 写法）、§7.3；02 §2.1（crate 行、依赖关系）；04 §2 注 |
+| D-R2-11 | P2 | 共享纯 Rust 实现抽为 `tuckvyn-codec-common`（HP/PR 普通依赖，同源）；feature 写法 `mode-hp = ["dep:tuckvyn-codec-hp"]`/`mode-rust = ["dep:tuckvyn-codec-rust"]`；PR 依赖断言阻断 C 绑定 crate、不阻断 common；§7.3 白名单允许 common | 06 §2.1（crate 树/依赖关系）、§3.1（Cargo 块 + feature 写法）、§7.3；02 §2.1（crate 行、依赖关系）；04 §2 注 |
 | D-R2-12 | P2 | 07 TAR 编辑明确移出编辑范围（仅保留只读/解压）；F 表 21 项（F-01..F-21）；00/06/README/REVISION 中 F-22 引用改为 F-01..F-21 | 07 §2.2/§3.4（TAR 不支持条目编辑）；07 修订记录；REVISION §9.1；README/00 校验 |
 | D-R2-13 | P2 | 06 §4 标题改「目标选择；待 S-COD 认证」，并加认证状态段（LZMA/BZip2/AES/Store/CRC 仅 A 级自述；Brotli/LZ4 HP 未定；Deflate/Zstd 待 S-COD）；§1 最优定义注明须 S-COD 认证；04/00/01/README 去掉「每算法最优/实测最优」措辞 | 06 §1/§4/§9 C-3；04 §1.4/§2/§3；00 §0 第 1 条；01 §0 第 3 条；README 第 1 条/索引 |
 | D-R2-14 | P2 | 验收映射明文：07 §3.6 第 9 条 + 03 §3.11 + 05 S-14 写「验收用例原文 = A §8.4 的 A1–A12（含 A1b/§8.4.1）+ §8.3 G1–G12」，并逐条列 G8（保留归档直达、首屏预检所需/可用/预计峰值）、A5（取消 ≤1 s、part 清理/可识别、残留清理不误删用户文件）、A10（同归档/输出并发保护、句柄相对 no-follow）、A11（check <1 s）；A9 白名单同 D-R2-08；01 AC-S-10 同步 | 07 §3.6 第 9 条；03 §3.11 验收段；05 S-14 与 §4.4；01 AC-S-10 |
+
+## 10. v2.1：编解码核心复用分层与模块命名同步（2027-01-02）
+
+> 依据：用户 2027-01-02 指示——模块设计名称同步更新；编解码核心应能被其他项目复用，可调整模块层次。本轮只调整 crate 边界/命名/构建方式，不改变 v1.0 范围、格式矩阵、性能门槛与总工时（697 h）。
+
+| 编号 | 级别 | 处置 | 落点（文件/节） |
+|---|---|---|---|
+| U-01 | 架构 | 新增 `tuckvyn-codec`（纯 API 契约/能力/错误）、`tuckvyn-codec-common`（共享纯 Rust 算法，按算法 feature 默认空）、`tuckvyn-codec-hp`/`-rust`（两 provider）、`tuckvyn-codec-suite`（唯一模式装配/默认 provider、`provider()`/`caps()`、`mode-hp` 默认/`mode-rust` 互斥）、`tuckvyn-codec-conformance`（dev-only 双 provider 差分）；产品包按包名构建，禁止 `--all-features` | 09 全文；02 §2.1/§5；06 §2/§5/§7；05 §4.6；08 K-0.1-01/04/05/14、K-0.4-01、§2.8 |
+| U-02 | 架构 | 格式层 `tuckvyn-format-*` 只依赖 API 并由 `tuckvyn-app` 注入 provider；桌面/CLI/MCP 只依赖 `tuckvyn-app`；外部项目可直接依赖 `tuckvyn-codec` + common/provider/suite | 09 §3/§5；02 §2；00 §5；README |
+| U-03 | 命名 | 模块族/交付物统一为 `Tuckvyn-*`：`Tuckvyn-desktop`（CPUI 壳）、`Tuckvyn-tray`、`Tuckvyn-core`、`Tuckvyn-format-*`、`Tuckvyn-codec*`、`Tuckvyn-security`、`Tuckvyn-io`、`Tuckvyn-platform*`、`Tuckvyn-inplace`、`Tuckvyn-app`、`Tuckvyn-cli`、`Tuckvyn-mcp`；构建名 `Tuckvyn` 与 `Tuckvyn-rust`（PR 默认后 HP 再改 `Tuckvyn-hp`）；临时前缀 `.tuckvyn-*`；移除旧 `archive-*` 口径 | 02 §2.1/§5；03 §2/§4；04 §2；05 §4.6；06 §2/§7；08 §2.8；00 §5；根 README；`docs/analysis-a` 同步新名；评审记录保留历史原文并加版本注 |
+| U-04 | 文档 | 新增 09；更新设计索引/总索引/总览/根 README；根 README 按用户要求只描述本项目愿景、功能 TODO 与大致计划，不提及其他项目 | 09；docs/design/README.md；docs/README.md；docs/00-final-overview.md；README.md |
+
+> **v2.1 结论**：范围/工时/门槛不变；分层与命名同步完成，待实现阶段以 K-0.1-04/05 的 feature 矩阵与外部复用干跑验证。

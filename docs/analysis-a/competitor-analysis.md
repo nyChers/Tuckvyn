@@ -37,7 +37,7 @@
 **推断**
 - 若要替代 Bandizip 的日常使用，**必须**具备：ZIP/7z/TAR/GZIP 的创建与解压、RAR/RAR5 只读、ZIP/7z 加密、UTF-8/中文文件名、Win11 新右键菜单、拖放、大小/进度/错误恢复、包内预览。缺少「包内预览/右键」任一项都会让迁移用户明显回退。
 - **不必在 v1 对标**：RAR 创建（法律限制）、Bandizip Pro 的密码恢复、杀毒扫描、完整压缩包修复（可先做「完整性测试 + 尽力恢复」）。
-- 建议先做 **引擎层（archive-core）+ CLI**，再嵌 CPUI；UI 不应直接依赖具体压缩 crate，保留换壳（Tauri/egui/原生）余地。
+- 建议先做 **引擎层（`tuckvyn-core`）+ CLI**，再嵌 CPUI；UI 不应直接依赖具体压缩 crate，保留换壳（Tauri/egui/原生）余地。
 
 ### 1.4 建议的 MVP 边界（供架构师参考，非架构设计）
 
@@ -296,7 +296,7 @@
 
 - **可用性**：控件覆盖足以做压缩管理器主界面（Table/Tree/List/Scroll/Resizable/Dialog/Context Menu/Toast 均有）；CPUI 0.4.3 控件表未列文件拖放/拖出，但架构师技术调研引 CPUI 文档称：拖入（dropped files，0.1.0 起）、拖出 `DragOut`/`files_later`（0.4.1 起）、`FileDialog` 已提供（A 未独立复抓，B 级，E59）；Ziplyn README 的拖放导出基于 DragOut（E19，B 级）；拖出到文件管理器（OS 级拖放目标）与右键菜单集成仍需在 PoC 中逐项核实（待验证）；i18n 只有指南、默认语言包覆盖未证实（技术调研称内置 en/zh_cn/zh_tw/ja/ko，A 未复抓）；无障碍基于 AccessKit 但实际支持范围需实测。
 - **成熟度**：0.x 阶段、约 1 个月大、单一组织主导；v0.4.3 集中修 Windows 文本渲染与 X11 中文输入崩溃，说明 **CJK/IME 与 Windows 呈现是近期主要短板**。对中文用户而言这是核心路径，必须在立项前做 PoC（中文输入、中文文件名显示、缩放、多显示器、大列表滚动、拖放、右键）。
-- **建议**：采用「引擎（archive-core）— 应用层（命令/状态）— 壳（CPUI）」分层；壳只依赖应用层接口；锁定 CPUI 0.4.x 版本并在 CI 定期评估升级；保留 Tauri/egui/原生壳的替代路径。若 CPUI 后续版本破坏性变更频繁，替换成本主要在 UI 层而非引擎层。
+- **建议**：采用「引擎（`tuckvyn-core`）— 应用层（命令/状态）— 壳（CPUI）」分层；壳只依赖应用层接口；锁定 CPUI 0.4.x 版本并在 CI 定期评估升级；保留 Tauri/egui/原生壳的替代路径。若 CPUI 后续版本破坏性变更频繁，替换成本主要在 UI 层而非引擎层。
 - **许可证**：Apache-2.0（含专利授权）对商业闭源友好；须保留 NOTICE、LICENSE 及 Winc 归属声明；不要移除 UI 中的第三方许可页。
 
 ---

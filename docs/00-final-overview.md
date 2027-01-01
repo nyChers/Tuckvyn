@@ -1,7 +1,7 @@
 # 00 · 最终总览：Rust 跨平台桌面压缩工具「Tuckvyn」研究与架构结论
 
 > 性质：**研究与架构设计交付**，不含产品实现代码，不构成实现验收。
-> 基线：`dev@0ea9882`（即 `docs/design@f0c7746` v2.0 rev5；分析 A `docs/analysis-a@533a31f`；分析 B `docs/analysis-b@0a99d5a`；评审记录 `review/notes@acdd07d`；四路已由评审员合入 dev，并由 Lead 在 dev 上补充本总览与文档索引后合入 main）。
+> 基线：`dev@0ea9882`（即 `docs/design@f0c7746` v2.0 rev5；分析 A `docs/analysis-a@533a31f`；分析 B `docs/analysis-b@0a99d5a`；评审记录 `review/notes@acdd07d`；四路已由评审员合入 dev，并由 Lead 在 dev 上补充本总览与文档索引后合入 main；**2027-01-02 增补 v2.1**：编解码核心复用分层（09）、`Tuckvyn-codec-suite`、`Tuckvyn`/`Tuckvyn-rust` 构建名统一，其余结论不变）。
 > 日期：2026-12-30（第一轮）、2026-12-31（第二轮：HatchZip 专项、功能需求与纯 Rust 生态、双模式设计、AI 交付计划；另含**命名初筛建议**）。用户于 2026-12-31 选定正式名称 **Tuckvyn**（原工作代号 Kestrel 退役；命名初筛曾推荐 Tsummo，Tuckvyn 位列第二，见 [naming-proposal.md](./naming-proposal.md)）。全仓库文档、CLI 与标识已统一更名为 Tuckvyn/tuckvyn；正式商标与域名检索仍待办；不使用任何竞品名称/图标。
 > 本轮没有运行构建、原型、基准或任何竞品实测；文中所有性能数字、门槛与互通结论均为**待实测目标**（方法见 [05-roadmap-and-testing.md](./design/05-roadmap-and-testing.md) §4、[06-dual-mode.md](./design/06-dual-mode.md) §5）。
 
@@ -14,7 +14,8 @@
 3. **双模式代替“单一默认纯 Rust”**：同一套代码发布两个一等构建——**HP 高性能模式（默认）**允许 C/C++ 编解码，按算法目标选择、待 S-COD 实测认证；**PR 纯 Rust 模式**全链路无第三方 C/C++ 编解码，自 v0.2 公开发布、v0.3 起标注“合规/可审计推荐构建”。**纯 Rust 成为默认是条件目标（最早 v1.3，最晚 v2.0 评估；未达标则 HP 保持默认、PR 长期可选），不是时间承诺**。
 4. **v1.0 只做日常基线**：Shell 右键、智能解压、编码检测、拖出缓存、测试、深色/高 DPI、MOTW、批量、CLI、双模式、ZIP/7z 读写与 RAR 只读（v0.2 起）。图片预览、包内编辑、流式“无临时文件”拖出、分卷、便携、密码本、哈希清单 → v1.1；SFX 读、MCP、7z 包内编辑、有限 ZIP 修复 → v2.0。
 5. **低磁盘原地解压（HatchZip 式）不进入 v1.0**：v1.0 只做解压前空间预算预检（O6）；v1.1 仅为默认关闭的实验 PoC；GA 门槛在 v2.0（G1–G12 + A1–A12 全过）。默认解压路径永远是“私有暂存根 + 原子提交”，原包绝不被逐步截断。
-6. **交付状态**：6 份设计主干（PRD、MVP、架构、安全与格式、选型、路线与测试）+ 双模式/功能规划/AI 交付计划 3 份新设计 + 技术预研 + 两轮独立竞品分析（含 HatchZip 专项、功能需求与 Rust 生态）+ 多轮交叉评审与复审；第二轮 **P0 1/1、P1 7/7、P2 16/16 全部关闭**，设计定稿通过。实现尚未开始，进入实现前先做 M0/Spike。
+6. **交付状态**：6 份设计主干（PRD、MVP、架构、安全与格式、选型、路线与测试）+ 双模式/功能规划/AI 交付计划 3 份新设计 + 编解码核心复用分层（09，v2.1）+ 技术预研 + 两轮独立竞品分析（含 HatchZip 专项、功能需求与 Rust 生态）+ 多轮交叉评审与复审；第二轮 **P0 1/1、P1 7/7、P2 16/16 全部关闭**，设计定稿通过。实现尚未开始，进入实现前先做 M0/Spike。
+7. **编解码核心可复用分层（v2.1）**：拆为 `tuckvyn-codec`（API 契约）、`tuckvyn-codec-common`（共享纯 Rust 算法，按算法 feature）、`tuckvyn-codec-hp`/`-rust`（两 provider）、`tuckvyn-codec-suite`（唯一模式装配/默认 provider，`provider()`/`caps()`）与 `tuckvyn-codec-conformance`（dev-only 双 provider 差分）；格式层只依赖 API 并由参数注入 provider，桌面/CLI/MCP 只通过 `tuckvyn-app`，核心可被外部项目直接复用。
 
 ---
 
@@ -88,7 +89,7 @@
 
 - **HP（高性能，默认）**：每算法/每方向（压缩、解压分别）选“实测最优”实现，允许并实际使用 C/C++ 编解码。
 - **PR（纯 Rust）**：构建产物中不含任何第三方 C/C++ 编解码；仅允许 OS 系统 API 的薄 FFI（白名单 + CI 断言：`windows-sys`/`objc2`/X11/Wayland/libc 等，新增需评审）。容器层、安全层、应用层、CLI、CPUI 壳全为 Rust。
-- 模式差异**只允许出现在 `CodecProvider` 边界**：`archive-codec`（端口/能力表/注册表）← `archive-codec-{hp,rust}` → `archive-codec-common`（共享纯 Rust：`lzma-rust2` 0.27.0、`libbz2-rs-sys` 0.2.8、RustCrypto AES/ZipCrypto、`crc32fast`、流适配）；`archive-codec-conformance`（仅 dev，共用测试向量与互操作矩阵）。`archive-format-*` 不得直接调用压缩库；互斥 feature `mode-hp`/`mode-rust`，每种发布两个构建；运行时探测硬件但不运行时切模式。
+- 模式差异**只允许出现在 `CodecProvider` 边界**：`tuckvyn-codec`（API 契约/能力/错误）← `tuckvyn-codec-common`（共享纯 Rust：`lzma-rust2` 0.27.0、`libbz2-rs-sys` 0.2.8、`brotli`、`lz4_flex`、RustCrypto AES/ZipCrypto、`crc32fast`、流适配；按算法 feature、默认空）← `tuckvyn-codec-hp`/`-rust` 两 provider；`tuckvyn-codec-suite` 是唯一模式装配/默认 provider（`provider()`/`caps()`，`mode-hp` 默认/`mode-rust` 互斥），`tuckvyn-codec-conformance` 仅 dev（直接依赖两个 provider 做差分）。格式层 `tuckvyn-format-*` 只依赖 `tuckvyn-codec` 并由 app 参数注入 provider，不得直接调用压缩库；`tuckvyn-app` 为产品装配根，桌面/CLI/MCP 只依赖 app。每个平台两个构建，运行时探测硬件但不运行时切模式（详见 09）。
 
 ### 5.2 每算法目标选择（**待 S-COD 认证**；产品文案写“按算法目标选择，性能以 S-COD 实测为准”，不得写“每算法最优”）
 
@@ -120,28 +121,29 @@
 ### 5.4 Workspace 与依赖方向
 
 ```
-apps/desktop-cpui ──► archive-app ──► archive-core / archive-security
-                         │                │
-                         ├──► archive-codec ◄── archive-codec-{hp,rust} ──► archive-codec-common
-                         │        ▲
-                         │    archive-format-{zip,tar,sevenz,rar,stream}
-                         ├──► archive-platform / archive-inplace（v1.1 实验）
-                         └──► archive-cli
+apps/tuckvyn-desktop ──► tuckvyn-app ──► tuckvyn-core / tuckvyn-security
+tuckvyn-cli / tuckvyn-mcp ──► tuckvyn-app
+                         tuckvyn-app ──► tuckvyn-codec-suite ──► tuckvyn-codec-hp（mode-hp，默认）
+                         │                                      └──► tuckvyn-codec-rust（mode-rust）
+                         │                   两个 provider ──► tuckvyn-codec-common（纯 Rust 共享）──► tuckvyn-codec（API）
+                         ├──► tuckvyn-format-{zip,tar,sevenz,rar,stream} ──► tuckvyn-codec（仅 API，provider 由 app 注入）
+                         ├──► tuckvyn-platform / tuckvyn-inplace（v1.1 实验）
+                         └──► tuckvyn-codec-conformance（dev-only，直接依赖两个 provider）
 ```
 
 | Crate | 职责 | 硬约束 |
 |---|---|---|
-| `archive-core` | 数据模型、Reader/Writer trait、错误码、能力描述 | 不依赖格式 crate/`cpui`/不写盘 |
-| `archive-security` | `ExtractPlan`、路径规范化与包含校验、配额、链接策略、原子写、名称清洗 | 不依赖格式 crate；UI 与格式层不得绕过 |
-| `archive-platform` | 文件系统能力、原子替换、锁、临时目录、可用空间、壳集成、拖放流适配、journal 句柄 | 无 GUI 类型；OWN 拖放流与 journal（CPUI 仅事件） |
-| `archive-format-*` | 各格式 Reader/Writer 与探测 façade | 不做路径安全检查/安全写盘；禁 `zip::extract()`；只经 `archive-codec` |
-| `archive-codec*` | 端口、共享算法、HP/PR 实现、一致性套件 | 只有这里是模式差异 |
-| `archive-app` | `AppService`、命令/事件、任务队列、取消/背压、设置、密码 broker、预览、诊断 | 不依赖 `cpui`；无头可测 |
-| `archive-cli` | CLI（v0.1 内部 dev → v0.4 beta → v1.0 GA） | 复用 `archive-app` |
-| `archive-testkit` | 合成数据、恶意样本、兼容运行器 | 仅 dev |
-| `apps/desktop-cpui` | 三平台 UI 壳 | **唯一依赖 `cpui` 的 crate** |
+| `tuckvyn-core` | 数据模型、Reader/Writer trait、错误码、能力描述 | 不依赖格式 crate/`cpui`/不写盘 |
+| `tuckvyn-security` | `ExtractPlan`、路径规范化与包含校验、配额、链接策略、原子写、名称清洗 | 不依赖格式 crate；UI 与格式层不得绕过 |
+| `tuckvyn-platform` | 文件系统能力、原子替换、锁、临时目录、可用空间、壳集成、拖放流适配、journal 句柄 | 无 GUI 类型；OWN 拖放流与 journal（CPUI 仅事件） |
+| `tuckvyn-format-*` | 各格式 Reader/Writer 与探测 façade | 不做路径安全检查/安全写盘；禁 `zip::extract()`；只经 `tuckvyn-codec` API，provider 由参数注入，不依赖 suite/具体 provider |
+| `tuckvyn-codec*` | API 契约、共享纯 Rust 算法、HP/PR provider、suite 装配、一致性套件 | 只有这里是模式/算法差异；`mode-hp`/`mode-rust` 只由 suite 拥有；conformance 仅 dev |
+| `tuckvyn-app` | `AppService`、命令/事件、任务队列、取消/背压、设置、密码 broker、预览、诊断 | 不依赖 `cpui`；无头可测；产品装配根（依赖 suite，向格式层注入 provider） |
+| `tuckvyn-cli` | CLI（v0.1 内部 dev → v0.4 beta → v1.0 GA） | 复用 `tuckvyn-app` |
+| `tuckvyn-testkit` | 合成数据、恶意样本、兼容运行器 | 仅 dev |
+| `apps/tuckvyn-desktop` | 三平台 UI 壳 | **唯一依赖 `cpui` 的 crate** |
 
-- **UI**：CPUI 锁定 `=0.4.3`（Apache-2.0），仅存在于 `desktop-cpui`；退路 T1–T5（egui → Iced → Tauri 2.x），CPUI 0.4.3 的拖出/预览/扩展能力缺口由 `archive-platform` 自研 IDataObject/NSFilePromise 或降级（Linux 缓存），不阻塞 v1.0。
+- **UI**：CPUI 锁定 `=0.4.3`（Apache-2.0），仅存在于 `tuckvyn-desktop`；退路 T1–T5（egui → Iced → Tauri 2.x），CPUI 0.4.3 的拖出/预览/扩展能力缺口由 `tuckvyn-platform` 自研 IDataObject/NSFilePromise 或降级（Linux 缓存），不阻塞 v1.0。
 - **7z**：两模式均用 `sevenz-rust2` 0.30；7-Zip C++ 仅在 S-9 发现缺失/互通问题后评估为可选后端（动态库/独立进程，LGPL + unRAR restriction）。
 - **RAR**：默认候选 `rars` 0.13.6（Apache-2.0，纯 Rust，过 S-10 四门槛后 v0.2 起默认）；未过则路径 2：`unrar` 显式 feature opt-in、不进默认分发、随附许可；RAR 只读，写入不做。
 - **MSRV 1.93**（`sevenz-rust2` 0.30 要求），`Cargo.lock` + `rust-toolchain` 固定。
@@ -159,7 +161,7 @@ apps/desktop-cpui ──► archive-app ──► archive-core / archive-securit
 6. **权限与元数据**：落盘去 SUID/SGID/世界可写位；默认不复制 xattr/ACL；Windows MOTW 透传。
 7. **并发与锁**：进程内同一目标根互斥；跨进程/单实例依赖 S-7。
 8. **密码与日志**：密码不落日志/不生成默认崩溃转储；默认日志不含路径/文件名；CLI 密码走 `--password-stdin`，不进 argv。
-9. **高风险功能独立协议**：包内编辑（原子重写、kill-point 测试）、流式拖出（所有权在 `archive-platform`，跨进程取消/失败兜底）、低磁盘原地解压（§2.1，OS 句柄绑定、journal 先于截断、恢复三选一；默认关闭，未过门槛不发布）。
+9. **高风险功能独立协议**：包内编辑（原子重写、kill-point 测试）、流式拖出（所有权在 `tuckvyn-platform`，跨进程取消/失败兜底）、低磁盘原地解压（§2.1，OS 句柄绑定、journal 先于截断、恢复三选一；默认关闭，未过门槛不发布）。
 10. **预览/媒体**：图片白名单解码 + 限额；不执行内容；音视频只元数据；固实包预览设安全预算。
 
 ---
@@ -174,7 +176,7 @@ apps/desktop-cpui ──► archive-app ──► archive-core / archive-securit
 | RAR 读取 | `rars` 0.13.6，过 S-10 后 v0.2 起默认 | `unrar` C++ 默认 | UnRAR restriction 只允许 opt-in；不过则路径 2 |
 | RAR 写入 | 不做 | 用 `rars` 开放创建 | 年轻、算法专有、法务未评估；非“法律禁止” |
 | 包内编辑 | ZIP v1.1 / 7z v2.0；原子重写、不改原包字节 | 原地修改；RAR 编辑 | 安全与崩溃一致性要求高；RAR 只读 |
-| 拖出 | v0.3 缓存基线；v1.1 Win/macOS 流式（`archive-platform` 自研 COM/AppKit）；Linux 缓存 | 依赖 CPUI DragOut | CPUI 0.4.3 仅路径；Linux 无标准协议 |
+| 拖出 | v0.3 缓存基线；v1.1 Win/macOS 流式（`tuckvyn-platform` 自研 COM/AppKit）；Linux 缓存 | 依赖 CPUI DragOut | CPUI 0.4.3 仅路径；Linux 无标准协议 |
 | 低磁盘原地解压 | v1.0 不做；v1.1 实验 PoC；v2.0 GA 门槛；默认永远暂存根 | 做成默认解压 / 照搬 HatchZip | 原包逐步截断不可逆；9 条安全公告教训；收益真实但高风险 |
 | 编码 | 自动检测（编码器置信度阈值，CP437 兜底）+ 可切换/记忆；不静默替换字节 | 仅手动 / 全猜 GBK | 竞品标配；但中文乱码仍是痛点；P0 手动回退始终可用 |
 | 性能承诺 | 目标阈值 + S-COD/S-12 实测；不对外承诺未测数字 | “比 7-Zip 快” | 所有数字为待实测目标；按算法/方向分别门槛 |
@@ -244,14 +246,15 @@ apps/desktop-cpui ──► archive-app ──► archive-core / archive-securit
 |---|---|
 | [docs/README.md](./README.md) | 全量文档索引、阅读路径、版本与证据约定 |
 | [naming-proposal.md](./naming-proposal.md) | 命名建议：5 个推荐、Kestrel 淘汰理由、已淘汰名称、方法与局限（2026-12-31 初筛）；用户已选定 Tuckvyn 并完成文档与标识统一更名 |
-| [design/README.md](./design/README.md) | 设计索引与一页结论（v2.0 rev5） |
+| [design/README.md](./design/README.md) | 设计索引与一页结论（v2.1） |
 | [design/00-prd.md](./design/00-prd.md) · [01-mvp.md](./design/01-mvp.md) | PRD 与 MVP/验收标准（AC） |
 | [design/02-architecture.md](./design/02-architecture.md) · [03-security-and-formats.md](./design/03-security-and-formats.md) | 总体架构/接口/数据流；格式矩阵、安全模型、原地解压协议 |
 | [design/04-tech-selection.md](./design/04-tech-selection.md) · [05-roadmap-and-testing.md](./design/05-roadmap-and-testing.md) | 选型/CPUI 退路/许可/SBOM；Spike、测试、性能与风险 |
 | [design/06-dual-mode.md](./design/06-dual-mode.md) | 双模式：CodecProvider、构建变体、每算法目标表、G1–G13 门槛与收敛路线 |
+| [design/09-codec-core-reuse.md](./design/09-codec-core-reuse.md) | 编解码核心复用分层：六 crate、依赖方向、feature 归属、外部复用示例、发布与验收（v2.1） |
 | [design/07-feature-plan.md](./design/07-feature-plan.md) | 功能规划：证据分级、F-01..F-21、目标版本、CPUI 缺口、原子性与恢复 |
 | [design/08-ai-delivery-plan.md](./design/08-ai-delivery-plan.md) | WBS、AI 活跃工时、三档日历、Token 预算、校准与超支控制 |
-| [design/REVISION.md](./design/REVISION.md) | 设计各轮修订与逐条回应（§1–§9.7） |
+| [design/REVISION.md](./design/REVISION.md) | 设计各轮修订与逐条回应（§1–§9.7 + §10 v2.1） |
 | [analysis-a/](./analysis-a/) | 竞品全景 v3.2、HatchZip 专项、交叉评审、修订记录 |
 | [analysis-b/](./analysis-b/) | 独立竞品分析 v3、证据清单、功能需求与 Rust 生态、r2 评审意见 |
 | [review/README.md](../review/README.md) · [review/r2-review.md](../review/r2-review.md) | 评审入口；第二轮评审与问题关闭总表、定稿与合入记录 |
@@ -262,5 +265,5 @@ apps/desktop-cpui ──► archive-app ──► archive-core / archive-securit
 
 1. **不开始实现**：本交付为“先研究与架构、不实现代码”，仓库内无产品实现代码与实现分支。
 2. 若立项进入实现：先做 **M0/Spike**（S-1..S-14、S-COD-0..6、S-Shell-1、SPIKE-DRAG-1、SPIKE-EDIT-7Z），按 Go/No-go 逐项回填证据，再启动 v0.1/v0.2。
-3. 需用户/产品决定：产品名与正式商标/域名检索（Q8；[命名建议](./naming-proposal.md) 已给出 Tsummo/Tuckvyn/Caskove/Kistoro/Pakkari）、商业模式、是否接受 RAR 路径 2 opt-in（Q1/Q8）、H1 用户研究（Q7）；关键许可与商标以法务意见为准。
+3. 需用户/产品决定：正式商标/域名检索（Q8；产品名已定为 Tuckvyn，见 [命名建议](./naming-proposal.md)）、商业模式、是否接受 RAR 路径 2 opt-in（Q1/Q8）、H1 用户研究（Q7）；关键许可与商标以法务意见为准。
 4. 后续任何范围/技术变更须更新 `design/REVISION.md` 并重新评审，不在实现中静默偏离本总览。

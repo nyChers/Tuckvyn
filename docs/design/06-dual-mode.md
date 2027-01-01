@@ -1,13 +1,13 @@
 # 06 · 双模式架构：高性能模式与纯 Rust 模式
 
-> 版本：v2.0 rev5（2026-12-31，评审修订；rev5 仅 C-3 依据列补 S-COD-3（含 G7），G7 行已与 05 S-COD-3 对齐）· 状态：第二轮设计，待评审 · 关联：00 §3.2/§6、01 §2、02 §2/§4/§5、03 §1.1、04 §0/§2/§3、05 §2/§4、07、08、reviewer-r2 r2-review
+> 版本：v2.1（2027-01-02，在 v2.0 rev5 基础上更新编解码复用分层与 feature 归属）· 状态：第二轮设计 + v2.1 增量，待评审 · 关联：00 §3.2/§6、01 §2、02 §2/§4/§5、03 §1.1、04 §0/§2/§3、05 §2/§4、07、08、09（codec 复用分层）
 > 口径变更提示：本文取代 v1.x 中"默认构建唯一 C 后端为 zstd-sys、pure-rust 档只是关闭 zstd"的单后端口径。v1.x 的纯 Rust 优先原则保留为"纯 Rust 是一等交付变体 + 条件满足后切换默认（条件目标，非时间承诺，§5.3）"的长期路线，不再描述为"默认构建只有一处 C"。
 
 ## 0. 一页结论
 
 1. **两个构建变体，同一套代码**：
    - **高性能模式（High-Performance，HP）**：每个算法/每条路径（压缩、解压分别判断）选用**实测最优**实现，允许并实际使用 C/C++ 编解码库。桌面默认下载版即此模式。
-   - **纯 Rust 模式（Pure Rust，PR）**：全链路不含任何第三方 C/C++ 编解码代码（含 GUI、安全层、容器层），只允许 OS 系统 API 的薄 FFI 绑定（白名单见 §7.3）。与 HP 共享同一份 `archive-*` 代码，仅替换 `CodecProvider` 实现与能力表。
+   - **纯 Rust 模式（Pure Rust，PR）**：全链路不含任何第三方 C/C++ 编解码代码（含 GUI、安全层、容器层），只允许 OS 系统 API 的薄 FFI 绑定（白名单见 §7.3）。与 HP 共享同一份 `tuckvyn-*` 代码，仅替换 `CodecProvider` 实现与能力表。
 2. **默认模式**：v0.x–v1.x 默认 HP（理由：v1.0 的产品承诺是"Bandizip 级体验 + 不慢于 7-Zip"的性能，而 Zstd 压缩/解压的纯 Rust 实现今天明显落后，见 §4）。PR 构建自 v0.2 公开发布、v0.3 起标注"合规/可审计推荐构建"，与 HP 同 UI、同安全管道、同测试套件。
 3. **收敛目标（条件目标，不是时间承诺）**：纯 Rust 在**每个算法、压缩与解压两条路径**都达到 C 最优的 benchmark 门槛（§5）并连续两个 minor 保持后，纯 Rust 切换为默认，HP 降级为可选"加速/兼容后端"，最终在 v2.x 移除 C 后端。若到 v2.0 仍未达标，**不切换**，HP 继续默认，PR 长期作为受支持的可选变体保留——这是明确的终局口径（§5.3 末），不喊口号、不设新日期。
 4. **现实判断（证据见 §4；rev2 按 analyst-b-r2 更新）**：LZMA/XZ、BZip2、AES、Store 上纯 Rust 今天已是最优或与 C 持平（数值多为 A 级自述，待复测）；Deflate 解压/压缩、Brotli、LZ4 的差距比旧文判断更不确定——`zlib-rs` 0.6.10 自述与 zlib-ng 持平，但 `sirocco` 0.4.3 自述解压比 libdeflate 1.26 快 25–95%、比 zlib-rs 0.6 快 55–155%，反推 zlib-rs 解码约为 libdeflate 的 51–80%，**G1≥95% 很可能不达标、G2 也悬**（C-2 改"存疑"）；**Zstd 仍是最大缺口但窗口比旧文窄**：Trifecta 的 `libzstd-rs-sys` 2026-06-01 公告首个预发布（0.0.1-prerelease.2），其官方 dashboard（2026-12-19 快照，vs zstd 1.5.7 gcc，级别 1/3/19，3 文件 re2/silesia/zip64）显示**编码内核吞吐≈C（压缩 cycles 0.98–1.01×、解压 1.03–1.09×）**，但仍是预发布、编码侧清理未完成、寻求资助；旧文"编码器路线图 2027 Q1"**未获一手材料核实，删除该说法**。因此「纯 Rust 成为默认」是**条件目标**（最快 v1.3、最后评估窗口 v2.0；到 v2.0 仍未达标即不切换），**不是时间承诺**；若 `zstd 0.14.6 + rust-backend`（=libzstd-rs-sys 预发布）在 S-COD-2 复测达标且许可/审计/fuzz 通过，PR 的 Zstd 读/写可提前开启（发布版前不 GA）。
@@ -29,21 +29,24 @@
 ### 2.1 新增 crate 与依赖方向
 
 ```
-archive-codec          端口：trait + 类型 + 能力表 + 注册表（无任何后端实现，无 C）
-archive-codec-common   二者共享的纯 Rust 实现与通用件（lzma-rust2 / bzip2 / RustCrypto AES+ZipCrypto / crc32fast / 错误映射 / 流适配）；不含任何 C 编解码绑定
-archive-codec-rust     纯 Rust provider：依赖 archive-codec-common + 纯 Rust 加速实现（flate2/zlib-rs、ruzstd、brotli、lz4_flex；Zstd 写候选待 G4）
-archive-codec-hp       高性能 provider：依赖 archive-codec-common + C 加速实现（libdeflater、zstd C，按 S-COD 判定的 brotli-sys/lz4/liblzma）做差异化替换；共享算法不重复依赖
-archive-codec-conformance  仅 dev：同一套测试向量/互操作矩阵驱动任意 provider
-archive-format-*       容器层：只依赖 archive-codec，不直接依赖 flate2/zstd/zstd-sys/...
-archive-app / -security / -platform / desktop-cpui / -cli   只依赖 archive-codec 的门面
+tuckvyn-codec              API 契约（原“端口”）：trait + 类型 + 能力表 + 错误；无任何后端实现、无 C、无产品依赖
+tuckvyn-codec-common       共享的纯 Rust 实现与通用件（lzma-rust2 / bzip2 / brotli / lz4_flex / RustCrypto AES+ZipCrypto / crc32fast / 错误映射 / 流适配）；按算法 feature 可选，不含任何 C 编解码绑定
+tuckvyn-codec-rust         纯 Rust provider：依赖 tuckvyn-codec + tuckvyn-codec-common + flate2/zlib-rs、ruzstd（Zstd 写候选待 G4）
+tuckvyn-codec-hp           高性能 provider：依赖 tuckvyn-codec + tuckvyn-codec-common + libdeflater、zstd C，按 S-COD 判定用 C 覆盖 lzma/brotli/lz4
+tuckvyn-codec-suite        装配/默认 provider：mode-hp 或 mode-rust 二选一，对产品导出 provider()/caps()
+tuckvyn-codec-conformance  仅 dev：同一套测试向量/互操作矩阵驱动任意 provider；双 provider 对比只在此处直接依赖两者
+tuckvyn-format-*           容器层：只依赖 tuckvyn-codec（API），provider 由调用参数注入；不直接依赖具体 provider/算法 crate
+tuckvyn-app                产品装配根：唯一依赖 tuckvyn-codec-suite 的产品 crate，把 provider 注入格式工厂；能力查询经 app 转发
+tuckvyn-cli / tuckvyn-mcp / apps/tuckvyn-desktop   只依赖 tuckvyn-app；不直接依赖 tuckvyn-codec*
+tuckvyn-security / tuckvyn-platform                不依赖任何 codec crate
 ```
 
-依赖方向：`archive-format-* → archive-codec ← archive-codec-{rust,hp}`；`archive-codec-{rust,hp} → archive-codec-common`（common 只依赖纯 Rust，不含 C）；`archive-codec-hp` 只对 C 加速算法链接 C 绑定 crate，`archive-codec-rust` 不依赖 hp；`archive-app → archive-codec`；`desktop-cpui → archive-app`（不变）。任何 `archive-format-*`、`archive-app`、`archive-security` 中出现 `flate2|zstd|zstd-sys|libdeflater|bzip2|brotli|lz4|zip` 的直接压缩调用都视为违规（CI grep + 依赖断言）；`archive-codec-common` 不得依赖任何 §7.4 的 C 绑定 crate。
+依赖方向：`tuckvyn-format-* → tuckvyn-codec`（只依赖 API，provider 通过参数注入）；`tuckvyn-codec-{rust,hp} → {tuckvyn-codec, tuckvyn-codec-common}`（common 只依赖 tuckvyn-codec + 纯 Rust 算法 crate，不含 C）；`tuckvyn-codec-suite → {tuckvyn-codec, 选中 provider}`；`tuckvyn-app → tuckvyn-codec-suite`；`tuckvyn-desktop/cli/mcp → tuckvyn-app`。任何 `tuckvyn-format-*`、`tuckvyn-app`、`tuckvyn-security` 中出现 `flate2|zstd|zstd-sys|libdeflater|bzip2|brotli|lz4|zip` 的直接压缩调用都视为违规（CI grep + 依赖断言）；`tuckvyn-codec-common` 不得依赖任何 §7.4 的 C 绑定 crate。完整分层、外部复用与 feature 归属见 09。
 
 ### 2.2 端口（设计级签名，非实现）
 
 ```rust
-// archive-codec
+// tuckvyn-codec
 pub enum CodecMode { HighPerformance, PureRust }
 
 #[derive(Clone, Copy)]
@@ -54,7 +57,7 @@ pub struct CodecCaps {
     pub lzma_decode: bool, pub lzma_encode: bool, pub xz: bool,
     pub bzip2: bool, pub brotli_decode: bool, pub brotli_encode: bool,
     pub lz4: bool, pub aes: bool, pub zipcrypto: bool,
-    pub parallel_decode: bool, pub parallel_encode: bool, // 仅表达能力，调度在 archive-app
+    pub parallel_decode: bool, pub parallel_encode: bool, // 仅表达能力，调度在 tuckvyn-app
     pub backend_ids: &'static [&'static str],             // 例：["zlib-rs 0.6.10", "libdeflate 1.27.1", ...]
 }
 
@@ -84,10 +87,10 @@ pub trait CodecProvider: Send + Sync + 'static {
 }
 ```
 
-- `CodecEncoder` = 写端（`Write` + 显式 `finish()`，`finish` 必须成功才可提交）与 `CodecDecoder` = 读端（`Read` + `finish()` 校验流末尾）。所有读写经 `archive-security` 的配额/取消包装，**编解码器本身不接触文件系统**。
-- 端口不暴露任何具体 crate 类型；`archive-codec` 只给 `tuckvyn_codec()` 门面与 `caps()`。
-- 可用性以 `caps` 为准：例如 PR 构建早期 `zstd_encode=false`、`zstd_decode=true`（默认 ruzstd 兜底；S-COD-2 通过后可切 `zstd 0.14.6 + rust-backend` 预发布实现）；`archive-format-zip`/`archive-app` 读取 `caps()` 决定 UI 是否置灰、CLI 是否返回 `E_UNSUPPORTED_FEATURE`，**绝不静默回退或静默失败**。
-- 并行接口（`ParallelOps`）只被 HP 中已验证支持块并行的实现填充（lzma-rust2 的 Mt 读写器、zstd C 的 `CStream` 多线程、x86 多线程不存在于纯 Rust 时退化为条目级并行）。条目级并行在 `archive-app`，与模式无关。
+- `CodecEncoder` = 写端（`Write` + 显式 `finish()`，`finish` 必须成功才可提交）与 `CodecDecoder` = 读端（`Read` + `finish()` 校验流末尾）。所有读写经 `tuckvyn-security` 的配额/取消包装，**编解码器本身不接触文件系统**。
+- 端口不暴露任何具体 crate 类型；`tuckvyn-codec` 只定义 trait/类型/能力/错误。门面归位到装配 crate：`tuckvyn_codec_suite::provider() -> &'static dyn CodecProvider` 与 `tuckvyn_codec_suite::caps() -> CodecCaps`；provider 各自导出 `provider()`/`RustCodec`/`HpCodec`。原 `tuckvyn_codec()` 取消。格式层经参数接收 provider，不用全局函数。
+- 可用性以 `caps` 为准：例如 PR 构建早期 `zstd_encode=false`、`zstd_decode=true`（默认 ruzstd 兜底；S-COD-2 通过后可切 `zstd 0.14.6 + rust-backend` 预发布实现）；`tuckvyn-format-zip`/`tuckvyn-app` 读取 `caps()` 决定 UI 是否置灰、CLI 是否返回 `E_UNSUPPORTED_FEATURE`，**绝不静默回退或静默失败**。
+- 并行接口（`ParallelOps`）只被 HP 中已验证支持块并行的实现填充（lzma-rust2 的 Mt 读写器、zstd C 的 `CStream` 多线程、x86 多线程不存在于纯 Rust 时退化为条目级并行）。条目级并行在 `tuckvyn-app`，与模式无关。
 
 ### 2.3 容器层与"上游容器库自带编解码"的处理
 
@@ -95,7 +98,7 @@ pub trait CodecProvider: Send + Sync + 'static {
 
 - **单流容器（.gz/.bz2/.xz/.zst/.lz4/.br）与 TAR**：完全由我们控制，直接走端口，无问题。
 - **ZIP 容器（读/写/加密）**：采用"容器保留、编解码外置"：
-  - 读取：用 `zip` 解析结构/metadata/加密头，取**原始压缩字节流**（`ZipArchive::by_index_raw` / `ZipFile::compressed_data` 一类 raw 接口）后交给端口解码；若 9.10.1 的 raw 接口不完整（例如 AES 条目只暴露解密后流），读取路径对 AES 条目改由 `archive-codec` 的 `AesOps` 解 WinZip AES 记录（salt、2 字节校验、密文、10 字节 HMAC）后再交端口。
+  - 读取：用 `zip` 解析结构/metadata/加密头，取**原始压缩字节流**（`ZipArchive::by_index_raw` / `ZipFile::compressed_data` 一类 raw 接口）后交给端口解码；若 9.10.1 的 raw 接口不完整（例如 AES 条目只暴露解密后流），读取路径对 AES 条目改由 `tuckvyn-codec` 的 `AesOps` 解 WinZip AES 记录（salt、2 字节校验、密文、10 字节 HMAC）后再交端口。
   - 写入：优先用 `zip` 的"写入已压缩数据的条目"能力（`raw_copy_file`/shallow copy 一类接口）；若 9.10.1 不支持注入任意预压缩载荷，则在工作区维护**最小 fork `zip-tuckvyn`**（MIT，保留 LICENSE/NOTICE，仅替换压缩与加解密调用点，结构、Zip64、编码标志、extra field 处理不动；上游提 Codec trait PR；RustSec 公告逐条跟补丁，fork 差异登记在 `docs/design` 的 fork 说明并随版本发布）。
   - 编辑（07）：未改动条目一律 raw-copy（不重压缩），新/改条目经端口；这要求 fork 或 raw 写入口，已在 v0.4 编辑特性前完成。
 - **7z 容器**：`sevenz-rust2` 的 LZMA/LZMA2/BZip2/PPMd/DEFLATE 是纯 Rust（lzma-rust2、bzip2）实现，HP 模式的 LZMA/XZ 最优也是 lzma-rust2、BZip2 最优是 libbz2-rs-sys，**因此 7z 容器在两种模式下使用同一实现，不构成模式差异**。真正需要 C 注入的 7z 可选项只有 ZSTD（`sevenz-rust2` 的 zstd feature）：PR 模式中 `sevenz-rust2` 的 zstd（其 `zstd` 特性是 `dep:zstd`，即 C）由 ruzstd 的 read-only 能力替换或禁用写（或 S-COD-2 通过后换 `zstd+rust-backend`），HP 模式直接用 C zstd（需 `sevenz-rust2` 的 feature 切换或 fork 同 zip 模式）；该分支在 v0.3 前以 SPIKE-COD-0 结论为准。
@@ -107,54 +110,88 @@ pub trait CodecProvider: Send + Sync + 'static {
 
 | 变体 | 产物名（示例） | cargo feature | 说明 |
 |---|---|---|---|
-| 高性能模式（默认） | `Tuckvyn-<ver>-win-x64.exe` / `Tuckvyn-<ver>.dmg` / `tuckvyn_<ver>_amd64.deb` | app: `--features mode-hp`（默认 feature） | 静态链接 §4 的 C 编解码库；默认下载；发布说明标注"高性能模式" |
-| 纯 Rust 模式 | `Tuckvyn-rust-<ver>-...` | app: `--no-default-features --features mode-rust` | 无任何 C/C++ 编解码/第三方本地代码；同版本号；"关于"页显示 `PureRust` 与能力缺口 |
+| 高性能模式（默认） | `Tuckvyn-<ver>-win-x64.exe` / `Tuckvyn-<ver>.dmg` / `tuckvyn_<ver>_amd64.deb` | 产品包 default feature `mode-hp`（如 `cargo build -p tuckvyn-desktop --features mode-hp`） | 静态链接 §4 的 C 编解码库；默认下载；发布说明标注"高性能模式" |
+| 纯 Rust 模式 | `Tuckvyn-rust-<ver>-...` | 产品包：`cargo build -p tuckvyn-desktop --no-default-features --features mode-rust` | 无任何 C/C++ 编解码/第三方本地代码；同版本号；"关于"页显示 `PureRust` 与能力缺口 |
 
 Feature 结构（crate 级）：
 
 ```toml
-# apps/desktop-cpui/Cargo.toml（示意）
+# crates/codec/tuckvyn-codec-suite/Cargo.toml（示意）— 唯一决定模式/链接哪个 provider 的地方
 [features]
-default   = ["mode-hp", "gui"]
-mode-hp   = ["archive-codec-hp"]
-mode-rust = ["archive-codec-rust"]
-
-# archive-codec-common/Cargo.toml（示意）— HP 与 PR 共享，纯 Rust 实现
+default   = ["mode-hp"]
+mode-hp   = ["dep:tuckvyn-codec-hp"]
+mode-rust = ["dep:tuckvyn-codec-rust"]
 [dependencies]
-lzma-rust2 = "0.27.0"     # Apache-2.0；默认 optimization（内含 unsafe/内联汇编）
-bzip2 = "0.6.1"           # → libbz2-rs-sys 0.2.8，bzip2-1.0.6 许可
-aes = "0.8" / ctr / hmac / sha1 / sha2 / pbkdf2  # RustCrypto；AES-NI 运行时探测
-crc32fast = "1.4"         # 纯 Rust SIMD
+tuckvyn-codec = { path = "../tuckvyn-codec" }
+tuckvyn-codec-hp = { path = "../tuckvyn-codec-hp", optional = true, default-features = false, features = ["full"] }
+tuckvyn-codec-rust = { path = "../tuckvyn-codec-rust", optional = true, default-features = false, features = ["full"] }
+
+# crates/tuckvyn-app/Cargo.toml（示意）— 转发模式并作产品装配根
+[features]
+default   = ["mode-hp"]
+mode-hp   = ["tuckvyn-codec-suite/mode-hp"]
+mode-rust = ["tuckvyn-codec-suite/mode-rust"]
+[dependencies]
+tuckvyn-codec-suite = { path = "codec/tuckvyn-codec-suite", default-features = false }
+
+# apps/tuckvyn-desktop/Cargo.toml（示意）— 产品包转发；不再有 gui feature
+[features]
+default   = ["mode-hp"]
+mode-hp   = ["tuckvyn-app/mode-hp"]
+mode-rust = ["tuckvyn-app/mode-rust"]
+[dependencies]
+tuckvyn-app = { path = "../../crates/tuckvyn-app", default-features = false }
+
+# crates/codec/tuckvyn-codec-common/Cargo.toml（示意）— HP/PR 共享纯 Rust，按算法 feature 可选
+[features]
+default = []
+lzma = ["dep:lzma-rust2"]        # Apache-2.0；默认 optimization（内含 unsafe/内联汇编）
+bzip2 = ["dep:bzip2"]            # → libbz2-rs-sys 0.2.8，bzip2-1.0.6 许可
+brotli = ["dep:brotli"]          # 纯 Rust；HP 默认也用它，S-COD-5 通过后 HP 才可切 C 覆盖
+lz4 = ["dep:lz4_flex"]           # frame 特性；S-COD-4 通过后 HP 才可切 C 覆盖
+crypto = ["dep:aes", "dep:ctr", "dep:cbc", "dep:hmac", "dep:sha1", "dep:sha2", "dep:pbkdf2"] # AES-NI 运行时探测
+checksum = ["dep:crc32fast"]     # 纯 Rust SIMD
 # 不得出现任何 C 绑定 crate（libdeflater/zstd-sys/brotli-sys/lz4-sys/liblzma-sys/bzip2-sys 等）
 
-# archive-codec-hp/Cargo.toml（示意）— common + C 加速（只放差异化实现）
-[dependencies]
-archive-codec-common = { path = "../archive-codec-common" }
-libdeflater = "1.27"      # libdeflate 1.27.1，MIT
-zstd        = { version = "0.14.6", default-features = false } # zstd-sys 2.2.1 + zstd 1.6.0，BSD-3-Clause
-brotli-sys  = "0.3"       # 仅当 S-COD-5 证明 C brotli 更快时启用（MIT）
-lz4         = { version = "1.28", optional = true } # 仅当 S-COD-4 证明 C lz4 更快（BSD-2-Clause）
-# 共享算法（LZMA/BZip2/AES/CRC）由 archive-codec-common 提供，不在此重复依赖
+# crates/codec/tuckvyn-codec-hp/Cargo.toml（示意）— common + C 覆盖（只放差异化实现）
+[features]
+default = ["full"]
+full = ["deflate", "zstd", "lzma", "bzip2", "brotli", "lz4", "crypto"]
+deflate = ["dep:libdeflater"]                 # libdeflate 1.27.1，MIT
+zstd = ["dep:zstd"]                           # zstd-sys 2.2.1 + zstd 1.6.0，BSD-3-Clause
+lzma = ["tuckvyn-codec-common/lzma"]
+bzip2 = ["tuckvyn-codec-common/bzip2"]
+brotli = ["tuckvyn-codec-common/brotli"]
+lz4 = ["tuckvyn-codec-common/lz4"]
+crypto = ["tuckvyn-codec-common/crypto", "tuckvyn-codec-common/checksum"]
+# 以下仅 S-COD-3/5/4 判定通过后，把 full 的对应项替换为 C 变体；与同名纯 Rust feature 互斥、不得进默认
+# lzma-c = ["dep:liblzma"]；brotli-c = ["dep:brotli-sys"]；lz4-c = { ... }（示意，版本按 04）
 
-# archive-codec-rust/Cargo.toml（示意）— common + 纯 Rust 加速实现
-[dependencies]
-archive-codec-common = { path = "../archive-codec-common" }
-flate2 = { version = "1.2.0", default-features = false, features = ["zlib-rs"] } # 纯 Rust zlib-rs 0.6.10
-ruzstd = "0.9.1"          # Zstd 解码兜底（写能力待门槛）
-# zstd = { version = "0.14.6", default-features = false, features = ["rust-backend"] }  # S-COD-2 候选：= libzstd-rs-sys 0.0.1-prerelease.2（预发布；zip 9.10.1 的 zstd-rs 特性即此路径）
-brotli = "9.1"            # 纯 Rust
-lz4_flex = { version = "1.0.1", features = ["frame"] }
+# crates/codec/tuckvyn-codec-rust/Cargo.toml（示意）— common + 纯 Rust 加速实现
+[features]
+default = ["full"]
+full = ["deflate", "zstd", "lzma", "bzip2", "brotli", "lz4", "crypto"]
+deflate = ["dep:flate2"]                      # flate2 1.2.0 + zlib-rs 0.6.10（纯 Rust）
+zstd = ["dep:ruzstd"]                         # ruzstd 0.9.1：只读；zstd_encode=false（G4 前）
+lzma = ["tuckvyn-codec-common/lzma"]
+bzip2 = ["tuckvyn-codec-common/bzip2"]
+brotli = ["tuckvyn-codec-common/brotli"]
+lz4 = ["tuckvyn-codec-common/lz4"]
+crypto = ["tuckvyn-codec-common/crypto", "tuckvyn-codec-common/checksum"]
+# S-COD-2 候选（预发布，不启用）：zstd 0.14.6 + rust-backend；替换 zstd 实现须过门槛+审计+fuzz
+# 共享算法（LZMA/BZip2/Brotli/LZ4/AES/CRC）由 tuckvyn-codec-common 提供，不在此重复依赖
 ```
 
-- 互斥与缺省在编译期强制：`#[cfg(all(feature="mode-hp", feature="mode-rust"))] compile_error!("...")`；两者都未开同样 `compile_error!`。
-- **feature 写法与共享归属（D-R2-11）**：`apps` 层只有 `mode-hp`/`mode-rust` 两个互斥 feature（`mode-hp = ["dep:archive-codec-hp"]`、`mode-rust = ["dep:archive-codec-rust"]`）；`archive-codec-hp` 与 `archive-codec-rust` 各自**普通依赖** `archive-codec-common`（无需 feature 切换）；共享纯 Rust 实现只从 common 导入，HP 仅对 Deflate/Zstd（及 S-COD 判定后的 Brotli/LZ4/LZMA）追加 C 绑定替换，不复制 common 的实现。PR 的 `cargo tree` 断言应阻断 C 绑定 crate（`zstd-sys`/`libdeflater`/`brotli-sys`/`lz4-sys`/`liblzma-sys`/`bzip2-sys` 等），**不阻断** `archive-codec-common` 及其纯 Rust 依赖。
-- **不发布"双后端同二进制"**：运行时切换 provider 需要同时链接 C 与纯 Rust 实现，违背 PR 构建的洁净声明并增大体积，v1.x 不做；仅 `archive-codec-conformance`/bench 测试构建允许 `--cfg tuckvyn_bench_both` 同时编入，用于同机对比。
+- 互斥与缺省在编译期强制：在 `tuckvyn-codec-suite` 中 `#[cfg(all(feature="mode-hp", feature="mode-rust"))] compile_error!("...")`；两者都未开同样 `compile_error!`。`tuckvyn-app`/产品包同样转发并在自身重复互斥检查以提前报错。默认 feature 为 `mode-hp`，所以产品包不带 `--no-default-features` 时不会进入 PR。
+- **feature 写法与共享归属（D-R2-11，v2.1 调整）**：模式 feature 只由 `tuckvyn-codec-suite` 拥有（`mode-hp = ["dep:tuckvyn-codec-hp"]`、`mode-rust = ["dep:tuckvyn-codec-rust"]`）；`tuckvyn-app`/desktop/cli/mcp 只做转发；格式层无模式 feature。`tuckvyn-codec-hp` 与 `tuckvyn-codec-rust` 各自**按算法 feature 选择** `tuckvyn-codec-common/<能力>`（默认 `full` 全开，外部可只开子集），因此 common 不再是无条件全量依赖；共享纯 Rust 实现只从 common 导入，HP 仅对 Deflate/Zstd（及 S-COD 判定后的 Brotli/LZ4/LZMA）追加 C 覆盖，不复制 common 的实现。PR 的 `cargo tree` 断言应阻断 C 绑定 crate（`zstd-sys`/`libdeflater`/`brotli-sys`/`lz4-sys`/`liblzma-sys`/`bzip2-sys` 等），**不阻断** `tuckvyn-codec-common` 及其纯 Rust 依赖。
+- **feature 使用禁令**：不得运行 `--all-features`（会同时开启 suite 的两种 mode 并触发 `compile_error!`）；PR 构建按产品包使用 `--no-default-features --features mode-rust`（详见 09 §4.2）；`cargo test --workspace` 仅用于默认 HP 回归。产品包 v2.1 起取消 `gui`/`cli` feature，产物由包名（`-p`）区分。
+- **不发布"双后端同二进制"**：运行时切换 provider 需要同时链接 C 与纯 Rust 实现，违背 PR 构建的洁净声明并增大体积，v1.x 不做；仅 `tuckvyn-codec-conformance`/bench 测试二进制直接依赖两个 provider（`publish = false`，不进产品依赖图），用于同机对比；suite **不提供**双后端 feature。
 - `sevenz-rust2`、`zip`、`tar`、`encoding_rs`、`image` 等容器/功能 crate 的压缩 feature 由 provider 决定是否启用；PR 构建须经 `cargo tree -e features` 断言不含任何 C 编解码 crate（§7）。
 
 ### 3.2 运行时探测（不是运行时切模式）
 
 - **CPU 特性**：AES-NI/PCLMULQDQ/AVX2/AVX-512/BMI2 由各 crate 运行时探测（zlib-rs、libdeflate、zstd、aes、crc32fast 均有）；分发包**禁止** `-C target-cpu=native`，保证跨机可执行。
-- **能力探测**：`tuckvyn_codec().caps()` 是 UI/CLI 的唯一事实源；"关于"页/`--version --json` 输出 `mode`、`capabilities`、`backend_ids`（含版本）。
+- **能力探测**：`tuckvyn_codec_suite::caps()`（= `provider().caps()`；产品经 `tuckvyn-app` 转发）是 UI/CLI 的唯一事实源；"关于"页/`--version --json` 输出 `mode`、`capabilities`、`backend_ids`（含版本）。
 - **降级**：PR 构建缺省 `zstd_encode=false` 时，压缩格式选择里不出现 Zstd；打开 ZIP-ZSTD 条目可读（ruzstd），创建/转换为 Zstd 返回 `E_UNSUPPORTED_FEATURE: zstd_encode (pure-rust build)`。HP 构建不会因 CPU 缺 AVX-512 而失去功能，只会变慢。
 - **不做的事**：不自动下载/加载系统 DLL/dylib/so 作为"隐式后端"；外部工具后端（用户自装 7z/unrar）是 P2 的显式功能，与双模式正交。
 
@@ -180,7 +217,7 @@ lz4_flex = { version = "1.0.1", features = ["frame"] }
 | **AES / 加密** | WinZip AES-256-CTR + HMAC-SHA1 + PBKDF2；7z AES-256-CBC + SHA-256 KDF；ZipCrypto | RustCrypto `aes`/`ctr`/`cbc`/`hmac`/`sha1`/`sha2`/`pbkdf2`（纯 Rust，AES-NI 运行时探测）；ZipCrypto 纯 Rust | 同左 | AES-NI 由 `aes` crate 在 x86 上运行时启用；两模式同实现避免"加密路径两套实现"的审计面翻倍 | 若 S-COD-5 显示与 OpenSSL 差距 >10%：HP 评估 `aes-gcm`/OpenSSL 绑定（需许可与体积评审）；PR 不换 |
 | CRC-32 / Adler-32 | 校验 | `crc32fast`（纯 Rust，SIMD，两模式同） | 同左 | 两模式一致，避免校验不一致 bug | — |
 
-**"最优"的认证机制**：每次 minor 发布前用 05 §4.3 的参考机/语料重跑候选集（每算法 ≥2 个候选），结果表随发布记录归档；若 HP 选择的实现不再最快（例如 zlib-rs 新版本超过 libdeflate），下一 minor 调整 HP 选择——**调整只改 `archive-codec-hp` 的装配，不改任何调用方**。PR 的选择只在门槛通过时才会改变"是否可作默认"，其内部实现可随门槛数据替换（zlib-rs→libdeflate-rs 之类）。
+**"最优"的认证机制**：每次 minor 发布前用 05 §4.3 的参考机/语料重跑候选集（每算法 ≥2 个候选），结果表随发布记录归档；若 HP 选择的实现不再最快（例如 zlib-rs 新版本超过 libdeflate），下一 minor 调整 HP 选择——**调整只改 `tuckvyn-codec-hp` 的装配，不改任何调用方**。PR 的选择只在门槛通过时才会改变"是否可作默认"，其内部实现可随门槛数据替换（zlib-rs→libdeflate-rs 之类）。
 
 ## 5. 纯 Rust 收敛路线与每算法 benchmark 门槛
 
@@ -221,7 +258,7 @@ lz4_flex = { version = "1.0.1", features = ["frame"] }
 | **R2 补齐非 Zstd** | v0.5–v1.0 | 除 Zstd 写外 PR 全功能 | **判定 G9/G10（v1.0）**：Brotli 压缩、LZ4 复测；不达标则 HP 保留 C 实现、PR 如实标注差距，不进入 R4 达标清单 |
 | **R3 Zstd 破局** | v1.1–v1.2 | 候选取证；Zstd 读/写能力判定 | **判定 G3/G4（v1.2，S-COD-2）**：若 `zstd 0.14.6 + rust-backend`（Trifecta libzstd-rs-sys 预发布）已发布、许可合适、审计+fuzz 通过且 G3/G4 达标 → PR 在 Zstd 读/写上追平并开放 `zstd_encode`；未达标维持 PR Zstd 只读。`zstd-rs` 0.1.0（Avarok，自述慢 1.5–2.3×）保留观察；**不**自研 Zstd 编码器（除非上游失败且产品决定投入）。**R3 只判 G3/G4 与是否开放 PR Zstd 写，不决定默认切换** |
 | **R4 切换默认** | v1.3 最早（判定数据来自 R3 v1.2）；否则 v2.0 | 当且仅当 G1–G12 **全部**达标且连续两个 minor 保持、S-COD 复测无回归、安全审计无未关闭高危 | **仅在 R3 判定通过、且 §5.3 六条硬条件全过时触发**：下一 minor 把默认下载切为 PR 构建（`Tuckvyn` 默认 = 纯 Rust）；HP 变体改名 `Tuckvyn-hp` 作为可选加速/兼容后端；发布说明与"关于"页明示。若到 v2.0 仍未触发 → 按本节末「终局口径」收束（HP 保持默认，PR 作为可选变体保留；不设新日期） |
-| **R5 移除 C** | v2.x | PR 为唯一默认；HP 若仅剩 Zstd 且无用户需求则归档 | 仅在 R4 已触发后：删除 `archive-codec-hp` 或降为不发布的可选构建；保留 C 后端源码归档直到下一个 major |
+| **R5 移除 C** | v2.x | PR 为唯一默认；HP 若仅剩 Zstd 且无用户需求则归档 | 仅在 R4 已触发后：删除 `tuckvyn-codec-hp` 或降为不发布的可选构建；保留 C 后端源码归档直到下一个 major |
 
 **唯一 G→判定阶段→08 版本→动作映射（D-R2-03；§5.2 的「判定阶段」列与本表一致，冲突以本表为准）**：
 
@@ -264,7 +301,7 @@ lz4_flex = { version = "1.0.1", features = ["frame"] }
 
 - **优先上游**：zlib-rs（Trifecta）、libzstd-rs（Trifecta）、ruzstd（killingspark/zstd-rs）、libbz2-rs-sys、lzma-rust2 的优化 PR。贡献遵守各上游政策（例：ruzstd README 要求 AI 生成贡献必须由人类阅读、验证、决定并**由人类**发起 PR 与沟通——我们的流程是：AI 产出补丁与 benchmark → 人类维护者复核 → 人类提交/对话）。
 - **自研触发条件**：仅当某算法门槛在对应阶段判定失败，且上游路线图无可接受时间点（>6 个月）时，才评估自研实现或自研 SIMD。评估顺序：贡献补丁给上游 → 自研同许可 crate（如 `tuckvyn-deflate`）→ 失败退路（保持 HP 默认）。
-- 自研代码不得复制 GPL/LGPL/UnRAR 派生源码；参考公开论文/规范与 CPU 指令集手册；审计要求同 `archive-codec` 端口（fuzz、Miri、ASan 对 C 不适用但对自研 Rust 的 unsafe 必跑）。
+- 自研代码不得复制 GPL/LGPL/UnRAR 派生源码；参考公开论文/规范与 CPU 指令集手册；审计要求同 `tuckvyn-codec` 端口（fuzz、Miri、ASan 对 C 不适用但对自研 Rust 的 unsafe 必跑）。
 
 ## 6. 默认模式与用户体验
 
@@ -312,13 +349,13 @@ lz4_flex = { version = "1.0.1", features = ["frame"] }
 ### 7.3 纯 Rust 构建的允许清单（CI 强制）
 
 - **禁止**：`zstd-sys`、`libdeflater`、`brotli-sys`、`lz4-sys`、`liblzma-sys`、`bzip2-sys`、`unrar-sys`、`unrar`、任何 `*-sys` 中会编译 C/C++ 的 crate、`cc` 构建脚本产物、`bindgen` 生成的本地库依赖。
-- **允许（白名单，需逐项登记）**：OS API 绑定 `windows-sys`/`windows`、`objc2` 家族、`libc`、X11/Wayland 协议库（`x11rb`/`wayland-client` 等，若 CPUI 传递引入）、`web-sys` 不需要；`ring`/`aws-lc` 等不在 v1.x 依赖中（无 TLS）；**`archive-codec-common` 及其纯 Rust 依赖（lzma-rust2、libbz2-rs-sys、RustCrypto、crc32fast）列为允许并登记**（PR/HP 两构建同源；禁止的是 C 绑定 crate，不是 common）。检查手段：`cargo tree --target <triple> -e normal` + 对 `*-sys` 清单人工/脚本比对白名单；`cargo build --locked` 后对构建脚本输出做审计；CI 失败即阻断 PR 发布。
+- **允许（白名单，需逐项登记）**：OS API 绑定 `windows-sys`/`windows`、`objc2` 家族、`libc`、X11/Wayland 协议库（`x11rb`/`wayland-client` 等，若 CPUI 传递引入）、`web-sys` 不需要；`ring`/`aws-lc` 等不在 v1.x 依赖中（无 TLS）；**`tuckvyn-codec-common` 及其纯 Rust 依赖（lzma-rust2、libbz2-rs-sys、brotli、lz4_flex、RustCrypto、crc32fast）列为允许并登记**（PR/HP 两构建同源；禁止的是 C 绑定 crate，不是 common）。检查手段：`cargo tree --target <triple> -e normal` + 对 `*-sys` 清单人工/脚本比对白名单；`cargo build --locked` 后对构建脚本输出做审计；CI 失败即阻断 PR 发布。
 - 说明：`zip`/`flate2` 在 PR 构建中只启用纯 Rust 特性（`flate2` → `zlib-rs`；`zip` 的 `deflate` 经 flate2/zlib-rs；不启用 `bzip2-rs`、`legacy-zip`、`zstd`（C））。`flate2` 传递带入 `zopfli` 的情况：PR 默认不启用 zip 的 zopfli 最高档，仅断言其不在默认压缩调用路径（沿用 01 AC-P-01 的 zopfli 口径）。
 
 ### 7.4 C 后端的安全缓解（HP 模式）
 
 1. 版本钉死（`=x.y.z` 或 `~`），C 库安全公告（libdeflate/zstd/brotli/lz4 的 CVE、RustSec 对 zstd-sys 的公告）纳入月度审计与发版前检查。
-2. 与 PR 相同的输入面：所有解压输出经 `archive-security` 配额/取消/校验；路径/名称规则在容器层，不依赖编解码器；损坏容器/畸形流由 fuzz 语料覆盖两后端。
+2. 与 PR 相同的输入面：所有解压输出经 `tuckvyn-security` 配额/取消/校验；路径/名称规则在容器层，不依赖编解码器；损坏容器/畸形流由 fuzz 语料覆盖两后端。
 3. CI 增加 C 后端的 ASan/UBSan 构建（Linux clang）跑安全语料与随机 fuzz 30 分钟/日；`cargo-fuzz` 目标分别链接两个 provider。
 4. 解密/加解密在 HP 与 PR 共用一个纯 Rust 实现（RustCrypto），减少 C 代码处理密码材料的面积。
 5. 发布前 SBOM 对照；C 库升级必须附上游 changelog 与安全说明；升级后重跑全量互操作 + 安全用例。
@@ -328,7 +365,7 @@ lz4_flex = { version = "1.0.1", features = ["frame"] }
 
 | 层级 | 内容 | 适用 |
 |---|---|---|
-| 端口一致性 | `archive-codec-conformance`：同一向量集（空/1B/随机/全零/高压缩/Silesia/损坏/截断/错 CRC）对两 provider 输出互解；压缩输出在解压后字节等价；拒绝路径一致；`finish()` 语义一致 | CI 每次 PR，两变体 |
+| 端口一致性 | `tuckvyn-codec-conformance`：同一向量集（空/1B/随机/全零/高压缩/Silesia/损坏/截断/错 CRC）对两 provider 输出互解；压缩输出在解压后字节等价；拒绝路径一致；`finish()` 语义一致 | CI 每次 PR，两变体 |
 | 互操作矩阵 | HP 产物与 PR 产物各自生成的包，由 7-Zip 26.06 / Bandizip 8.03（Win）、系统 tar/xz/bzip2/zstd 读；ZIP AES/ZipCrypto 交叉读；7z 由 7-Zip 与 sevenz-rust2 互读 | 发版门禁，两变体 |
 | 安全语料 | 05 §4.4 全量 + 双 provider 各跑一遍；C 后端 ASan/UBSan | PR + nightly |
 | 单元/属性 | 端口编解码 roundtrip proptest（有界输入）；AES/KDF 已知向量（NIST/WinZip AES 测试向量） | CI |
@@ -345,7 +382,7 @@ lz4_flex = { version = "1.0.1", features = ["frame"] }
 - **AC-DM-03**：`tuckvyn --version --json` 输出 `mode`、`capabilities`、`backend_ids`；"关于"页一致。
 - **AC-DM-04**：PR 构建在 Zstd 读上可用（ruzstd），写操作被能力门禁拦截并给出明确文案；HP 构建 Zstd 写可用。
 - **AC-DM-05**：§5.2 的 G1–G12 每项在发版报告中有参考机实测值与相对 C 的百分比；未达项在 PR 构建能力表与发布说明如实标注。
-- **AC-DM-06**：`archive-format-*`/`archive-app`/`archive-security` 无直接压缩库依赖（CI grep 与 `cargo tree` 证明）；模式差异代码仅位于 `archive-codec-{rust,hp}` 与 feature 表，源行占比 <1%（tokei 报告）。
+- **AC-DM-06**：`tuckvyn-format-*`/`tuckvyn-app`/`tuckvyn-security` 无直接压缩库依赖（CI grep 与 `cargo tree` 证明）；模式差异代码仅位于 `tuckvyn-codec-{rust,hp}`、`tuckvyn-codec-suite` 的 feature 装配与 feature 表，源行占比 <1%（tokei 报告）。格式层只依赖 `tuckvyn-codec` API，app 是唯一依赖 suite 的产品 crate。
 - **AC-DM-07**：HP 构建 ASan/UBSan 任务绿；两变体 fuzz 30 分钟无 panic；安全语料全过。
 - **AC-DM-08**：纯 Rust 默认切换检查单（§5.3 六条）在每次 minor 发布时填写；未全部满足不得改默认。
 
@@ -372,4 +409,5 @@ lz4_flex = { version = "1.0.1", features = ["frame"] }
 3. 旧"默认只用纯 Rust + 1 个 C 后端"→ 新：默认按算法最优，纯 Rust 是另一构建变体；长期目标仍是纯 Rust 默认（门槛见 §5）。
 4. 旧"多线程解压列 P1/P2 评估"→ 新：HP 模式 v0.4 引入条目级并行与非固实块并行（02 §3、07）；PR 同获条目级并行；主性能门槛仍以单线程认证算法，另设并行加速比门槛（07）。
 5. 旧"版本里程碑 M0–M3 / 2–3 名工程师人日"→ 新：v0.1–v1.0 版本序列与 AI 活跃工时/日历三档（08）；旧人日表仅作 v0.1 范围参考。
-6. rev3（reviewer-r2 D-R2-03/10/11/12/13/18）：G 表判定阶段与 08 版本一一对应（G2→R1/v0.4、G3/G4→R3/v1.2；R4 只做默认切换、不判 G；唯一映射表见 §5.3）；G4 的 R3/R4 分工与终局口径（v2.0 未达标保持 HP 默认）写入 §5.3；HP/PR 共享纯 Rust 实现抽为 `archive-codec-common`（§2.1/§3.1）；§4 选择表标为「目标选择/待 S-COD 认证」并允许 HP Deflate 选 sirocco（DB-R2-12）；§7.1 增 sirocco/libdeflate_nrp/libzstd-rs-sys/zstd-rs 许可与钉版/SBOM 注记（DB-R2-18）；§2.3/§8 增特性组合子项（DB-R2-14）。
+6. rev3（reviewer-r2 D-R2-03/10/11/12/13/18）：G 表判定阶段与 08 版本一一对应（G2→R1/v0.4、G3/G4→R3/v1.2；R4 只做默认切换、不判 G；唯一映射表见 §5.3）；G4 的 R3/R4 分工与终局口径（v2.0 未达标保持 HP 默认）写入 §5.3；HP/PR 共享纯 Rust 实现抽为 `tuckvyn-codec-common`（§2.1/§3.1）；§4 选择表标为「目标选择/待 S-COD 认证」并允许 HP Deflate 选 sirocco（DB-R2-12）；§7.1 增 sirocco/libdeflate_nrp/libzstd-rs-sys/zstd-rs 许可与钉版/SBOM 注记（DB-R2-18）；§2.3/§8 增特性组合子项（DB-R2-14）。
+7. v2.1（2027-01-02）：编解码核心按可复用分层调整（新增 `tuckvyn-codec-suite` 作为模式装配/默认 provider；格式层只依赖 `tuckvyn-codec` API 并由参数注入 provider；`tuckvyn-app` 为产品装配根；`tuckvyn_codec()` 取消，改 suite `provider()`/`caps()`）；feature 归属为 common 按算法可选（补入 brotli/lz4_flex，默认空）、provider 默认 `full`、suite 拥有 `mode-hp`/`mode-rust` 并保持互斥、产品包转发并取消 `gui`/`cli` feature；禁止 `--all-features`；双 provider 对比仅由 conformance 直接依赖；PR 白名单补 brotli/lz4_flex；详见 09（AC-REUSE-01..07）。

@@ -367,7 +367,7 @@ Tuckvyn v1 基线：`docs/design` 第一轮定稿（commit `b3d740b`，PRD：Rus
 | G 项 | 结论 | 核对说明 |
 |---|---|---|
 | 版本/终局闸门 | ✅ 一致 | A：v1（P0）不做；v1.x 后段或 v2.0 作为默认关闭的 opt-in 评估；不达标永久不做（T7、§8.1、§9.2）。设计 03 §3.11/07 §3.6：v1.0 不做；v1.1 仅实验性 PoC（`lowspace-poc` feature 默认构建不含、入口隐藏、设置显式打开+二次确认）；正式 GA 最早 v2.0，须 G1–G12+A1–A12+S-14 签字，未过门不发布/永久不做。A 接受该更具体落点（§8.1 已加注） |
-| G1 独立引擎/feature | ✅ 一致 | 设计 `archive-inplace` 独立模块/不变量/UI，仅 `ExtractMode::LowDiskInPlace` 枚举调度，feature 关闭不可达 |
+| G1 独立引擎/feature | ✅ 一致 | 设计 `tuckvyn-inplace` 独立模块/不变量/UI，仅 `ExtractMode::LowDiskInPlace` 枚举调度，feature 关闭不可达 |
 | G2 格式白名单 | ✅ 一致 | 设计首版仅 ZIP stored/deflate 单文件未加密 + 未压缩 TAR；7z/压缩 tar/RAR/分卷/加密/SFX 首版拒绝，扩展单独立项 |
 | G3 先拒绝 | ⚠️ 基本一致（D-R2-01 联动） | 拒绝清单一致且更严（增云同步/只读卷；unit>50% 可用空间拒绝等）。设计「输出已存在一律拒绝」与「rename 后 journal 前最终名已存在」窗口：**待 D-R2-01 定稿**；若采纳「按 run_id/计划清单+CRC 补记 committed、绝不覆盖或静默丢弃已校验输出」，则与 A §8.4.1 一致；若选择丢弃重做，则与 A 不一致，需对齐 |
 | G4 sidecar 永不信任 | ✅ 一致（设计更严） | 设计：journal/tail 写用户私有 profile 目录（0600）；绑定 OS 令牌（DPAPI/Credential Manager/Keychain/Secret Service）+ archive 身份 + output 路径 + journal CRC/版本全匹配；归档旁 sidecar 一律不信任；不跟随链接；绝不因 journal 声称删/覆盖目标文件 |

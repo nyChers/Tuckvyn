@@ -1,8 +1,8 @@
 # 文档总索引 · Rust 跨平台桌面压缩工具 Tuckvyn
 
 > 阶段：**研究与架构设计**（用户要求先研究分析、输出架构文档，**尚未开始实现**，仓库内无产品代码）。
-> 定稿基线：`dev@4bdef96`（设计 `docs/design@f0c7746` v2.0 rev5；分析 A `docs/analysis-a@533a31f`；分析 B `docs/analysis-b@0a99d5a`；评审记录 `review/notes@acdd07d`；四路已由评审员合入 dev，总览与索引由 Lead 补充后合入 main）。命名建议另见 [naming-proposal.md](./naming-proposal.md)（2026-12-31 初筛；用户于 2026-12-31 选定 **Tuckvyn** 为正式名称，未做正式商标检索）。
-> 日期：2026-12-29 至 2026-12-31（Asia/Hong_Kong）。**正式名称为 Tuckvyn**（2026-12-31 用户选定，原工作代号 Kestrel 退役）；命名初筛曾推荐 Tsummo、Tuckvyn 位列第二。全仓库文档、CLI 与标识已统一更名为 Tuckvyn/tuckvyn；正式商标与域名检索仍待办；不使用任何竞品名称/图标。
+> 定稿基线：`dev@4bdef96`（设计 `docs/design@f0c7746` v2.0 rev5；分析 A `docs/analysis-a@533a31f`；分析 B `docs/analysis-b@0a99d5a`；评审记录 `review/notes@acdd07d`；四路已由评审员合入 dev，总览与索引由 Lead 补充后合入 main）。**2027-01-02 v2.1 增补**：编解码核心复用分层（09-codec-core-reuse.md）、`Tuckvyn-*` 模块族命名同步；其余结论不变。命名建议另见 [naming-proposal.md](./naming-proposal.md)（2026-12-31 初筛；用户于 2026-12-31 选定 **Tuckvyn** 为正式名称，未做正式商标检索）。
+> 日期：2026-12-29 至 2027-01-02（Asia/Hong_Kong）。**正式名称为 Tuckvyn**（2026-12-31 用户选定，原工作代号 Kestrel 退役）；命名初筛曾推荐 Tsummo、Tuckvyn 位列第二。全仓库文档、CLI 与标识已统一更名为 Tuckvyn/tuckvyn；正式商标与域名检索仍待办；不使用任何竞品名称/图标。
 
 ## 从哪里开始
 
@@ -12,23 +12,24 @@
 - **研究复核** → 两份独立分析（A/B 互不参看草稿完成初版，之后交叉评审与修订）：[分析 A](./analysis-a/competitor-analysis.md) 及 [HatchZip 专项](./analysis-a/hatchzip-analysis.md)、[分析 B](./analysis-b/competitor-analysis.md) 及 [功能需求与 Rust 生态](./analysis-b/feature-demand-and-rust-ecosystem.md)，证据分别在 A §12/§14 与 [B 证据清单](./analysis-b/evidence.md)。
 - **命名决策** → [命名建议 naming-proposal.md](./naming-proposal.md)：**用户选定 Tuckvyn**；5 个初筛推荐（Tsummo、Tuckvyn、Caskove、Kistoro、Pakkari 条件保留）、Kestrel 淘汰理由、已淘汰名称、方法与局限。
 
-## 设计文档（docs/design，定稿基线 @f0c7746）
+## 设计文档（docs/design，v2.1 基于定稿基线 @f0c7746 增补）
 
 | 文件 | 内容 | 版本 |
 |---|---|---|
 | [tech-research.md](./design/tech-research.md) | 技术预研：CPUI 评估与证据、Rust 压缩库矩阵、7z 写入策略、RAR 边界、许可/打包约束、Spike S-1..S-13 | v1.4（第一轮；Spike 编号冻结，第二轮新增见 05/06） |
 | [analysis-review.md](./design/analysis-review.md) | 架构师对分析 A/B 的书面评审与采纳映射 | v2（第一轮）；第二轮回应并入 REVISION §9 |
-| [00-prd.md](./design/00-prd.md) | 目标用户、场景/JTBD、竞品取舍、PRD 需求、非目标、假设与验证 | v2.0 rev4 |
-| [01-mvp.md](./design/01-mvp.md) | MVP 范围与 P0/P1/P2、不做清单、验收标准（AC，Given/When/Then + 指标） | v2.0 rev4 |
-| [02-architecture.md](./design/02-architecture.md) | 总体架构、workspace/crates、任务/取消/背压、数据流、接口/数据模型、错误模型、可观测性、可测试性 | v2.0 rev4（含 CodecProvider 端口） |
-| [03-security-and-formats.md](./design/03-security-and-formats.md) | 格式/编解码策略、安全模型、跨平台抽象、打包分发、编辑与原地解压原子性/恢复规则 | v2.0 rev4（含 §3.9–§3.11） |
-| [04-tech-selection.md](./design/04-tech-selection.md) | CPUI 主选与退路 T1–T5、GUI 对比、双模式与 C/C++ 边界、MSRV、7z/RAR 决定、许可合规与 SBOM | v2.0 rev4 |
-| [05-roadmap-and-testing.md](./design/05-roadmap-and-testing.md) | Spike 清单（S-1..S-14、S-COD-0..6 等）、测试策略、性能目标与基准方法、风险登记、AC 追踪 | v2.0 rev5（排期以 08 为准） |
-| [06-dual-mode.md](./design/06-dual-mode.md) | **双模式**：CodecProvider 边界、构建变体/feature、每算法目标选择表、纯 Rust 收敛路线与 G1–G13 门槛、许可/体积/安全 | v2.0 rev5 |
-| [07-feature-plan.md](./design/07-feature-plan.md) | **功能规划**：证据分级、F-01..F-21、目标版本、CPUI 缺口与降级、包内编辑/流式拖出/原地解压的取舍与恢复规则 | v2.0 rev4 |
-| [08-ai-delivery-plan.md](./design/08-ai-delivery-plan.md) | **版本路线与 AI 交付估算**：v0.1→v2.0 WBS、AI 活跃工时、三档日历、Token 预算、校准与超支控制（估算非承诺） | v2.0 rev4 |
-| [REVISION.md](./design/REVISION.md) | 各轮修订与对评审员/分析员意见的逐条回应 | v2.0 rev5（§1–§9.7） |
-| [README.md](./design/README.md) | 设计索引、一页结论、当前未决问题 Q1–Q9 | v2.0 rev5 |
+| [00-prd.md](./design/00-prd.md) | 目标用户、场景/JTBD、竞品取舍、PRD 需求、非目标、假设与验证 | v2.1（内容基线 v2.0 rev4） |
+| [01-mvp.md](./design/01-mvp.md) | MVP 范围与 P0/P1/P2、不做清单、验收标准（AC，Given/When/Then + 指标） | v2.1（内容基线 v2.0 rev4） |
+| [02-architecture.md](./design/02-architecture.md) | 总体架构、workspace/crates（含编解码六 crate 分层）、任务/取消/背压、数据流、接口/数据模型、错误模型、可观测性、可测试性 | v2.1（含 CodecProvider 端口与复用分层） |
+| [03-security-and-formats.md](./design/03-security-and-formats.md) | 格式/编解码策略、安全模型、跨平台抽象、打包分发、编辑与原地解压原子性/恢复规则 | v2.1（含 §3.9–§3.11） |
+| [04-tech-selection.md](./design/04-tech-selection.md) | CPUI 主选与退路 T1–T5、GUI 对比、双模式与 C/C++ 边界、MSRV、7z/RAR 决定、许可合规与 SBOM | v2.1 |
+| [05-roadmap-and-testing.md](./design/05-roadmap-and-testing.md) | Spike 清单（S-1..S-14、S-COD-0..6 等）、测试策略、性能目标与基准方法、风险登记、AC 追踪 | v2.1（排期以 08 为准） |
+| [06-dual-mode.md](./design/06-dual-mode.md) | **双模式**：CodecProvider 边界、构建变体/feature、每算法目标选择表、纯 Rust 收敛路线与 G1–G13 门槛、许可/体积/安全 | v2.1（suite/common 分层与 CI 口径同步 09） |
+| [07-feature-plan.md](./design/07-feature-plan.md) | **功能规划**：证据分级、F-01..F-21、目标版本、CPUI 缺口与降级、包内编辑/流式拖出/原地解压的取舍与恢复规则 | v2.1（内容基线 v2.0 rev4） |
+| [08-ai-delivery-plan.md](./design/08-ai-delivery-plan.md) | **版本路线与 AI 交付估算**：v0.1→v2.0 WBS（含 codec 复用分层任务范围）、AI 活跃工时、三档日历、Token 预算、校准与超支控制（估算非承诺） | v2.1 |
+| [09-codec-core-reuse.md](./design/09-codec-core-reuse.md) | **编解码核心复用分层**：`tuckvyn-codec`（API）/`-common`（共享纯 Rust）/`-rust`/`-hp`（provider）/`-suite`（唯一模式装配）/`-conformance`（dev-only）六 crate、依赖方向、feature 归属、外部复用示例、发布与验收 | v2.1（2027-01-02 新增） |
+| [REVISION.md](./design/REVISION.md) | 各轮修订与对评审员/分析员意见的逐条回应 | v2.1（§1–§9.7 + §10） |
+| [README.md](./design/README.md) | 设计索引、一页结论、当前未决问题 Q1–Q9 | v2.1 |
 
 ## 独立竞品分析（docs/analysis-a、docs/analysis-b）
 
@@ -71,9 +72,9 @@
 - **事实/推断/待验证**：所有性能、互通、UI 能力均标注为 **[待验证]** 并关联 Spike（S-1..S-14、S-COD-0..6、S-Shell-1、SPIKE-DRAG-1、SPIKE-EDIT-7Z）；本轮**未运行**任何构建、原型、基准或实测，不把自述数字写成验收承诺。
 - **优先级**：`P0` = v1.0 GA 必须；`P1` = v1.x 增补（不阻塞 v1.0）；`P2` = v2.0+/研究；`Won't` = 明确不做（v2.0 口径见 07 §2）。
 - **修订规则**：任何范围/技术变更须写入 `design/REVISION.md` 并重新评审；不得在实现中静默偏离定稿设计。
-- **访问日期**：除特别标注外，2026-12-29 至 2026-12-31（Asia/Hong_Kong）。价格、评分、星标、版本为当日快照。
+- **访问日期**：除特别标注外，2026-12-29 至 2026-12-31（Asia/Hong_Kong）；v2.1 设计增补为 2027-01-02。价格、评分、星标、版本为当日快照。
 
 ## 交付状态与边界
 
-- **已完成**：第一轮竞品分析（A v3.2、B v3）、HatchZip 专项与功能需求/Rust 生态第二轮调研；PRD、MVP、架构、安全与格式、选型、路线与测试 6 份主干 + 双模式、功能规划、AI 交付计划 3 份设计 + 技术预研 + 多轮评审；第二轮 P0/P1/P2 全部关闭，设计定稿 `docs/design@f0c7746` 通过；四路合入 dev（`0ea9882`），Lead 总览与索引补充后由 Lead 合入 main；**产品命名初筛建议**（`docs/naming-proposal.md`，2026-12-31）。
-- **未完成（属后续阶段）**：产品实现代码与测试、所有 Spike 实测（S-COD、S-14、S-Shell、SPIKE-DRAG/EDIT）、法务对许可/NOTICE 的确认、正式商标/域名/命名的最终确认与全仓库更名、商业模式、H1 用户研究、RAR 路径 2 分发决策、纯 Rust 达标认证。这些不阻断设计与评审定稿，但在实现前须逐项处理（见 [00-final-overview.md](./00-final-overview.md) §9、§11；命名见 [naming-proposal.md](./naming-proposal.md)）。
+- **已完成**：第一轮竞品分析（A v3.2、B v3）、HatchZip 专项与功能需求/Rust 生态第二轮调研；PRD、MVP、架构、安全与格式、选型、路线与测试 6 份主干 + 双模式、功能规划、AI 交付计划 3 份设计 + 编解码核心复用分层 1 份（09，v2.1）+ 技术预研 + 多轮评审；第二轮 P0/P1/P2 全部关闭，设计定稿 `docs/design@f0c7746` 通过；四路合入 dev（`0ea9882`），Lead 总览与索引补充后由 Lead 合入 main；**产品命名**：用户选定 Tuckvyn 并完成文档/模块命名同步（2026-12-31 初筛，2027-01-02 v2.1 模块族同步）；**根 README 重写**（2027-01-02）。
+- **未完成（属后续阶段）**：产品实现代码与测试、所有 Spike 实测（S-COD、S-14、S-Shell、SPIKE-DRAG/EDIT）、法务对许可/NOTICE 的确认、正式商标/域名检索、商业模式、H1 用户研究、RAR 路径 2 分发决策、纯 Rust 达标认证、09 分层的外部复用发布验证。这些不阻断设计与评审定稿，但在实现前须逐项处理（见 [00-final-overview.md](./00-final-overview.md) §9、§11；命名见 [naming-proposal.md](./naming-proposal.md)）。

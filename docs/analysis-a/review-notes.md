@@ -213,7 +213,7 @@
 
 - bzip2 口径（默认纯 Rust `libbz2-rs-sys`；zip `bzip2` 纯 Rust、`bzip2-rs` 为 C）在 03/04/tech-research v1.3 已统一，与 A v3 E53/E54 一致。
 - `rars` 仅读须 `default-features=false` 且不含 write（04 §5、03 §2.2、05 S-10）；UnRAR 字面义务 + 保守合规政策、默认不引入任何 UnRAR 派生代码（03 §2.2）。
-- 7z 写 P0 带 S-9 条件、RAR 读 P1 且不静默砍掉、判据与退路（egui→Iced→Tauri）及迁移隔离（archive-app 不暴露 cpui 类型）结构完整。
+- 7z 写 P0 带 S-9 条件、RAR 读 P1 且不静默砍掉、判据与退路（egui→Iced→Tauri）及迁移隔离（`tuckvyn-app` 不暴露 CPUI 类型）结构完整。
 - K-1..K-7 ↔ S-1..S-13 映射、05 §4.2 参考环境、§4.3 基准协议（3 次中位数/冷热缓存/固定级别/参考机/数据集）已具备可复现框架（只差门槛文字写死，见 7.1-1）。
 - 长尾格式（ISO/CAB/LZH/WIM/ALZ/EGG 等）已在 03 §1 表列"不做/P2 评估"、01 §3 #4 明确"其余明确报错"，范围边界成立。
 

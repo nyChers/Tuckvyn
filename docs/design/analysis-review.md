@@ -92,7 +92,7 @@ B 方面 1 项 P0（B-P0-01）、3 项 P1（B-P1-01..04，其中 P1-01/02 为版
 
 | 设计决策 | 来源 | 状态 |
 |---|---|---|
-| CPUI 主选 + 退路 T1–T5 + `desktop-cpui` 隔离 | A §9、tech-research §1 | 采纳，并补 API/危险点证据 |
+| CPUI 主选 + 退路 T1–T5 + `tuckvyn-desktop` 隔离 | A §9、tech-research §1 | 采纳，并补 API/危险点证据 |
 | `zip` 9.10.1、>=9.0.0、禁止 `extract()` 落盘、9 条 RustSec 回归 | A §8.2-4、B §6/§8、review-framework | 采纳；版本措辞按 A-P1-06/B-P1-01 修正 |
 | `zip` 默认特性含 C 后端 → `default-features=false` + 显式特性 | A §8.2-1、B §6 | 采纳；补 `pure-rust` 档 |
 | `sevenz-rust2` 0.30 唯一默认 7z 实现、MSRV 1.93、不默认 7-Zip C++ | A §8.1、review-framework | 采纳；无 P0 事实争议 |

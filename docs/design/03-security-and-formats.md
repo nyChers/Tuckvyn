@@ -1,6 +1,6 @@
-# 03 · 格式与编解码策略、安全模型、跨平台抽象（v2.0 rev4）
+# 03 · 格式与编解码策略、安全模型、跨平台抽象（v2.1）
 
-- 版本：v2.0 rev4（2026-12-31，评审修订；rev4：虚拟拖放所有权统一 archive-platform 平台模块、CPUI 仅触发事件（D-R2-17）；第二轮 rev2：按第二轮分析员证据与 00/01/06/07/08 rev2 对齐功能分档——预览分档、编辑 P1 ZIP v1.1/P2 7z v2.0、拖出流式 P1 v1.1、密码本/分卷 P1 v1.1、MCP P2 v2.0；双模式编解码边界、编码自动检测升级 P0、原地解压安全规则、RAR 与 7z P 级调整、壳集成/CLI/MCP 落点；rev3：§3.11 增写前 intent + A §8.4.1 恢复规则 + A1b kill 点、FS 白名单/XFS-ZFS/FAT32 口径对齐 A §8.3/§8.4、流式拖出统一 v1.1、双模式共享 `archive-codec-common`、每算法最优改为目标选择待 S-COD 认证）　相关：[tech-research.md](./tech-research.md)｜[02-architecture.md](./02-architecture.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[06-dual-mode.md](./06-dual-mode.md)｜[07-feature-plan.md](./07-feature-plan.md)
+- 版本：v2.1（2027-01-02，同步 codec 核心复用分层，详见 09；v2.0 rev4：2026-12-31，评审修订；rev4：虚拟拖放所有权统一 tuckvyn-platform 平台模块、CPUI 仅触发事件（D-R2-17）；第二轮 rev2：按第二轮分析员证据与 00/01/06/07/08 rev2 对齐功能分档——预览分档、编辑 P1 ZIP v1.1/P2 7z v2.0、拖出流式 P1 v1.1、密码本/分卷 P1 v1.1、MCP P2 v2.0；双模式编解码边界、编码自动检测升级 P0、原地解压安全规则、RAR 与 7z P 级调整、壳集成/CLI/MCP 落点；rev3：§3.11 增写前 intent + A §8.4.1 恢复规则 + A1b kill 点、FS 白名单/XFS-ZFS/FAT32 口径对齐 A §8.3/§8.4、流式拖出统一 v1.1、双模式共享 `tuckvyn-codec-common`、每算法最优改为目标选择待 S-COD 认证）；v2.1：`tuckvyn-codec-suite` 为模式装配/默认 provider，格式层仅依赖 `tuckvyn-codec` API，app 注入 provider。　相关：[tech-research.md](./tech-research.md)｜[02-architecture.md](./02-architecture.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[06-dual-mode.md](./06-dual-mode.md)｜[07-feature-plan.md](./07-feature-plan.md)
 - v2.0 变更摘要：① §1.1 编解码边界改为双模式（HP/PR）并指向 06 §4/§7；② RAR 只读升 P0（S-10 或路径 2）；③ §3.7 密码本 P1（v1.1；OS keychain，默认关闭）；④ §3.8 预览分档（文本/hex P0 v0.3；图片 P1 v1.1；媒体元数据 P2 v2.0）；⑤ 新增 §3.9 编辑安全、§3.10 拖出/系统打开安全、§3.11 原地解压安全（v1.1 仅实验 PoC，GA 门槛 v2.0）、§3.12 编码检测与名称隐私；⑥ §4 ZIP 编码 v0.3 自动检测；⑦ §5 壳集成/拖出/单实例更新；⑧ §5.1 双模式分发与 PR 能力表；rev2：版本分档对齐 01/07（编辑 P1 v1.1/P2 v2.0、MCP P2 v2.0），并吸收 GS 系列与 A §8 安全不变量。
 - 证据：库版本/许可的逐条来源见 [tech-research.md](./tech-research.md) §2、§6（访问日期 2026-12-29/30）；本文只引用结论与设计影响。未实测项以 **[待验证]** 标注。
 
@@ -68,7 +68,7 @@
 ### 1.1 编解码后端边界（v2.0：双模式，以 06 §4/§7 为准）
 
 - **两种构建变体**：**HP（高性能，默认）** = 按算法目标选择实现（**待 S-COD 认证**；Deflate→libdeflate；Zstd→C zstd 1.6.0；LZMA/BZip2/AES/CRC→Rust 纯实现；Brotli/LZ4 由 S-COD-4/5 判定是否切 C）；**PR（纯 Rust，一等变体）** = 零第三方 C/C++ 编解码 crate（Deflate→zlib-rs；Zstd 读→ruzstd、写关闭直到 G4；LZMA/BZip2/Brotli/LZ4→纯 Rust；AES/CRC→RustCrypto/crc32fast）。**每算法「目标选择」表见 06 §4（所有「最优」声明须经 S-COD 认证，未认证前称目标选择）。**
-- 共享归属（D-R2-11）：HP/PR 均依赖 `archive-codec-common`（纯 Rust：lzma-rust2、bzip2、AES/ZipCrypto、crc32fast），HP 只对 C 加速算法追加 C 绑定（06 §2.1/§3.1）。
+- 共享归属（D-R2-11，v2.1 调整）：HP/PR 均依赖 `tuckvyn-codec-common`（纯 Rust：lzma-rust2、bzip2/libbz2-rs-sys、brotli、lz4_flex、RustCrypto AES/ZipCrypto、crc32fast；按算法 feature 可选），HP 只对 C 加速算法追加 C 绑定（06 §2.1/§3.1）。模式 feature `mode-hp`/`mode-rust` 只由 `tuckvyn-codec-suite` 拥有并互斥；`tuckvyn-format-*` 只依赖 `tuckvyn-codec` API 并由参数注入 provider；`tuckvyn-app` 是唯一依赖 suite 的产品 crate（09）。
 - 容器与压缩解耦：`bzip2`→`libbz2-rs-sys`（纯 Rust 重实现，许可 bzip2-1.0.6，两模式相同）；`lzma-rust2`（两模式相同）；`sevenz-rust2` 容器两模式相同，仅 Zstd 编解码注入；`zip` 容器经 `CodecProvider`。
 - **不引入**：`xz2`（停更）、`bzip2-sys`（C）、`zip` 的 `bzip2-rs` 特性（名字有迷惑性，实际启用 C）。**PR 禁用** `zstd-sys`/`libdeflater`/`brotli-sys`/`lz4-sys`/`unrar*` 等 C 编解码 crate（白名单见 06 §7.3 / AC-P-01）。
 - **C/C++ 后端**：`unrar`（UnRAR restriction）仅路径 2 opt-in 独立组件（永不默认，AC-P-07）；7-Zip C++ **不默认、不在 P0/P1 引入**（仅触发条件后评估，§2.1）。每个 C 依赖记录"封装层许可"与"内嵌源码/二进制许可"（04 §5）；HP 的 C 代码跑 ASan/UBSan（06 §8）。
@@ -130,7 +130,7 @@
 6. 最大路径深度（组件数）默认 16（与 `max_depth` 一致；另设嵌套归档深度单独限额，P1 嵌套预览）。
 7. 路径碰撞（大小写/Unicode 归一化）：**按目标文件系统实测**——Windows NTFS 与默认 macOS APFS 大小写不敏感，但 macOS APFS 可格式化为大小写敏感，须探测（Windows 固定不敏感；Unix 按 per-directory case 语义：默认敏感，若目标挂载为 casefold/不敏感则按不敏感处理；探测失败保守按不敏感处理）。两个条目解析到同一目标（`A.txt`/`a.txt`）→ 检测并报告 `CaseCollision`；macOS 上额外将名称按 HFS+/APFS 规则做 NFD 归一化后比较（NFC 的 `é` 与 NFD 的 `e`+U+0301 是同一文件）：碰到的后者**拒绝并报告**，不静默改名。碰撞检测在规划阶段完成，写入器仍以 `O_EXCL`/`CREATE_NEW` 兜底。
 
-**实现位置**：`archive-security::validate_entry_path`；任何写盘路径必须来自 `SafeRelPath`（不透明类型，无法从外部构造绕过）。
+**实现位置**：`tuckvyn-security::validate_entry_path`；任何写盘路径必须来自 `SafeRelPath`（不透明类型，无法从外部构造绕过）。
 
 ### 3.2 符号链接 / 硬链接 / 特殊条目
 
@@ -207,7 +207,7 @@
 - 编辑 = **原子重写**：读旧包 → 写同目录临时新包 → 校验 → rename 覆盖；**永不原地改字节**（那是实验性原地解压（v1.1 PoC）的领域，且只用于解压）。
 - 名称规则：新增/重命名条目套用 §3.1 冻结规则（拒绝而非改写）+ 重名/大小写/目录冲突检查（`E_EDIT_NAME_*`）；冲突在规划阶段全部预检，不做部分提交。
 - raw-copy 未变条目：压缩字节与本地头原样复制（ZIP：不重压缩、不改 CRC/方法/加密参数；7z：按块/固实块复制）；raw-copy 条目在目标包中的名称若被重命名，只改目录元数据，不改压缩数据；头名与中央目录一致性检查（`enforce_header_consistency`）在编辑读取路径同样开启；旧包中既有不一致按"保留原样 + 警告"，不放大。
-- 安全边界：编辑写新包仍经 `archive-security` 名称/路径规则与 `AtomicCommit`；不写目标目录外的路径；拒绝 ADS/保留名/控制字符；锁定/NTFS 重解析点 → 失败且旧包不变；临时包 `.tuckvyn-partial-edit-<task_id>` 同盘，启动清扫。
+- 安全边界：编辑写新包仍经 `tuckvyn-security` 名称/路径规则与 `AtomicCommit`；不写目标目录外的路径；拒绝 ADS/保留名/控制字符；锁定/NTFS 重解析点 → 失败且旧包不变；临时包 `.tuckvyn-partial-edit-<task_id>` 同盘，启动清扫。
 - 7z：固实重写（整块）；恢复记录不保留（结果明示 `RecoveryRecordRemoved`）；加密头不支持写（v2.0 仅非加密头；读时保留密码参数）；分卷拒绝编辑。
 - RAR：拒绝编辑 → 提示"转换为 ZIP/7z 后编辑"；TAR：不支持条目级编辑（流式）。
 - 失败/取消语义：rename 前任何失败/取消 → 删临时包，旧包不变；rename 完成后取消被忽略并报成功；旧包保持有效直到 rename 成功（AC-F-Edit-2）。
@@ -224,7 +224,7 @@
 > 依据：analyst-a-r2《hatchzip-analysis.md》§4.2/§8.3 G1–G12/§8.4 A1–A12/§9（2026-12-31）；本节为该分析意见的设计采纳与固化。
 
 - **定位与版本闸门**：**v1.0（P0）不做 in-place**；默认路径永远是「暂存根 `.tuckvyn-partial-*` + 逐条校验 + 原子提交」，普通解压失败必须保证原包不变（AC-S-06）。v1.1 只提供**实验性 PoC**：独立构建 feature `lowspace-poc`（默认构建不含、入口隐藏）、设置显式打开 + 二次确认；**不是 GA 承诺**。**正式 GA 最早 v2.0**，前提是 G1–G12 与 A1–A12 全部通过、S-14 安全评审与对抗测试签字、且不削弱 v1 验收；未达标则永久不做。v1/v1.x 的低风险替代是 **O6「解压前空间预算预检」**（v0.2 起）：标准解压需要 X = 归档 + 输出 + 余量、可用 Y、差多少与三条建议（换目标盘 / 清理 / 先备份再删源归档 + 解压）；不足时绝不开始；估算按 FS 分配单元保守过报。
-- **独立引擎与独立不变量**：`archive-inplace` 为独立模块（独立计划器/提交协议/恢复语义），不复用普通解压的暂存根路径与「提交前失败全删、提交阶段逐条报告」语义；普通解压代码不为它加分支（仅 `ExtractMode::LowDiskInPlace` 枚举与调度，feature 关闭时不可达）；UI 文案独立（「低磁盘解压（实验，会逐步消耗归档）」），与普通解压明确区分。
+- **独立引擎与独立不变量**：`tuckvyn-inplace` 为独立模块（独立计划器/提交协议/恢复语义），不复用普通解压的暂存根路径与「提交前失败全删、提交阶段逐条报告」语义；普通解压代码不为它加分支（仅 `ExtractMode::LowDiskInPlace` 枚举与调度，feature 关闭时不可达）；UI 文案独立（「低磁盘解压（实验，会逐步消耗归档）」），与普通解压明确区分。
 - **格式/FS 白名单（G2/G12）**：首版仅 ZIP（stored/deflate 单文件，未加密）与未压缩 TAR；FS 白名单（A9 实测矩阵）**NTFS/APFS/ext4/btrfs** 的普通目录，且分配单元/元数据/hole-punch 能力检测通过才开放（无 hole punch 时所有 unit 整体提取、任意中断点仍可 restore）；**XFS/ZFS 须先纳入 S-14 实测矩阵并通过后才开放（当前白名单不覆盖）**；FAT32/exFAT/SMB/NFS/网络盘在 UI 中禁用 low-space 模式（回落普通解压）。
 - **先拒绝清单（G3，A1–A12 证据齐全前全部拒绝）**：加密条目/加密头；符号链接/硬链接/其他特殊文件；**输出路径已存在文件（启动前已存在的用户文件一律拒绝；无 `--replace` 前拒绝，`--replace` 首版不做；唯一例外是本次 run 在 rename 后、journal 前留下的未 claim 输出——按 §8.4.1 恢复规则识别补记或转 recover 三选一，绝不覆盖也不静默丢弃）**；跨文件系统/网络盘（SMB/NFS）/只读卷/云同步目录；分卷（split ZIP/多卷 7z/RAR）；压缩 tar（.tar.gz/.bz2/.xz/.zst）与单流；7z solid 或 LZMA2 重启点流式；RAR（含 solid）；SFX 前缀；路径穿越/保留名/ADS/Windows 保留名；名称以 `.tuckvyn*` 或临时名后缀结尾的条目；大小写或 Unicode 折叠冲突（按文件系统实测规则）；重名条目；unit 大小 > 可用空间 50%（保守）；**FAT32/exFAT（拒绝理由：分配单元/元数据/崩溃一致性未验证且不在 S-14 实测矩阵；无 hole-punch 仅为附加理由）**；只读卷。每扩展一种格式/特性必须单独立项重过 G/A 门槛。
 - **提交顺序与持久化（G5，必须按序；rev3 增写前 intent 并直接引用 A §8.3 G5/§8.4.1）**：**⓪ 写前 intent**：写任何 `.part` 之前，先把本批 unit 的 intent 原子落盘到 journal（tmp→fsync→rename→fsync 目录）：run_id、archive 身份（路径解析 + 首尾 hash 样本）、archive 截断前长度与 tail 位置/CRC、每个 unit 的最终输出名与输出路径、归档内字节区间、期望解压后长度与内容 CRC-32、part 临时名、运行前该最终名不存在的记录、reserved 峰值；intent 落盘后只可追加 claim/adopted/abort，不得改写。① 写 unit 到 `<name>.tuckvyn-inplace-<id>.part`（含 run_id）→ ② flush/fsync 文件 → ③ 读回逐字节/CRC-32（AES 认证）校验，与格式期望值一致 → ④ 原子 rename 到最终名 → ⑤ fsync 上层目录 → ⑥ 原子写 journal 的 claim（tmp→fsync→rename→fsync 目录）记录 committed 长度与 committed_units + archive 截断位置（committed_len）→ ⑦ fsync journal → ⑧ **才**截断归档到批起点（`SetEndOfFile`/`ftruncate`）→ ⑨ fsync 归档。**不变量：数据持久化并校验前不 claim；任何可能已出现在最终名的输出都必有先于它、已落盘的 intent；归档永不先于 journal 持久化被截断（归档不在 claim 前截过该 unit）**。任何一步失败/中断：不截断未提交字节、不删除/覆盖非本应用创建的文件；kill -9 注入覆盖 ⓪ 写前/写一半/落盘、part 写入中、rename 前/后、目录 fsync 前/后、journal claim 写前/写一半/rename 后、journal fsync 前/后、truncate 前/后、归档 fsync 前（A1–A2 + A1b）。**rename 后、journal 持久化前崩溃**：最终名存在但未 claim → `recover` 按 run_id/计划清单（目标最终名、大小、unit CRC）+ 归档身份 + CRC 读回校验识别为本 run 已校验输出，**补记 committed（原子写 journal + fsync）后继续，绝不覆盖、绝不静默丢弃已校验输出**；不符或不存在 → 不动该文件，转 `recover` 三选一（继续重做该 unit / restore / 放弃并保留剩余归档）；启动前已存在的用户文件仍按 G3 拒绝。
@@ -248,7 +248,7 @@
 - **压缩输出**：始终 UTF-8（ZIP bit 11；TAR PAX）。
 - **i18n**：界面 zh-CN（完整）、en（完整）；文案 key 管理；日期/数字按 locale；其他语言 v1.2+（P1，按社区需求）。CPUI 内置 i18n（Fluent）可复用，但应用文案由自有 i18n 表管理（避免绑定 GUI 库的翻译机制——锁版本迁移成本）。
 
-## 5. 跨平台抽象（`archive-platform`）
+## 5. 跨平台抽象（`tuckvyn-platform`）
 
 **目标**：三平台同一套上层行为；OS 差异封装为 trait/函数，可注入测试。
 
@@ -275,9 +275,9 @@ pub trait FileSystem {
   - **macOS**：v0.3 `CFBundleDocumentTypes` + `NSServices`（服务菜单）+ `application:openFile:`/Open with/Dock drop 接收（CPUI SingleInstance 覆盖度 S-Shell-1 验证）；v1.0 Finder 扩展（Quick Actions；HP 构建用 Swift/ObjC shim，PR 保留 Services 级可用性）；`NSFilePromise` 仅拖出（v1.0）。
   - **Linux**：v0.3 `.desktop` MIME 关联 + Actions（自定义动词，`Exec=` 用参数数组）；AppImage 与 deb 的关联安装差异；无 root 写入 `~/.local/share`；不提供 Nautilus/Dolphin 原生扩展（P2）。
 - **拖出缓存**：`<cache>/dragout/<session>/<task_id>/`（`dirs::cache_dir`/系统临时目录下自有命名空间；S-4 校准）；默认配额 1 GiB（可配 256 MiB–8 GiB）；LRU + 退出清理 + 配额提示；磁盘空间检查；与媒体"系统打开"缓存共用管理器（§3.10、07 §3.5）。
-- **拖放流式（v1.1 Win / v1.1 macOS；v1.0 只交付缓存拖出）**：OS 拖放源实现（Windows `IDataObject`+`IStream`；macOS `NSFilePromise`）**归属 `archive-platform` 的 `-win`/`-macos` 平台模块（`virtual_drag`）**；`desktop-cpui` 仅提供拖放触发、进度与取消 UI 事件，不承载拖放源；数据读取由 `archive-app::dragout::open_stream` 提供；若 SPIKE-DRAG-1 判定上游 CPUI 提供 `DragOut::virtual_files` 更优，须在 03/07/08 三处同步改口径后再实施（默认所有权 = `archive-platform`）。Linux 仅缓存（无标准虚拟文件拖放协议）。
+- **拖放流式（v1.1 Win / v1.1 macOS；v1.0 只交付缓存拖出）**：OS 拖放源实现（Windows `IDataObject`+`IStream`；macOS `NSFilePromise`）**归属 `tuckvyn-platform` 的 `-win`/`-macos` 平台模块（`virtual_drag`）**；`tuckvyn-desktop` 仅提供拖放触发、进度与取消 UI 事件，不承载拖放源；数据读取由 `tuckvyn-app::dragout::open_stream` 提供；若 SPIKE-DRAG-1 判定上游 CPUI 提供 `DragOut::virtual_files` 更优，须在 03/07/08 三处同步改口径后再实施（默认所有权 = `tuckvyn-platform`）。Linux 仅缓存（无标准虚拟文件拖放协议）。
 - **打开文件（默认程序）**：`opener` crate（许可待核）。
-- **单实例**：`cpui-desktop` SingleInstance（0.4.3，lib.rs 明确 Windows/macOS）；若 S-5 显示不满足文件关联/Services/菜单打开，应用层另做单实例转发（命令行参数经本地 IPC 交给运行中的 GUI；v0.3 起 P0，AC-F-Shell-1/2）；壳扩展/动词以独立进程 `desktop-cpui --extract …` 或由单实例转发，命令参数数组化、不经 shell（07 §3.3）。
+- **单实例**：`cpui-desktop` SingleInstance（0.4.3，lib.rs 明确 Windows/macOS）；若 S-5 显示不满足文件关联/Services/菜单打开，应用层另做单实例转发（命令行参数经本地 IPC 交给运行中的 GUI；v0.3 起 P0，AC-F-Shell-1/2）；壳扩展/动词以独立进程 `tuckvyn --extract …` 或由单实例转发，命令参数数组化、不经 shell（07 §3.3）。
 
 ### 5.1 打包与分发（`cargo-packager`，证据见 tech-research §1.4、§1.6）
 
@@ -291,7 +291,7 @@ pub trait FileSystem {
 - **更新**：P1/P2 可选"检查更新"（HTTPS 获取签名清单/校验和，用户可关闭；不自带后台服务）；`cargo-packager-updater` 评估但不默认启用。
 - **可复现/供应链**：提交 `Cargo.lock`、`rust-toolchain.toml`（1.93.x）、构建脚本记录工具链版本；发布产物附 SHA-256；SBOM（cargo-cyclonedx）；第三方许可（cargo-about）。
 - **NOTICE/商标**：分发 CPUI 需随附其 LICENSE 与 NOTICE/归属（渲染器源自 Winc 等）并遵守 TRADEMARKS（衍生分发改名政策）——由 cargo-about 生成并人工核对；不把 CPUI 名称作产品名。产品名 Tuckvyn 商标检索待验证。
-- **双模式分发（v2.0）**：每个平台发布两种变体（HP 默认 `Tuckvyn-hp`、PR `Tuckvyn-rust`，PR 为一等变体：v0.2 公开预览、v0.3 合规/审计推荐；目标目录/pipeline 与 HP 同套，仅编解码实现不同）。PR 无 C/C++ 编解码依赖；zstd 读可用（ruzstd）、**zstd 写关闭直到 G4**、7z 写入以 S-9 为条件、RAR 按 S-10 或路径 2。分发页与"关于"页/`--version --json` 显示构建模式、能力差异（`CodecCaps`）与 G 表摘要；不足不静默降级。Linux musl 静态包为 PR 候选，v1.x 评估。
+- **双模式分发（v2.0，v2.1 名称统一）**：每个平台发布两种变体（HP 默认 `Tuckvyn`、PR `Tuckvyn-rust`，PR 为一等变体：v0.2 公开预览、v0.3 合规/审计推荐；目标目录/pipeline 与 HP 同套，仅编解码实现不同）。PR 无 C/C++ 编解码依赖；zstd 读可用（ruzstd）、**zstd 写关闭直到 G4**、7z 写入以 S-9 为条件、RAR 按 S-10 或路径 2。分发页与"关于"页/`--version --json` 显示构建模式、能力差异（`CodecCaps`）与 G 表摘要；不足不静默降级。Linux musl 静态包为 PR 候选，v1.x 评估。
 
 ## 6. 日志/隐私与合规（与 02 §8、04 §5 一致）
 

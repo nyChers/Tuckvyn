@@ -1,6 +1,6 @@
-# 01 · 范围、优先级与验收标准（v2.0 rev4）
+# 01 · 范围、优先级与验收标准（v2.1）
 
-- 版本：v2.0 rev4（2026-12-31，第二轮 + reviewer-r2 修订（rev4 仅 D-R2-15..18 旧口径清理）：双模式、功能优先级按 B r2 证据修正、AI 路线）　相关：[00-prd.md](./00-prd.md)｜[02-architecture.md](./02-architecture.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[05-roadmap-and-testing.md](./05-roadmap-and-testing.md)｜[06-dual-mode.md](./06-dual-mode.md)｜[07-feature-plan.md](./07-feature-plan.md)｜[08-ai-delivery-plan.md](./08-ai-delivery-plan.md)
+- 版本：v2.1（2027-01-02，同步模块命名为 `Tuckvyn-*`/`tuckvyn-*`；内容仍为 v2.0 rev4（2026-12-31）：双模式、功能优先级按 B r2 证据修正、AI 路线；rev4 仅 D-R2-15..18 旧口径清理）　相关：[00-prd.md](./00-prd.md)｜[02-architecture.md](./02-architecture.md)｜[03-security-and-formats.md](./03-security-and-formats.md)｜[04-tech-selection.md](./04-tech-selection.md)｜[05-roadmap-and-testing.md](./05-roadmap-and-testing.md)｜[06-dual-mode.md](./06-dual-mode.md)｜[07-feature-plan.md](./07-feature-plan.md)｜[08-ai-delivery-plan.md](./08-ai-delivery-plan.md)
 - 原则：**先窄而正确，再宽**（v0.1 的窄范围见 §2.1.1）；产品优先级"P0"自 v2.0 起重定义为 **v1.0 必须交付**，不再等同于 v0.1 的 MVP 子集。功能细节、平台路径与风险见 07；版本与工作量见 08。**rev2 起 P0 = 经证据验证的日常基线**（标配项追平；付费差异点/未量化需求项移入 P1/P2，见 07 §0/§1）。
 
 ## 0. v2.0 修订摘要（冲突处以本节与 06/07/08 为准）
@@ -29,7 +29,7 @@
 ### 2.1 P0（v1.0 必须；按版本交付）
 
 **A. 双模式与核心格式（06）**
-- 两种构建变体：**高性能模式（HP，默认）**与**纯 Rust 模式（PR，一等变体，v0.2 公开预览、v0.3 起合规/审计推荐）**；共享同一 `archive-codec` 端口之外的全部代码。
+- 两种构建变体：**高性能模式（HP，默认）**与**纯 Rust 模式（PR，一等变体，v0.2 公开预览、v0.3 起合规/审计推荐）**；共享同一 `tuckvyn-codec` 端口之外的全部代码。
 - ZIP：读（Store/Deflate/Deflate64/BZip2/Zstd/LZMA/XZ/PPMd；ZipCrypto/AES-128/AES-256；HP 的 Zstd 用 C，PR 的 Zstd 读用 ruzstd 兜底、写关闭直到门槛（或 S-COD-2 后 zstd 0.14.6 + rust-backend 预发布路径））；写（Store/Deflate/AES-256/ZIP64；BZip2/LZMA/XZ 写 v1.x 视端口能力）；**ZIP 分卷读与写为 P1 / v1.1**（rev2）。
 - TAR：读/写（ustar/PAX/GNU 长名）；`.tar.gz` 读/写；`.tar.xz`/`.tar.bz2`/`.tar.zst` 读（两模式均可；写 v1.x）；单流 `.gz/.bz2/.xz/.zst` 读、`.gz` 写；lz4 读（v0.3）。
 - 7z：读/写基础（LZMA2、AES-256、固实缺省；`sevenz-rust2`；S-9 条件，未过则 7z 写入场景降级并明示）；加密头/多卷按 S-9 能力（**多卷读 v1.1，rev2**）；恢复记录读/写不做（v1.x 评估）。
@@ -69,7 +69,7 @@ v0.1.0-alpha（内部）只交付：ZIP/TAR/.gz 读写、.bz2/.xz/.zst 读、7z 
 | **便携版 + 设置迁移（F-14）** | Windows zip 发行版、设置随 exe、只读目录回退 APPDATA；导入/导出（无密码） | 07 §3.9 | v1.1（rev2） |
 | **密码本（F-15）** | OS keychain（Windows Credential Manager/macOS Keychain/Linux Secret Service），默认关闭 | 07 §3.9 AC-F-Pwd-1 | v1.1（rev2） |
 | **哈希清单/校验（F-16）** | 测试面板 SHA-256/CRC-32 清单可复制/导出 + 粘贴期望值比对 | 07 §3.7 | v1.1（rev2） |
-| **低磁盘原地解压（HatchZip 式，v1.1 仅实验 PoC；GA 门槛 v2.0）** | 独立 feature `lowspace-poc` + 独立 `archive-inplace` 模块；默认构建不含、入口隐藏，设置显式打开 + 二次确认；仅 ZIP（stored/deflate 单文件、未加密）与未压缩 TAR；顺序：写 part→flush/fsync→读回校验→rename→fsync 目录→原子 journal（用户私有 profile、OS 身份绑定）→fsync journal→truncate 归档→fsync 归档；先拒绝清单/FS 白名单见 03 §3.11/07 §3.6；v1.2 仅 7z 评估 spike | S-14；G1–G12 与 A1–A12；kill-point 矩阵 100%；100 归档与标准路径逐字节一致；restore 验证；峰值预测不低估（过报 ≤10% 初值）；未过则 v1.1 不提供实验开关且永久不做 | v1.1 仅实验 PoC（不承诺 GA）；v1.2 仅 7z 评估；v2.0 GA 门槛 |
+| **低磁盘原地解压（HatchZip 式，v1.1 仅实验 PoC；GA 门槛 v2.0）** | 独立 feature `lowspace-poc` + 独立 `tuckvyn-inplace` 模块；默认构建不含、入口隐藏，设置显式打开 + 二次确认；仅 ZIP（stored/deflate 单文件、未加密）与未压缩 TAR；顺序：写 part→flush/fsync→读回校验→rename→fsync 目录→原子 journal（用户私有 profile、OS 身份绑定）→fsync journal→truncate 归档→fsync 归档；先拒绝清单/FS 白名单见 03 §3.11/07 §3.6；v1.2 仅 7z 评估 spike | S-14；G1–G12 与 A1–A12；kill-point 矩阵 100%；100 归档与标准路径逐字节一致；restore 验证；峰值预测不低估（过报 ≤10% 初值）；未过则 v1.1 不提供实验开关且永久不做 | v1.1 仅实验 PoC（不承诺 GA）；v1.2 仅 7z 评估；v2.0 GA 门槛 |
 | 7z 分卷写 | 依 `sevenz-rust2` 能力；若不支持则不做或 P2，**不引 7-Zip C++** | S-9 能力核实 | v1.2 评估（rev2） |
 | 单流与 tar 扩展写 | `.bz2/.xz/.zst` 与 tar.zst/tar.xz/tar.bz2 写（PR 的 zst 写视 06 G4） | 端口能力/门槛 | v1.1–v1.2（rev2） |
 | 纯 Rust 默认切换 | 06 §5.3 六条硬条件全过才切；HP 变体改为可选加速/兼容后端 | G1–G12 全达标 × 连续两个 minor；书面确认 | v1.2–v1.3 最早，否则 v2.0 |
@@ -210,7 +210,7 @@ v0.1.0-alpha（内部）只交付：ZIP/TAR/.gz 读写、.bz2/.xz/.zst 读、7z 
 
 ### 4.6 验收执行方式
 
-- 每个 AC 落到 05 §4 的测试层级：单元（路径/格式/错误映射）、集成（archive-app 无头）、兼容矩阵（外部工具产物）、恶意样本回归、手工清单（UI/IME/DnD/安装/壳集成）、基准（含双变体）。
+- 每个 AC 落到 05 §4 的测试层级：单元（路径/格式/错误映射）、集成（tuckvyn-app 无头）、兼容矩阵（外部工具产物）、恶意样本回归、手工清单（UI/IME/DnD/安装/壳集成）、基准（含双变体）。
 - **v1.0 发布门槛**：P0 的功能 AC（AC-F 及 07 各 AC）全过；安全 AC-S 全过；平台 AC-P 全过；性能 AC-Q-01..05 达标或书面豁免入 05 §6；PR 构建的 G 表实测报告随发布；双模式 AC-DM-01..08 通过。
 - 自动化优先：能用 CLI 内部入口验证的，不放到 UI 手测；每任务附测试；评审代理按 AC 逐条检查。
 

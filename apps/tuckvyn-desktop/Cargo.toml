@@ -16,6 +16,9 @@ mode-rust = ["tuckvyn-app/mode-rust"]
 [dependencies]
 tuckvyn-app = { workspace = true }
 tuckvyn-core.workspace = true
+# Desktop shell toolkit. This is the only crate in the workspace allowed to
+# depend on cpui; the version is pinned exactly to 0.4.3.
+cpui = "=0.4.3"
 
 [[bin]]
 name = "tuckvyn-desktop"

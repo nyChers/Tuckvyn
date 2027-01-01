@@ -9,7 +9,7 @@ use std::io::Write;
 
 use tuckvyn_core::EncryptionKind;
 
-use crate::codec::{CodecDecoder, CodecEncoder, ParallelOps};
+use crate::codec::{CodecEncoder, ParallelOps};
 use crate::error::CodecError;
 
 /// WinZip AES key material derived from a password and salt.
@@ -60,12 +60,15 @@ pub trait AesOps: Send + Sync {
         key: &[u8],
     ) -> Result<CodecEncoder, CodecError>;
 
-    /// Inverse of [`AesOps::winzip_ctr_encryptor`].
+    /// Inverse of [`AesOps::winzip_ctr_encryptor`]: the returned transform
+    /// accepts ciphertext on `Write` and yields plaintext via `Read` (call
+    /// `finish()` first, then drain the plaintext). CTR is symmetric, so this
+    /// may simply return the encryptor.
     fn winzip_ctr_decryptor(
         &self,
         kind: EncryptionKind,
         key: &[u8],
-    ) -> Result<CodecDecoder, CodecError>;
+    ) -> Result<CodecEncoder, CodecError>;
 
     /// HMAC-SHA1 with `authentication_key`; finish returns the first 10 bytes.
     /// The caller feeds the *ciphertext* into the returned writer.
@@ -83,14 +86,17 @@ pub trait AesOps: Send + Sync {
         salt: Option<&[u8]>,
     ) -> Result<CodecEncoder, CodecError>;
 
-    /// Inverse of [`AesOps::sevenz_cbc_encryptor`].
+    /// Inverse of [`AesOps::sevenz_cbc_encryptor`]: the returned transform
+    /// accepts ciphertext on `Write` (whole 16-byte blocks) and yields
+    /// plaintext via `Read`. `finish()` flushes the last block; a trailing
+    /// partial block is an error. Padding is handled by the caller.
     fn sevenz_cbc_decryptor(
         &self,
         password: &[u8],
         iv: &[u8; 16],
         cycles_power: u8,
         salt: Option<&[u8]>,
-    ) -> Result<CodecDecoder, CodecError>;
+    ) -> Result<CodecEncoder, CodecError>;
 }
 
 /// Traditional PKWARE ("ZipCrypto") stream cipher.
@@ -101,10 +107,11 @@ pub trait ZipCryptoOps: Send + Sync {
     /// (11 random + 1 check byte).
     fn encryptor(&self, password: &[u8]) -> Result<CodecEncoder, CodecError>;
 
-    /// Decrypt: feed ciphertext to the decoder and read back the plaintext,
-    /// whose first 12 bytes are the encryption header to be verified by the
-    /// format layer.
-    fn decryptor(&self, password: &[u8]) -> Result<CodecDecoder, CodecError>;
+    /// Decrypt: the returned transform accepts ciphertext on `Write` and yields
+    /// plaintext via `Read` (call `finish()`, then drain). The first 12 bytes
+    /// of the plaintext are the encryption header to be verified by the format
+    /// layer.
+    fn decryptor(&self, password: &[u8]) -> Result<CodecEncoder, CodecError>;
 }
 
 /// Incremental CRC-32 (IEEE 802.3, same polynomial as zlib/gzip/ZIP).
@@ -154,7 +161,7 @@ impl AesOps for UnsupportedOps {
         &self,
         _kind: EncryptionKind,
         _key: &[u8],
-    ) -> Result<CodecDecoder, CodecError> {
+    ) -> Result<CodecEncoder, CodecError> {
         Err(CodecError::Unsupported("AES feature not compiled in"))
     }
 
@@ -178,7 +185,7 @@ impl AesOps for UnsupportedOps {
         _iv: &[u8; 16],
         _cycles_power: u8,
         _salt: Option<&[u8]>,
-    ) -> Result<CodecDecoder, CodecError> {
+    ) -> Result<CodecEncoder, CodecError> {
         Err(CodecError::Unsupported("AES feature not compiled in"))
     }
 }
@@ -206,7 +213,7 @@ impl ZipCryptoOps for UnsupportedOps {
         Err(CodecError::Unsupported("ZipCrypto feature not compiled in"))
     }
 
-    fn decryptor(&self, _password: &[u8]) -> Result<CodecDecoder, CodecError> {
+    fn decryptor(&self, _password: &[u8]) -> Result<CodecEncoder, CodecError> {
         Err(CodecError::Unsupported("ZipCrypto feature not compiled in"))
     }
 }

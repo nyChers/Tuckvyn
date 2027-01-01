@@ -1,6 +1,6 @@
 # 文档总索引 · Rust 跨平台桌面压缩工具 Tuckvyn
 
-> 阶段：**研究与架构设计**（用户要求先研究分析、输出架构文档，**尚未开始实现**，仓库内无产品代码）。
+> 阶段：**v0.1 内部 alpha 已实现**（`0.1.0-alpha.1`，2027-01-02）：研究、架构设计与两轮评审定稿后，v0.1 内核、CLI 与 CPUI 最小桌面壳已落地；实测结果、性能基线与未验证项见 [v0.1 验收测试报告](./v0.1-test-report.md)。以下文档主体保留研究与架构设计阶段的内容与基线。
 > 定稿基线：`dev@4bdef96`（设计 `docs/design@f0c7746` v2.0 rev5；分析 A `docs/analysis-a@533a31f`；分析 B `docs/analysis-b@0a99d5a`；评审记录 `review/notes@acdd07d`；四路已由评审员合入 dev，总览与索引由 Lead 补充后合入 main）。**2027-01-02 v2.1 增补**：编解码核心复用分层（09-codec-core-reuse.md）、`Tuckvyn-*` 模块族命名同步；其余结论不变。命名建议另见 [naming-proposal.md](./naming-proposal.md)（2026-12-31 初筛；用户于 2026-12-31 选定 **Tuckvyn** 为正式名称，未做正式商标检索）。
 > 日期：2026-12-29 至 2027-01-02（Asia/Hong_Kong）。**正式名称为 Tuckvyn**（2026-12-31 用户选定，原工作代号 Kestrel 退役）；命名初筛曾推荐 Tsummo、Tuckvyn 位列第二。全仓库文档、CLI 与标识已统一更名为 Tuckvyn/tuckvyn；正式商标与域名检索仍待办；不使用任何竞品名称/图标。
 

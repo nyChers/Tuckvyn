@@ -18,7 +18,7 @@
 
 mod common;
 
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use common::*;
 use tuckvyn_app::ArchiveService;
@@ -54,10 +54,21 @@ fn build_selects_exactly_one_mode_and_consistent_caps() {
         return;
     };
     let mode = codec_mode();
-    assert_eq!(mode, expected_mode(), "[{area}] codec_mode() {mode:?} does not match the compiled variant {:?}", expected_mode());
-    assert_eq!(caps.mode, mode, "[{area}] CodecCaps::mode differs from codec_mode()");
+    assert_eq!(
+        mode,
+        expected_mode(),
+        "[{area}] codec_mode() {mode:?} does not match the compiled variant {:?}",
+        expected_mode()
+    );
+    assert_eq!(
+        caps.mode, mode,
+        "[{area}] CodecCaps::mode differs from codec_mode()"
+    );
     let suite_mode = tuckvyn_codec_suite::mode();
-    assert_eq!(suite_mode, mode, "[{area}] codec suite selected {suite_mode:?}, app reports {mode:?}");
+    assert_eq!(
+        suite_mode, mode,
+        "[{area}] codec suite selected {suite_mode:?}, app reports {mode:?}"
+    );
     assert!(
         !caps.backend_ids.is_empty(),
         "[{area}] provider lists no backend ids"
@@ -79,8 +90,14 @@ fn mode_invariants() {
 
     // Both variants: DEFLATE write+read, and the crypto primitives.
     assert!(caps.deflate, "[{area}] deflate missing in {mode:?}");
-    assert!(caps.deflate_encode, "[{area}] deflate_encode missing in {mode:?}");
-    assert!(caps.deflate_decode, "[{area}] deflate_decode missing in {mode:?}");
+    assert!(
+        caps.deflate_encode,
+        "[{area}] deflate_encode missing in {mode:?}"
+    );
+    assert!(
+        caps.deflate_decode,
+        "[{area}] deflate_decode missing in {mode:?}"
+    );
     assert!(caps.aes, "[{area}] AES missing in {mode:?}");
     assert!(caps.zipcrypto, "[{area}] ZipCrypto missing in {mode:?}");
     assert!(caps.zstd_decode, "[{area}] zstd_decode missing in {mode:?}");
@@ -88,7 +105,10 @@ fn mode_invariants() {
     // Zstd encoding distinguishes the variants.
     match mode {
         CodecMode::HighPerformance => {
-            assert!(caps.zstd_encode, "[{area}] HP build must be able to write zstd");
+            assert!(
+                caps.zstd_encode,
+                "[{area}] HP build must be able to write zstd"
+            );
         }
         CodecMode::PureRust => {
             assert!(
@@ -121,12 +141,24 @@ fn zip_roundtrip_in_current_variant() {
     create(&svc, &[src], &archive, FormatId::Zip).expect("create zip");
     let report = test_archive(&svc, &archive, None).expect("test zip");
     let mode = codec_mode();
-    assert!(report.ok, "[{area}] zip did not verify in {mode:?}: {:?}", report.failures);
+    assert!(
+        report.ok,
+        "[{area}] zip did not verify in {mode:?}: {:?}",
+        report.failures
+    );
     let dest = td.path().join("out");
     extract_plain(&svc, &archive, &dest).expect("extract zip");
     let files = collect_files(&dest);
-    assert_eq!(files.get("src/text.txt"), Some(&text), "[{area}] text.txt differs");
-    assert_eq!(files.get("src/random.bin"), Some(&random), "[{area}] random.bin differs");
+    assert_eq!(
+        files.get("src/text.txt"),
+        Some(&text),
+        "[{area}] text.txt differs"
+    );
+    assert_eq!(
+        files.get("src/random.bin"),
+        Some(&random),
+        "[{area}] random.bin differs"
+    );
     assert_no_temp_leftovers(&dest, area);
     // Silence unused warning when the helper is inlined away in some cfgs.
     let _ = svc;
@@ -136,25 +168,49 @@ fn zip_roundtrip_in_current_variant() {
 fn capability_report() {
     let svc = service();
     println!("== build variant ==");
-    let mode = catch_unwind(|| codec_mode()).map(|m| m.name().to_string()).unwrap_or_else(|_| "<unavailable>".to_string());
+    let mode = catch_unwind(|| codec_mode())
+        .map(|m| m.name().to_string())
+        .unwrap_or_else(|_| "<unavailable>".to_string());
     println!("codec_mode: {mode}");
-    println!("features: mode-rust={} mode-hp={}", cfg!(feature = "mode-rust"), cfg!(feature = "mode-hp"));
+    println!(
+        "features: mode-rust={} mode-hp={}",
+        cfg!(feature = "mode-rust"),
+        cfg!(feature = "mode-hp")
+    );
     if let Ok(caps) = catch_unwind(catch_unwind_caps) {
         println!("== codec caps ==");
         println!("mode={:?}", caps.mode);
-        println!("deflate={} deflate_encode={} deflate_decode={}", caps.deflate, caps.deflate_encode, caps.deflate_decode);
-        println!("zstd_decode={} zstd_encode={}", caps.zstd_decode, caps.zstd_encode);
-        println!("lzma_decode={} lzma_encode={} xz={}", caps.lzma_decode, caps.lzma_encode, caps.xz);
-        println!("bzip2={} brotli_decode={} brotli_encode={} lz4={}", caps.bzip2, caps.brotli_decode, caps.brotli_encode, caps.lz4);
+        println!(
+            "deflate={} deflate_encode={} deflate_decode={}",
+            caps.deflate, caps.deflate_encode, caps.deflate_decode
+        );
+        println!(
+            "zstd_decode={} zstd_encode={}",
+            caps.zstd_decode, caps.zstd_encode
+        );
+        println!(
+            "lzma_decode={} lzma_encode={} xz={}",
+            caps.lzma_decode, caps.lzma_encode, caps.xz
+        );
+        println!(
+            "bzip2={} brotli_decode={} brotli_encode={} lz4={}",
+            caps.bzip2, caps.brotli_decode, caps.brotli_encode, caps.lz4
+        );
         println!("aes={} zipcrypto={}", caps.aes, caps.zipcrypto);
-        println!("parallel_decode={} parallel_encode={}", caps.parallel_decode, caps.parallel_encode);
+        println!(
+            "parallel_decode={} parallel_encode={}",
+            caps.parallel_decode, caps.parallel_encode
+        );
         println!("backend_ids={:?}", caps.backend_ids);
     } else {
         println!("codec caps: <unavailable>");
     }
     if let Ok(formats) = catch_unwind(AssertUnwindSafe(|| svc.formats())) {
         println!("== formats ==");
-        println!("{:<10} {:<6} {:<6} {:<28} {:<28} {}", "format", "read", "write", "read_methods", "write_methods", "aes256_write");
+        println!(
+            "{:<10} {:<6} {:<6} {:<28} {:<28} {}",
+            "format", "read", "write", "read_methods", "write_methods", "aes256_write"
+        );
         for (id, c) in formats {
             let r: Vec<&str> = c.read_methods.iter().map(|m| m.name()).collect();
             let w: Vec<&str> = c.write_methods.iter().map(|m| m.name()).collect();
@@ -163,8 +219,16 @@ fn capability_report() {
                 id.name(),
                 c.can_read,
                 c.can_write,
-                if r.is_empty() { "-".to_string() } else { r.join(",") },
-                if w.is_empty() { "-".to_string() } else { w.join(",") },
+                if r.is_empty() {
+                    "-".to_string()
+                } else {
+                    r.join(",")
+                },
+                if w.is_empty() {
+                    "-".to_string()
+                } else {
+                    w.join(",")
+                },
                 c.supports_aes256_write
             );
         }

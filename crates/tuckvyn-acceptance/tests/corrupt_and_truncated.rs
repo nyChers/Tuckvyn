@@ -12,7 +12,7 @@ mod common;
 use std::fs;
 use std::path::Path;
 
-use common::zipgen::{build_zip, build_zip_with_offsets, crc32, Entry};
+use common::zipgen::{Entry, build_zip, build_zip_with_offsets, crc32};
 use common::*;
 use tempfile::TempDir;
 use tuckvyn_app::{ArchiveService, CancelToken, ConflictPolicy, ExtractRequest};
@@ -25,7 +25,12 @@ fn zip_or_skip(svc: &ArchiveService, area: &str) -> bool {
 fn explicit_error(error: &ArchiveError) -> bool {
     matches!(
         error.code().as_str(),
-        "E_CORRUPT_ARCHIVE" | "E_UNSUPPORTED" | "E_UNSUPPORTED_FORMAT" | "E_IO" | "E_SECURITY_ARCHIVE" | "E_LIMIT_EXCEEDED"
+        "E_CORRUPT_ARCHIVE"
+            | "E_UNSUPPORTED"
+            | "E_UNSUPPORTED_FORMAT"
+            | "E_IO"
+            | "E_SECURITY_ARCHIVE"
+            | "E_LIMIT_EXCEEDED"
     )
 }
 
@@ -43,19 +48,41 @@ fn expect_fatal(svc: &ArchiveService, td: &TempDir, archive: &Path, ctx: &str) {
     match tested {
         Ok(report) => {
             // A damaged container may still list as a report with ok=false.
-            assert!(!report.ok, "[{ctx}] damaged archive reported ok=true by test_archive");
+            assert!(
+                !report.ok,
+                "[{ctx}] damaged archive reported ok=true by test_archive"
+            );
         }
-        Err(e) => assert!(explicit_error(&e), "[{ctx}] test_archive gave a non-explicit error: {e} ({})", e.code().as_str()),
+        Err(e) => assert!(
+            explicit_error(&e),
+            "[{ctx}] test_archive gave a non-explicit error: {e} ({})",
+            e.code().as_str()
+        ),
     }
 
     match extract(svc, archive, &dest, ConflictPolicy::Fail, None) {
         Ok(outcome) => {
-            assert_eq!(outcome.entries_written, 0, "[{ctx}] damaged archive wrote {} entries", outcome.entries_written);
-            assert!(collect_files(&dest).is_empty(), "[{ctx}] damaged archive left files: {:?}", collect_files(&dest).keys().collect::<Vec<_>>());
+            assert_eq!(
+                outcome.entries_written, 0,
+                "[{ctx}] damaged archive wrote {} entries",
+                outcome.entries_written
+            );
+            assert!(
+                collect_files(&dest).is_empty(),
+                "[{ctx}] damaged archive left files: {:?}",
+                collect_files(&dest).keys().collect::<Vec<_>>()
+            );
         }
-        Err(e) => assert!(explicit_error(&e), "[{ctx}] extract gave a non-explicit error: {e} ({})", e.code().as_str()),
+        Err(e) => assert!(
+            explicit_error(&e),
+            "[{ctx}] extract gave a non-explicit error: {e} ({})",
+            e.code().as_str()
+        ),
     }
-    assert!(collect_files(&dest).is_empty(), "[{ctx}] files left behind after failure");
+    assert!(
+        collect_files(&dest).is_empty(),
+        "[{ctx}] files left behind after failure"
+    );
     assert_no_temp_leftovers(&dest, ctx);
 }
 
@@ -87,15 +114,29 @@ fn damaged_entry_is_reported_by_test_and_not_extracted() {
     match list(&svc, &archive, None) {
         Ok(entries) => {
             let names = entry_names(&entries);
-            assert!(names.iter().any(|n| n == "bad.txt"), "[{area}] bad.txt missing from listing: {names:?}");
+            assert!(
+                names.iter().any(|n| n == "bad.txt"),
+                "[{area}] bad.txt missing from listing: {names:?}"
+            );
         }
-        Err(e) => assert!(explicit_error(&e), "[{area}] listing an intact container failed oddly: {e} ({})", e.code().as_str()),
+        Err(e) => assert!(
+            explicit_error(&e),
+            "[{area}] listing an intact container failed oddly: {e} ({})",
+            e.code().as_str()
+        ),
     }
 
     // test must notice the damage and name the entry.
-    let report = test_archive(&svc, &archive, None)
-        .unwrap_or_else(|e| panic!("[{area}] test_archive returned a fatal error for a damaged entry: {e} ({})", e.code().as_str()));
-    assert!(!report.ok, "[{area}] test_archive reported ok=true for a damaged entry");
+    let report = test_archive(&svc, &archive, None).unwrap_or_else(|e| {
+        panic!(
+            "[{area}] test_archive returned a fatal error for a damaged entry: {e} ({})",
+            e.code().as_str()
+        )
+    });
+    assert!(
+        !report.ok,
+        "[{area}] test_archive reported ok=true for a damaged entry"
+    );
     assert!(
         report.failures.iter().any(|f| f.name.contains("bad.txt")),
         "[{area}] failures do not name bad.txt: {:?}",
@@ -113,8 +154,16 @@ fn damaged_entry_is_reported_by_test_and_not_extracted() {
     match extract(&svc, &archive, &dest, ConflictPolicy::Fail, None) {
         Ok(outcome) => {
             let files = collect_files(&dest);
-            assert_eq!(files.get("good-before.txt").map(|v| v.as_slice()), Some(good_before.as_slice()), "[{area}] good-before.txt missing or wrong");
-            assert_eq!(files.get("good-after.txt").map(|v| v.as_slice()), Some(good_after.as_slice()), "[{area}] good-after.txt missing or wrong (damage aborted the archive)");
+            assert_eq!(
+                files.get("good-before.txt").map(|v| v.as_slice()),
+                Some(good_before.as_slice()),
+                "[{area}] good-before.txt missing or wrong"
+            );
+            assert_eq!(
+                files.get("good-after.txt").map(|v| v.as_slice()),
+                Some(good_after.as_slice()),
+                "[{area}] good-after.txt missing or wrong (damage aborted the archive)"
+            );
             assert!(
                 !files.contains_key("bad.txt"),
                 "[{area}] the damaged entry was written to disk ({} bytes)",
@@ -125,7 +174,11 @@ fn damaged_entry_is_reported_by_test_and_not_extracted() {
                 "[{area}] damaged entry was skipped without any warning"
             );
         }
-        Err(e) => assert!(explicit_error(&e), "[{area}] extraction failed with a non-explicit error: {e} ({})", e.code().as_str()),
+        Err(e) => assert!(
+            explicit_error(&e),
+            "[{area}] extraction failed with a non-explicit error: {e} ({})",
+            e.code().as_str()
+        ),
     }
     assert_no_temp_leftovers(&dest, area);
 }
@@ -137,7 +190,10 @@ fn truncated_zip_is_rejected_explicitly() {
     if !zip_or_skip(&svc, area) {
         return;
     }
-    let clean = build_zip(&[Entry::stored("a.txt", &b"alpha\n"[..]), Entry::stored("b.txt", &b"beta\n"[..])]);
+    let clean = build_zip(&[
+        Entry::stored("a.txt", &b"alpha\n"[..]),
+        Entry::stored("b.txt", &b"beta\n"[..]),
+    ]);
 
     // Full archive cut at several fractions, plus cuts right before/inside the
     // end-of-central-directory record.
@@ -214,9 +270,16 @@ fn truncated_tar_gz_is_rejected_or_reported() {
                 Ok(r) => !r.ok || !r.warnings.is_empty(),
                 Err(_) => true,
             };
-            assert!(flagged, "[{area}] truncated tar.gz extracted silently with no error and no warning");
+            assert!(
+                flagged,
+                "[{area}] truncated tar.gz extracted silently with no error and no warning"
+            );
         }
-        Err(e) => assert!(explicit_error(&e), "[{area}] unexpected error code for truncated tar.gz: {e} ({})", e.code().as_str()),
+        Err(e) => assert!(
+            explicit_error(&e),
+            "[{area}] unexpected error code for truncated tar.gz: {e} ({})",
+            e.code().as_str()
+        ),
     }
     assert_no_temp_leftovers(&dest, area);
 }
@@ -243,10 +306,20 @@ fn pre_cancelled_extract_writes_nothing() {
     let result = svc.extract_archive(&request, &token, &mut progress);
     match result {
         Err(ArchiveError::Cancelled) => {}
-        Err(e) => panic!("[{area}] cancelled extract returned an unexpected error: {e} ({})", e.code().as_str()),
-        Ok(outcome) => assert_eq!(outcome.entries_written, 0, "[{area}] cancelled extract wrote entries"),
+        Err(e) => panic!(
+            "[{area}] cancelled extract returned an unexpected error: {e} ({})",
+            e.code().as_str()
+        ),
+        Ok(outcome) => assert_eq!(
+            outcome.entries_written, 0,
+            "[{area}] cancelled extract wrote entries"
+        ),
     }
-    assert!(collect_files(&dest).is_empty(), "[{area}] cancelled extract left files: {:?}", collect_files(&dest).keys().collect::<Vec<_>>());
+    assert!(
+        collect_files(&dest).is_empty(),
+        "[{area}] cancelled extract left files: {:?}",
+        collect_files(&dest).keys().collect::<Vec<_>>()
+    );
     assert_no_temp_leftovers(&dest, area);
 }
 
@@ -259,17 +332,31 @@ fn destination_that_is_a_file_is_refused() {
     }
     let td = tempfile::tempdir().expect("tempdir");
     let archive = td.path().join("ok.zip");
-    fs::write(&archive, build_zip(&[Entry::stored("a.txt", &b"alpha\n"[..])])).expect("write zip");
+    fs::write(
+        &archive,
+        build_zip(&[Entry::stored("a.txt", &b"alpha\n"[..])]),
+    )
+    .expect("write zip");
     let dest = td.path().join("dest");
     fs::write(&dest, b"i am a file, not a directory\n").expect("write dest file");
     match extract(&svc, &archive, &dest, ConflictPolicy::Fail, None) {
-        Ok(outcome) => panic!("[{area}] extraction into a regular file succeeded (wrote {} entries)", outcome.entries_written),
+        Ok(outcome) => panic!(
+            "[{area}] extraction into a regular file succeeded (wrote {} entries)",
+            outcome.entries_written
+        ),
         Err(e) => assert!(
-            matches!(e.code().as_str(), "E_IO" | "E_CONFLICT" | "E_PERMISSION_DENIED"),
+            matches!(
+                e.code().as_str(),
+                "E_IO" | "E_CONFLICT" | "E_PERMISSION_DENIED"
+            ),
             "[{area}] unexpected error: {e} ({})",
             e.code().as_str()
         ),
     }
-    assert_eq!(fs::read(&dest).expect("read dest"), b"i am a file, not a directory\n", "[{area}] the pre-existing file was modified");
+    assert_eq!(
+        fs::read(&dest).expect("read dest"),
+        b"i am a file, not a directory\n",
+        "[{area}] the pre-existing file was modified"
+    );
     assert_no_temp_leftovers(&dest, area);
 }

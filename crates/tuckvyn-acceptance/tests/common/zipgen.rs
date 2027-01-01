@@ -20,7 +20,11 @@ const CRC_TABLE: [u32; 256] = {
         let mut c = i as u32;
         let mut k = 0;
         while k < 8 {
-            c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+            c = if c & 1 != 0 {
+                0xEDB8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
             k += 1;
         }
         table[i] = c;
@@ -279,7 +283,9 @@ pub fn build_zipcrypto_zip(name: &str, data: &[u8], password: &str) -> Vec<u8> {
     let mut header = [0u8; 12];
     let mut s: u64 = 0x5A17_0000_0000_0001;
     for b in header.iter_mut().take(11) {
-        s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        s = s
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         *b = (s >> 33) as u8;
     }
     header[11] = (crc >> 24) as u8;

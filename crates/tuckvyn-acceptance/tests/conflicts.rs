@@ -71,7 +71,11 @@ fn fail_keeps_the_existing_file() {
         ORIGINAL,
         "Fail policy overwrote the existing file"
     );
-    assert_eq!(list_names(&dest), vec!["a.txt".to_string()], "Fail policy created extra files");
+    assert_eq!(
+        list_names(&dest),
+        vec!["a.txt".to_string()],
+        "Fail policy created extra files"
+    );
     assert_no_temp_leftovers(&dest, "conflicts/fail");
 }
 
@@ -128,7 +132,11 @@ fn rename_keeps_both_files() {
         new_name.starts_with("a (") || new_name.starts_with("a("),
         "renamed copy {new_name:?} does not follow the `name (n).ext` convention"
     );
-    assert_eq!(new_bytes.as_slice(), ARCHIVED, "renamed copy has the wrong payload");
+    assert_eq!(
+        new_bytes.as_slice(),
+        ARCHIVED,
+        "renamed copy has the wrong payload"
+    );
     assert_no_temp_leftovers(&dest, "conflicts/rename");
 }
 
@@ -192,7 +200,10 @@ fn create_refuses_to_clobber_an_existing_archive() {
 
     let summary = create_with(&svc, &[src], &archive, FormatId::Zip, None, true)
         .expect("create with overwrite=true");
-    assert!(summary.entries > 0, "overwriting create reported no entries");
+    assert!(
+        summary.entries > 0,
+        "overwriting create reported no entries"
+    );
     assert_eq!(
         fs::read(&archive).expect("read archive after overwrite"),
         before,

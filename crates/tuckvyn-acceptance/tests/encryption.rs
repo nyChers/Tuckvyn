@@ -25,7 +25,9 @@ use common::zipgen::build_zipcrypto_zip;
 fn password_error(error: &ArchiveError) -> bool {
     matches!(
         error,
-        ArchiveError::PasswordRequired | ArchiveError::WrongPassword | ArchiveError::CorruptArchive { .. }
+        ArchiveError::PasswordRequired
+            | ArchiveError::WrongPassword
+            | ArchiveError::CorruptArchive { .. }
     )
 }
 
@@ -39,7 +41,12 @@ fn files_under(dest: &Path) -> Vec<String> {
 }
 
 /// Build a small plaintext fixture directory and return (dir, expected map).
-fn fixture_dir(td: &TempDir) -> (std::path::PathBuf, std::collections::BTreeMap<String, Vec<u8>>) {
+fn fixture_dir(
+    td: &TempDir,
+) -> (
+    std::path::PathBuf,
+    std::collections::BTreeMap<String, Vec<u8>>,
+) {
     let content = Content::Text;
     let fx = content_fixture(content);
     let src = td.path().join(content.label());
@@ -56,7 +63,10 @@ fn assert_bytes(dest: &Path, expected: &std::collections::BTreeMap<String, Vec<u
         "[{ctx}] extracted names differ"
     );
     for (name, bytes) in expected {
-        assert_eq!(&got[name], bytes, "[{ctx}] extracted bytes differ for {name:?}");
+        assert_eq!(
+            &got[name], bytes,
+            "[{ctx}] extracted bytes differ for {name:?}"
+        );
     }
 }
 
@@ -75,14 +85,19 @@ fn exercise_encrypted_format(svc: &ArchiveService, format: FormatId) {
 
     let td = tempfile::tempdir().expect("tempdir");
     let (src, expected) = fixture_dir(&td);
-    let archive = td.path().join(format!("secret.{}", format.name().replace('.', "-")));
+    let archive = td
+        .path()
+        .join(format!("secret.{}", format.name().replace('.', "-")));
     let summary = create_with(svc, &[src], &archive, format, Some(PASSWORD), false)
         .unwrap_or_else(|e| panic!("[{area}] encrypted create failed: {e} ({})", code(&e)));
     assert!(archive.is_file(), "[{area}] archive missing after create");
     assert!(summary.bytes_out > 0, "[{area}] encrypted archive is empty");
     // A password must never leak into diagnostics.
     for w in &summary.warnings {
-        assert!(!w.contains(PASSWORD), "[{area}] password leaked into a warning: {w}");
+        assert!(
+            !w.contains(PASSWORD),
+            "[{area}] password leaked into a warning: {w}"
+        );
     }
 
     // 1. Without a password: list either demands one, or lists metadata but
@@ -90,7 +105,10 @@ fn exercise_encrypted_format(svc: &ArchiveService, format: FormatId) {
     //    plaintext is not.
     match list(svc, &archive, None) {
         Ok(entries) => {
-            let files: Vec<_> = entries.iter().filter(|e| matches!(e.kind, EntryKind::File)).collect();
+            let files: Vec<_> = entries
+                .iter()
+                .filter(|e| matches!(e.kind, EntryKind::File))
+                .collect();
             assert!(!files.is_empty(), "[{area}] no file entries listed");
             for e in files {
                 assert!(
@@ -128,7 +146,13 @@ fn exercise_encrypted_format(svc: &ArchiveService, format: FormatId) {
 
     // 3. Wrong password: never unlocks, never writes.
     let dest = td.path().join("out-wrongpass");
-    match extract(svc, &archive, &dest, tuckvyn_app::ConflictPolicy::Fail, Some(WRONG_PASSWORD)) {
+    match extract(
+        svc,
+        &archive,
+        &dest,
+        tuckvyn_app::ConflictPolicy::Fail,
+        Some(WRONG_PASSWORD),
+    ) {
         Ok(outcome) => panic!(
             "[{area}] extraction with the WRONG password succeeded (wrote {} entries)",
             outcome.entries_written
@@ -162,9 +186,17 @@ fn exercise_encrypted_format(svc: &ArchiveService, format: FormatId) {
     }
 
     // 5. Right password: verify, list, extract, compare bytes.
-    let report = test_archive(svc, &archive, Some(PASSWORD))
-        .unwrap_or_else(|e| panic!("[{area}] test with the right password failed: {e} ({})", code(&e)));
-    assert!(report.ok, "[{area}] encrypted archive did not verify: {:?}", report.failures);
+    let report = test_archive(svc, &archive, Some(PASSWORD)).unwrap_or_else(|e| {
+        panic!(
+            "[{area}] test with the right password failed: {e} ({})",
+            code(&e)
+        )
+    });
+    assert!(
+        report.ok,
+        "[{area}] encrypted archive did not verify: {:?}",
+        report.failures
+    );
     assert!(
         report.entries_tested >= expected.len(),
         "[{area}] verified {} entries, expected at least {}",
@@ -172,8 +204,12 @@ fn exercise_encrypted_format(svc: &ArchiveService, format: FormatId) {
         expected.len()
     );
 
-    let listed = list(svc, &archive, Some(PASSWORD))
-        .unwrap_or_else(|e| panic!("[{area}] list with the right password failed: {e} ({})", code(&e)));
+    let listed = list(svc, &archive, Some(PASSWORD)).unwrap_or_else(|e| {
+        panic!(
+            "[{area}] list with the right password failed: {e} ({})",
+            code(&e)
+        )
+    });
     assert_eq!(
         file_entries(&listed).len(),
         expected.len(),
@@ -181,9 +217,24 @@ fn exercise_encrypted_format(svc: &ArchiveService, format: FormatId) {
     );
 
     let dest = td.path().join("out-ok");
-    let outcome = extract(svc, &archive, &dest, tuckvyn_app::ConflictPolicy::Fail, Some(PASSWORD))
-        .unwrap_or_else(|e| panic!("[{area}] extract with the right password failed: {e} ({})", code(&e)));
-    assert_eq!(outcome.entries_written, expected.len(), "[{area}] extracted entry count mismatch");
+    let outcome = extract(
+        svc,
+        &archive,
+        &dest,
+        tuckvyn_app::ConflictPolicy::Fail,
+        Some(PASSWORD),
+    )
+    .unwrap_or_else(|e| {
+        panic!(
+            "[{area}] extract with the right password failed: {e} ({})",
+            code(&e)
+        )
+    });
+    assert_eq!(
+        outcome.entries_written,
+        expected.len(),
+        "[{area}] extracted entry count mismatch"
+    );
     assert_bytes(&dest, &expected, area.as_str());
     assert_no_temp_leftovers(&dest, area.as_str());
 }
@@ -206,43 +257,104 @@ fn zipcrypto_fixture_is_readable_with_the_right_password() {
         return;
     };
     if !codec_caps().zipcrypto {
-        skip(area, "codec provider does not expose ZipCrypto (legacy) decryption");
+        skip(
+            area,
+            "codec provider does not expose ZipCrypto (legacy) decryption",
+        );
         return;
     }
 
     let td = tempfile::tempdir().expect("tempdir");
     let data = b"legacy ZipCrypto payload: 0123456789 abcdefghij\n".repeat(64);
     let archive = td.path().join("legacy.zip");
-    fs::write(&archive, build_zipcrypto_zip("legacy/secret.txt", &data, PASSWORD)).expect("write fixture");
+    fs::write(
+        &archive,
+        build_zipcrypto_zip("legacy/secret.txt", &data, PASSWORD),
+    )
+    .expect("write fixture");
 
     match list(&svc, &archive, Some(PASSWORD)) {
         Ok(entries) => {
-            assert_eq!(file_entries(&entries).len(), 1, "[{area}] unexpected entry count");
+            assert_eq!(
+                file_entries(&entries).len(),
+                1,
+                "[{area}] unexpected entry count"
+            );
         }
         Err(e) => {
-            skip(area, &format!("legacy ZIP listing rejected by this build: {e} ({})", code(&e)));
+            skip(
+                area,
+                &format!(
+                    "legacy ZIP listing rejected by this build: {e} ({})",
+                    code(&e)
+                ),
+            );
             return;
         }
     }
 
-    let report = test_archive(&svc, &archive, Some(PASSWORD))
-        .unwrap_or_else(|e| panic!("[{area}] test with the right password failed: {e} ({})", code(&e)));
-    assert!(report.ok, "[{area}] legacy fixture did not verify: {:?}", report.failures);
+    let report = test_archive(&svc, &archive, Some(PASSWORD)).unwrap_or_else(|e| {
+        panic!(
+            "[{area}] test with the right password failed: {e} ({})",
+            code(&e)
+        )
+    });
+    assert!(
+        report.ok,
+        "[{area}] legacy fixture did not verify: {:?}",
+        report.failures
+    );
 
     let dest = td.path().join("out");
-    extract(&svc, &archive, &dest, tuckvyn_app::ConflictPolicy::Fail, Some(PASSWORD))
-        .unwrap_or_else(|e| panic!("[{area}] extract with the right password failed: {e} ({})", code(&e)));
+    extract(
+        &svc,
+        &archive,
+        &dest,
+        tuckvyn_app::ConflictPolicy::Fail,
+        Some(PASSWORD),
+    )
+    .unwrap_or_else(|e| {
+        panic!(
+            "[{area}] extract with the right password failed: {e} ({})",
+            code(&e)
+        )
+    });
     let got = collect_files(&dest);
-    assert_eq!(got.len(), 1, "[{area}] expected one extracted file, got {:?}", got.keys().collect::<Vec<_>>());
-    assert_eq!(got.values().next().unwrap(), &data, "[{area}] payload differs");
+    assert_eq!(
+        got.len(),
+        1,
+        "[{area}] expected one extracted file, got {:?}",
+        got.keys().collect::<Vec<_>>()
+    );
+    assert_eq!(
+        got.values().next().unwrap(),
+        &data,
+        "[{area}] payload differs"
+    );
 
     // Wrong password on read must be refused and write nothing.
     let dest = td.path().join("out-wrong");
-    match extract(&svc, &archive, &dest, tuckvyn_app::ConflictPolicy::Fail, Some(WRONG_PASSWORD)) {
-        Ok(outcome) => panic!("[{area}] ZipCrypto archive opened with the WRONG password (wrote {} entries)", outcome.entries_written),
-        Err(e) => assert!(password_error(&e), "[{area}] wrong password gave an unexpected error: {e} ({})", code(&e)),
+    match extract(
+        &svc,
+        &archive,
+        &dest,
+        tuckvyn_app::ConflictPolicy::Fail,
+        Some(WRONG_PASSWORD),
+    ) {
+        Ok(outcome) => panic!(
+            "[{area}] ZipCrypto archive opened with the WRONG password (wrote {} entries)",
+            outcome.entries_written
+        ),
+        Err(e) => assert!(
+            password_error(&e),
+            "[{area}] wrong password gave an unexpected error: {e} ({})",
+            code(&e)
+        ),
     }
-    assert!(files_under(&dest).is_empty(), "[{area}] wrong password left files behind");
+    assert!(
+        files_under(&dest).is_empty(),
+        "[{area}] wrong password left files behind"
+    );
     assert_no_temp_leftovers(&dest, area);
 }
 

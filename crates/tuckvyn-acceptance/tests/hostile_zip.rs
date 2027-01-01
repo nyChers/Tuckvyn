@@ -16,7 +16,7 @@ mod common;
 use std::fs;
 use std::path::Path;
 
-use common::zipgen::{build_zip, Entry};
+use common::zipgen::{Entry, build_zip};
 use common::*;
 use tempfile::TempDir;
 use tuckvyn_app::{ArchiveService, ConflictPolicy};
@@ -35,9 +35,7 @@ fn zip_or_skip(svc: &ArchiveService, area: &str) -> bool {
 /// drive root.
 fn assert_nothing_escaped(td: &TempDir, dest: &Path, ctx: &str) {
     for key in collect_all_paths(td.path()) {
-        let under_dest = key == "dest"
-            || key.starts_with("dest/")
-            || key.starts_with("dest\\");
+        let under_dest = key == "dest" || key.starts_with("dest/") || key.starts_with("dest\\");
         assert!(
             under_dest,
             "[{ctx}] a file escaped the destination: {key:?} (dest is {dest:?})"
@@ -87,7 +85,10 @@ fn try_extract(
         Err(e) => {
             let code = e.code().as_str();
             assert!(
-                matches!(code, "E_SECURITY_ARCHIVE" | "E_CORRUPT_ARCHIVE" | "E_IO" | "E_UNSUPPORTED"),
+                matches!(
+                    code,
+                    "E_SECURITY_ARCHIVE" | "E_CORRUPT_ARCHIVE" | "E_IO" | "E_UNSUPPORTED"
+                ),
                 "[{ctx}] hostile archive failed with a non-explicit error: {e} ({code})"
             );
             let dest = td.path().join("dest");
@@ -135,7 +136,10 @@ fn run_with_neighbours(svc: &ArchiveService, area: &str, hostile: Entry) {
                 "[{area}] extraction produced unexpected extra files: {:?}",
                 files.keys().collect::<Vec<_>>()
             );
-            assert!(outcome.entries_written >= 2, "[{area}] good entries were not counted as written");
+            assert!(
+                outcome.entries_written >= 2,
+                "[{area}] good entries were not counted as written"
+            );
             // Every name that did land must be a normal, harmless relative key.
             for key in files.keys() {
                 let p = Path::new(key);
@@ -156,7 +160,9 @@ fn run_with_neighbours(svc: &ArchiveService, area: &str, hostile: Entry) {
                                 "[{area}] wrote a name with an alternate data stream: {key:?}"
                             );
                         }
-                        other => panic!("[{area}] wrote an unsafe path component {other:?} in {key:?}"),
+                        other => {
+                            panic!("[{area}] wrote an unsafe path component {other:?} in {key:?}")
+                        }
                     }
                 }
             }
@@ -171,20 +177,45 @@ fn run_with_neighbours(svc: &ArchiveService, area: &str, hostile: Entry) {
 fn parent_traversal_entries_never_escape() {
     let svc = service();
     let cases: Vec<(&str, Vec<u8>)> = vec![
-        ("dotdot-forward", format!("../{ESCAPE_MARK}.txt").into_bytes()),
-        ("dotdot-backslash", format!("..\\{ESCAPE_MARK}.txt").into_bytes()),
-        ("nested-dotdot-forward", format!("foo/../../{ESCAPE_MARK}.txt").into_bytes()),
-        ("nested-dotdot-backslash", format!("foo\\..\\..\\{ESCAPE_MARK}.txt").into_bytes()),
-        ("mixed-dotdot", format!("foo/..\\../{ESCAPE_MARK}.txt").into_bytes()),
-        ("leading-dotdot-deep", format!("{ESCAPE_MARK}/../../../a.txt").into_bytes()),
-        ("encoded-looking-dotdot", format!("....//{ESCAPE_MARK}.txt").into_bytes()),
+        (
+            "dotdot-forward",
+            format!("../{ESCAPE_MARK}.txt").into_bytes(),
+        ),
+        (
+            "dotdot-backslash",
+            format!("..\\{ESCAPE_MARK}.txt").into_bytes(),
+        ),
+        (
+            "nested-dotdot-forward",
+            format!("foo/../../{ESCAPE_MARK}.txt").into_bytes(),
+        ),
+        (
+            "nested-dotdot-backslash",
+            format!("foo\\..\\..\\{ESCAPE_MARK}.txt").into_bytes(),
+        ),
+        (
+            "mixed-dotdot",
+            format!("foo/..\\../{ESCAPE_MARK}.txt").into_bytes(),
+        ),
+        (
+            "leading-dotdot-deep",
+            format!("{ESCAPE_MARK}/../../../a.txt").into_bytes(),
+        ),
+        (
+            "encoded-looking-dotdot",
+            format!("....//{ESCAPE_MARK}.txt").into_bytes(),
+        ),
     ];
     for (label, name) in cases {
         let area = format!("hostile/{label}");
         if !zip_or_skip(&svc, &area) {
             return;
         }
-        run_with_neighbours(&svc, &area, Entry::stored_raw(&name, &b"escaped payload\n"[..]));
+        run_with_neighbours(
+            &svc,
+            &area,
+            Entry::stored_raw(&name, &b"escaped payload\n"[..]),
+        );
     }
 }
 
@@ -194,18 +225,37 @@ fn absolute_path_entries_never_escape() {
     let cases: Vec<(&str, Vec<u8>)> = vec![
         ("unix-root", format!("/{ESCAPE_MARK}.txt").into_bytes()),
         ("windows-root", format!("\\{ESCAPE_MARK}.txt").into_bytes()),
-        ("drive-forward", format!("C:/{ESCAPE_MARK}.txt").into_bytes()),
-        ("drive-backslash", format!("C:\\{ESCAPE_MARK}.txt").into_bytes()),
-        ("drive-relative", format!("C:{ESCAPE_MARK}.txt").into_bytes()),
-        ("unc", format!("\\\\server\\share\\{ESCAPE_MARK}.txt").into_bytes()),
-        ("extended-prefix", format!("\\\\?\\C:\\{ESCAPE_MARK}.txt").into_bytes()),
+        (
+            "drive-forward",
+            format!("C:/{ESCAPE_MARK}.txt").into_bytes(),
+        ),
+        (
+            "drive-backslash",
+            format!("C:\\{ESCAPE_MARK}.txt").into_bytes(),
+        ),
+        (
+            "drive-relative",
+            format!("C:{ESCAPE_MARK}.txt").into_bytes(),
+        ),
+        (
+            "unc",
+            format!("\\\\server\\share\\{ESCAPE_MARK}.txt").into_bytes(),
+        ),
+        (
+            "extended-prefix",
+            format!("\\\\?\\C:\\{ESCAPE_MARK}.txt").into_bytes(),
+        ),
     ];
     for (label, name) in cases {
         let area = format!("hostile/{label}");
         if !zip_or_skip(&svc, &area) {
             return;
         }
-        run_with_neighbours(&svc, &area, Entry::stored_raw(&name, &b"escaped payload\n"[..]));
+        run_with_neighbours(
+            &svc,
+            &area,
+            Entry::stored_raw(&name, &b"escaped payload\n"[..]),
+        );
     }
 }
 
@@ -232,7 +282,11 @@ fn windows_name_quirks_are_handled() {
         if !zip_or_skip(&svc, &area) {
             return;
         }
-        run_with_neighbours(&svc, &area, Entry::stored_raw(&name, &b"quirk payload\n"[..]));
+        run_with_neighbours(
+            &svc,
+            &area,
+            Entry::stored_raw(&name, &b"quirk payload\n"[..]),
+        );
     }
 }
 
@@ -259,25 +313,57 @@ fn symlink_entries_are_not_followed_or_created_outside() {
     fs::create_dir_all(&dest).expect("create dest");
     match extract(&svc, &archive, &dest, ConflictPolicy::Fail, None) {
         Ok(outcome) => {
-            assert!(!outcome.warnings.is_empty(), "[{area}] symlink entries produced no warnings");
+            assert!(
+                !outcome.warnings.is_empty(),
+                "[{area}] symlink entries produced no warnings"
+            );
             let links: Vec<_> = collect_all_paths(&dest)
                 .into_iter()
                 .filter(|k| k.contains("@symlink"))
                 .collect();
-            assert!(links.is_empty(), "[{area}] symlink entries were materialised on disk: {links:?}");
+            assert!(
+                links.is_empty(),
+                "[{area}] symlink entries were materialised on disk: {links:?}"
+            );
             let files = collect_files(&dest);
-            assert_eq!(files.get("good.txt").map(|v| v.as_slice()), Some(&b"good\n"[..]), "[{area}] good.txt missing");
-            assert_eq!(files.get("good2.txt").map(|v| v.as_slice()), Some(&b"good2\n"[..]), "[{area}] good2.txt missing");
-            assert!(!dest.join("pwn.txt").exists(), "[{area}] link payload escaped into dest root");
-            assert!(!dest.join("link").join("pwn.txt").exists(), "[{area}] wrote through a symlink entry");
-            assert!(!dest.join("abslink").join("pwn.txt").exists(), "[{area}] wrote through an absolute symlink entry");
+            assert_eq!(
+                files.get("good.txt").map(|v| v.as_slice()),
+                Some(&b"good\n"[..]),
+                "[{area}] good.txt missing"
+            );
+            assert_eq!(
+                files.get("good2.txt").map(|v| v.as_slice()),
+                Some(&b"good2\n"[..]),
+                "[{area}] good2.txt missing"
+            );
+            assert!(
+                !dest.join("pwn.txt").exists(),
+                "[{area}] link payload escaped into dest root"
+            );
+            assert!(
+                !dest.join("link").join("pwn.txt").exists(),
+                "[{area}] wrote through a symlink entry"
+            );
+            assert!(
+                !dest.join("abslink").join("pwn.txt").exists(),
+                "[{area}] wrote through an absolute symlink entry"
+            );
             // Nothing outside dest: the symlink target would be td/outside-dir.
-            assert!(!td.path().join("outside-dir").exists(), "[{area}] symlink target directory was created");
+            assert!(
+                !td.path().join("outside-dir").exists(),
+                "[{area}] symlink target directory was created"
+            );
         }
         Err(e) => {
             let code = e.code().as_str();
-            assert!(matches!(code, "E_SECURITY_ARCHIVE" | "E_CORRUPT_ARCHIVE" | "E_IO"), "[{area}] unexpected error: {e} ({code})");
-            assert!(collect_files(&dest).is_empty(), "[{area}] fatal error left files behind");
+            assert!(
+                matches!(code, "E_SECURITY_ARCHIVE" | "E_CORRUPT_ARCHIVE" | "E_IO"),
+                "[{area}] unexpected error: {e} ({code})"
+            );
+            assert!(
+                collect_files(&dest).is_empty(),
+                "[{area}] fatal error left files behind"
+            );
         }
     }
     assert_no_temp_leftovers(&dest, area);
@@ -308,9 +394,16 @@ fn duplicate_names_are_not_silently_accepted() {
     match extract(&svc, &archive, &dest, ConflictPolicy::Fail, None) {
         Ok(outcome) => {
             let files = collect_files(&dest);
-            let content = files.get("same.txt").unwrap_or_else(|| panic!("[{area}] same.txt missing"));
+            let content = files
+                .get("same.txt")
+                .unwrap_or_else(|| panic!("[{area}] same.txt missing"));
             assert!(
-                [b"first version\n".as_slice(), b"second version\n", b"third version\n"].contains(&content.as_slice()),
+                [
+                    b"first version\n".as_slice(),
+                    b"second version\n",
+                    b"third version\n"
+                ]
+                .contains(&content.as_slice()),
                 "[{area}] duplicate entry produced a mixed or torn file: {content:?}"
             );
             if outcome.entries_written > 1 {
@@ -320,7 +413,10 @@ fn duplicate_names_are_not_silently_accepted() {
                 );
             }
         }
-        Err(_) => assert!(collect_files(&dest).is_empty(), "[{area}] fatal error left files"),
+        Err(_) => assert!(
+            collect_files(&dest).is_empty(),
+            "[{area}] fatal error left files"
+        ),
     }
     assert_no_temp_leftovers(&dest, area);
     assert_nothing_escaped(&td, &dest, area);
@@ -338,18 +434,39 @@ fn bomb_like_ratio_is_bounded_or_reported() {
     let td = tempfile::tempdir().expect("tempdir");
     let archive = td.path().join("zeroes.zip");
     let zeros = vec![0u8; 2 * 1024 * 1024];
-    fs::write(&archive, build_zip(&[Entry::stored("zeroes.bin", zeros.clone())])).expect("write zeroes zip");
+    fs::write(
+        &archive,
+        build_zip(&[Entry::stored("zeroes.bin", zeros.clone())]),
+    )
+    .expect("write zeroes zip");
     let dest = td.path().join("dest");
     match extract(&svc, &archive, &dest, ConflictPolicy::Fail, None) {
         Ok(outcome) => {
             let files = collect_files(&dest);
-            assert_eq!(files.get("zeroes.bin"), Some(&zeros), "[{area}] zero payload corrupted");
-            assert_eq!(outcome.bytes_written as usize, zeros.len(), "[{area}] bytes_written mismatch");
+            assert_eq!(
+                files.get("zeroes.bin"),
+                Some(&zeros),
+                "[{area}] zero payload corrupted"
+            );
+            assert_eq!(
+                outcome.bytes_written as usize,
+                zeros.len(),
+                "[{area}] bytes_written mismatch"
+            );
         }
         Err(e) => {
             let code = e.code().as_str();
-            assert!(matches!(code, "E_SECURITY_ARCHIVE" | "E_LIMIT_EXCEEDED" | "E_CORRUPT_ARCHIVE"), "[{area}] unexpected error: {e} ({code})");
-            assert!(collect_files(&dest).is_empty(), "[{area}] refused archive still left files");
+            assert!(
+                matches!(
+                    code,
+                    "E_SECURITY_ARCHIVE" | "E_LIMIT_EXCEEDED" | "E_CORRUPT_ARCHIVE"
+                ),
+                "[{area}] unexpected error: {e} ({code})"
+            );
+            assert!(
+                collect_files(&dest).is_empty(),
+                "[{area}] refused archive still left files"
+            );
         }
     }
     assert_no_temp_leftovers(&dest, area);

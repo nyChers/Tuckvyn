@@ -68,7 +68,9 @@ fn create_case(svc: &ArchiveService, format: FormatId, content: Content) -> (Tem
     let td = tempfile::tempdir().expect("tempdir");
     let root = td.path().join("fixture");
     let (sources, expected) = build_source(&root, content, format);
-    let archive = td.path().join(format!("arc-{}.{}", content.label(), ext_for(format)));
+    let archive = td
+        .path()
+        .join(format!("arc-{}.{}", content.label(), ext_for(format)));
     let summary = create(svc, &sources, &archive, format).unwrap_or_else(|e| {
         panic!(
             "create {} / {} failed: {e} ({})",
@@ -93,7 +95,13 @@ fn create_case(svc: &ArchiveService, format: FormatId, content: Content) -> (Tem
     (td, archive)
 }
 
-fn assert_listed(expected: &BTreeMap<String, Vec<u8>>, expected_payloads: &[Vec<u8>], entries: &[tuckvyn_core::EntryMeta], ctx: &str, stream: bool) {
+fn assert_listed(
+    expected: &BTreeMap<String, Vec<u8>>,
+    expected_payloads: &[Vec<u8>],
+    entries: &[tuckvyn_core::EntryMeta],
+    ctx: &str,
+    stream: bool,
+) {
     let files = file_entries(entries);
     if stream {
         assert_eq!(
@@ -139,9 +147,8 @@ fn run_container_case(svc: &ArchiveService, format: FormatId, content: Content) 
     let root = td.path().join("fixture");
     let (_, expected) = build_source(&root, content, format);
 
-    let entries = list(svc, &archive, None).unwrap_or_else(|e| {
-        panic!("[{ctx}] list failed: {e} ({})", e.code().as_str())
-    });
+    let entries = list(svc, &archive, None)
+        .unwrap_or_else(|e| panic!("[{ctx}] list failed: {e} ({})", e.code().as_str()));
     assert_listed(&expected, &[], &entries, &ctx, false);
 
     let report = test_archive(svc, &archive, None)
@@ -173,7 +180,10 @@ fn run_container_case(svc: &ArchiveService, format: FormatId, content: Content) 
         "[{ctx}] extracted file names differ"
     );
     for (name, bytes) in &expected {
-        assert_eq!(&got[name], bytes, "[{ctx}] extracted bytes differ for {name:?}");
+        assert_eq!(
+            &got[name], bytes,
+            "[{ctx}] extracted bytes differ for {name:?}"
+        );
     }
     assert_no_temp_leftovers(&dest, &ctx);
 }
@@ -185,23 +195,43 @@ fn run_stream_case(svc: &ArchiveService, format: FormatId, content: Content) {
     let (_, expected) = build_source(&root, content, format);
     let payload = expected.values().next().expect("one payload").clone();
 
-    let entries = list(svc, &archive, None).unwrap_or_else(|e| {
-        panic!("[{ctx}] list failed: {e} ({})", e.code().as_str())
-    });
-    assert_listed(&expected, std::slice::from_ref(&payload), &entries, &ctx, true);
+    let entries = list(svc, &archive, None)
+        .unwrap_or_else(|e| panic!("[{ctx}] list failed: {e} ({})", e.code().as_str()));
+    assert_listed(
+        &expected,
+        std::slice::from_ref(&payload),
+        &entries,
+        &ctx,
+        true,
+    );
 
     let report = test_archive(svc, &archive, None)
         .unwrap_or_else(|e| panic!("[{ctx}] test_archive failed: {e} ({})", e.code().as_str()));
-    assert!(report.ok, "[{ctx}] test_archive reported ok=false: {:?}", report.failures);
+    assert!(
+        report.ok,
+        "[{ctx}] test_archive reported ok=false: {:?}",
+        report.failures
+    );
 
     let dest = td.path().join("out");
     let outcome = extract_plain(svc, &archive, &dest)
         .unwrap_or_else(|e| panic!("[{ctx}] extract failed: {e} ({})", e.code().as_str()));
-    assert_eq!(outcome.entries_written, 1, "[{ctx}] expected exactly one extracted file");
+    assert_eq!(
+        outcome.entries_written, 1,
+        "[{ctx}] expected exactly one extracted file"
+    );
     let got = collect_files(&dest);
-    assert_eq!(got.len(), 1, "[{ctx}] expected exactly one file on disk, got {:?}", got.keys().collect::<Vec<_>>());
+    assert_eq!(
+        got.len(),
+        1,
+        "[{ctx}] expected exactly one file on disk, got {:?}",
+        got.keys().collect::<Vec<_>>()
+    );
     let (name, bytes) = got.iter().next().expect("one file");
-    assert_eq!(bytes, &payload, "[{ctx}] extracted stream bytes differ ({name})");
+    assert_eq!(
+        bytes, &payload,
+        "[{ctx}] extracted stream bytes differ ({name})"
+    );
     assert_no_temp_leftovers(&dest, &ctx);
 }
 

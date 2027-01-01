@@ -94,7 +94,10 @@ fn path_arg(p: &Path) -> &str {
 
 /// Materialise `content` under `<td>/fixture/<label>/` and return
 /// (source dir, expected archive-relative map).
-fn fixture(td: &tempfile::TempDir, content: Content) -> (PathBuf, std::collections::BTreeMap<String, Vec<u8>>) {
+fn fixture(
+    td: &tempfile::TempDir,
+    content: Content,
+) -> (PathBuf, std::collections::BTreeMap<String, Vec<u8>>) {
     let label = content.label();
     let fx = content_fixture(content);
     let root = td.path().join("fixture");
@@ -106,7 +109,8 @@ fn fixture(td: &tempfile::TempDir, content: Content) -> (PathBuf, std::collectio
 
 fn compare_dir(dir: &Path, expected: &std::collections::BTreeMap<String, Vec<u8>>, ctx: &str) {
     let got = collect_files(dir);
-    let mut got_norm: std::collections::BTreeMap<String, Vec<u8>> = std::collections::BTreeMap::new();
+    let mut got_norm: std::collections::BTreeMap<String, Vec<u8>> =
+        std::collections::BTreeMap::new();
     for (k, v) in got {
         got_norm.insert(k.replace('\\', "/"), v);
     }
@@ -235,7 +239,13 @@ fn python_zipfile_reads_our_zip() {
         let archive = td.path().join(format!("ours-{}.zip", content.label()));
         create(&svc, &[src], &archive, FormatId::Zip).expect("create zip");
         let outdir = td.path().join("python-out");
-        run_python_script(&python, &td, "extract_zip.py", PY_EXTRACT_ZIP, &[path_arg(&archive), path_arg(&outdir)]);
+        run_python_script(
+            &python,
+            &td,
+            "extract_zip.py",
+            PY_EXTRACT_ZIP,
+            &[path_arg(&archive), path_arg(&outdir)],
+        );
         compare_dir(&outdir, &expected, &format!("{area}/{}", content.label()));
     }
 }
@@ -258,12 +268,18 @@ fn we_read_python_zipfile_output() {
     expected = expected
         .into_iter()
         .map(|(k, v)| {
-            let rest = k.strip_prefix(&format!("{}/", Content::Nested.label())).unwrap_or(&k).to_string();
+            let rest = k
+                .strip_prefix(&format!("{}/", Content::Nested.label()))
+                .unwrap_or(&k)
+                .to_string();
             (format!("frompython/{rest}"), v)
         })
         .collect();
     expected.insert("frompython-empty.txt".to_string(), Vec::new());
-    expected.insert("frompython-unicode-中文.txt".to_string(), b"unicode payload\n".to_vec());
+    expected.insert(
+        "frompython-unicode-中文.txt".to_string(),
+        b"unicode payload\n".to_vec(),
+    );
 
     let archive = td.path().join("theirs.zip");
     run_python_script(
@@ -274,7 +290,8 @@ fn we_read_python_zipfile_output() {
         &[path_arg(&archive), path_arg(&src), "frompython"],
     );
 
-    let listed = list(&svc, &archive, None).unwrap_or_else(|e| panic!("[{area}] list failed: {e} ({})", e.code().as_str()));
+    let listed = list(&svc, &archive, None)
+        .unwrap_or_else(|e| panic!("[{area}] list failed: {e} ({})", e.code().as_str()));
     let names = entry_names(&listed);
     for required in ["frompython-empty.txt", "frompython-unicode-中文.txt"] {
         assert!(
@@ -282,11 +299,17 @@ fn we_read_python_zipfile_output() {
             "[{area}] python-written entry {required:?} not listed; got {names:?}"
         );
     }
-    let report = test_archive(&svc, &archive, None).unwrap_or_else(|e| panic!("[{area}] test failed: {e} ({})", e.code().as_str()));
-    assert!(report.ok, "[{area}] python-written zip did not verify: {:?}", report.failures);
+    let report = test_archive(&svc, &archive, None)
+        .unwrap_or_else(|e| panic!("[{area}] test failed: {e} ({})", e.code().as_str()));
+    assert!(
+        report.ok,
+        "[{area}] python-written zip did not verify: {:?}",
+        report.failures
+    );
 
     let dest = td.path().join("ours");
-    extract(&svc, &archive, &dest, ConflictPolicy::Fail, None).unwrap_or_else(|e| panic!("[{area}] extract failed: {e} ({})", e.code().as_str()));
+    extract(&svc, &archive, &dest, ConflictPolicy::Fail, None)
+        .unwrap_or_else(|e| panic!("[{area}] extract failed: {e} ({})", e.code().as_str()));
     compare_dir(&dest, &expected, area);
     assert_no_temp_leftovers(&dest, area);
 }
@@ -306,10 +329,18 @@ fn python_tarfile_reads_our_tar_and_tar_gz() {
         }
         let td = tempfile::tempdir().expect("tempdir");
         let (src, expected) = fixture(&td, Content::Nested);
-        let archive = td.path().join(format!("ours.{}", format.name().replace('.', "")));
+        let archive = td
+            .path()
+            .join(format!("ours.{}", format.name().replace('.', "")));
         create(&svc, &[src], &archive, format).expect("create tar");
         let outdir = td.path().join("python-out");
-        run_python_script(&python, &td, "extract_tar.py", PY_EXTRACT_TAR, &[path_arg(&archive), path_arg(&outdir)]);
+        run_python_script(
+            &python,
+            &td,
+            "extract_tar.py",
+            PY_EXTRACT_TAR,
+            &[path_arg(&archive), path_arg(&outdir)],
+        );
         compare_dir(&outdir, &expected, &area);
     }
 }
@@ -332,18 +363,40 @@ fn we_read_python_tarfile_output() {
         let expected: std::collections::BTreeMap<String, Vec<u8>> = nested
             .into_iter()
             .map(|(k, v)| {
-                let rest = k.strip_prefix(&format!("{}/", Content::Nested.label())).unwrap_or(&k).to_string();
+                let rest = k
+                    .strip_prefix(&format!("{}/", Content::Nested.label()))
+                    .unwrap_or(&k)
+                    .to_string();
                 (format!("frompython/{rest}"), v)
             })
             .collect();
-        let archive = td.path().join(format!("theirs.{}", format.name().replace('.', "")));
-        let mode = if matches!(format, FormatId::TarGz) { "w:gz" } else { "w" };
-        run_python_script(&python, &td, "make_tar.py", PY_MAKE_TAR, &[path_arg(&archive), path_arg(&src), "frompython", mode]);
+        let archive = td
+            .path()
+            .join(format!("theirs.{}", format.name().replace('.', "")));
+        let mode = if matches!(format, FormatId::TarGz) {
+            "w:gz"
+        } else {
+            "w"
+        };
+        run_python_script(
+            &python,
+            &td,
+            "make_tar.py",
+            PY_MAKE_TAR,
+            &[path_arg(&archive), path_arg(&src), "frompython", mode],
+        );
 
-        let report = test_archive(&svc, &archive, None).unwrap_or_else(|e| panic!("[{area_f}] test failed: {e} ({})", e.code().as_str()));
-        assert!(report.ok, "[{area_f}] python-written {} did not verify: {:?}", format.name(), report.failures);
+        let report = test_archive(&svc, &archive, None)
+            .unwrap_or_else(|e| panic!("[{area_f}] test failed: {e} ({})", e.code().as_str()));
+        assert!(
+            report.ok,
+            "[{area_f}] python-written {} did not verify: {:?}",
+            format.name(),
+            report.failures
+        );
         let dest = td.path().join("ours");
-        extract(&svc, &archive, &dest, ConflictPolicy::Fail, None).unwrap_or_else(|e| panic!("[{area_f}] extract failed: {e} ({})", e.code().as_str()));
+        extract(&svc, &archive, &dest, ConflictPolicy::Fail, None)
+            .unwrap_or_else(|e| panic!("[{area_f}] extract failed: {e} ({})", e.code().as_str()));
         compare_dir(&dest, &expected, &area_f);
         assert_no_temp_leftovers(&dest, &area_f);
     }
@@ -369,19 +422,50 @@ fn python_gzip_interop_both_ways() {
     let ours = td.path().join("ours.gz");
     create(&svc, &[plain.clone()], &ours, FormatId::Gz).expect("create gz");
     let out = td.path().join("python-decoded.txt");
-    run_python_script(&python, &td, "read_gzip.py", PY_READ_GZIP, &[path_arg(&ours), path_arg(&out)]);
-    assert_eq!(fs::read(&out).expect("read decoded"), payload, "[{area}] python could not reproduce our gzip payload");
+    run_python_script(
+        &python,
+        &td,
+        "read_gzip.py",
+        PY_READ_GZIP,
+        &[path_arg(&ours), path_arg(&out)],
+    );
+    assert_eq!(
+        fs::read(&out).expect("read decoded"),
+        payload,
+        "[{area}] python could not reproduce our gzip payload"
+    );
 
     // theirs -> us
     let theirs = td.path().join("theirs.gz");
-    run_python_script(&python, &td, "write_gzip.py", PY_WRITE_GZIP, &[path_arg(&plain), path_arg(&theirs)]);
-    let report = test_archive(&svc, &theirs, None).unwrap_or_else(|e| panic!("[{area}] test failed: {e} ({})", e.code().as_str()));
-    assert!(report.ok, "[{area}] python-written gzip did not verify: {:?}", report.failures);
+    run_python_script(
+        &python,
+        &td,
+        "write_gzip.py",
+        PY_WRITE_GZIP,
+        &[path_arg(&plain), path_arg(&theirs)],
+    );
+    let report = test_archive(&svc, &theirs, None)
+        .unwrap_or_else(|e| panic!("[{area}] test failed: {e} ({})", e.code().as_str()));
+    assert!(
+        report.ok,
+        "[{area}] python-written gzip did not verify: {:?}",
+        report.failures
+    );
     let dest = td.path().join("ours");
-    extract(&svc, &theirs, &dest, ConflictPolicy::Fail, None).unwrap_or_else(|e| panic!("[{area}] extract failed: {e} ({})", e.code().as_str()));
+    extract(&svc, &theirs, &dest, ConflictPolicy::Fail, None)
+        .unwrap_or_else(|e| panic!("[{area}] extract failed: {e} ({})", e.code().as_str()));
     let files = collect_files(&dest);
-    assert_eq!(files.len(), 1, "[{area}] expected one decoded file, got {:?}", files.keys().collect::<Vec<_>>());
-    assert_eq!(files.values().next().unwrap(), &payload, "[{area}] python-written gzip decoded wrongly");
+    assert_eq!(
+        files.len(),
+        1,
+        "[{area}] expected one decoded file, got {:?}",
+        files.keys().collect::<Vec<_>>()
+    );
+    assert_eq!(
+        files.values().next().unwrap(),
+        &payload,
+        "[{area}] python-written gzip decoded wrongly"
+    );
     assert_no_temp_leftovers(&dest, area);
 }
 
@@ -402,14 +486,27 @@ fn bsdtar_reads_our_archives_and_we_read_its() {
         }
         let td = tempfile::tempdir().expect("tempdir");
         let (src, expected) = fixture(&td, Content::Nested);
-        let archive = td.path().join(format!("ours.{}", format.name().replace('.', "")));
+        let archive = td
+            .path()
+            .join(format!("ours.{}", format.name().replace('.', "")));
         create(&svc, &[src], &archive, format).expect("create");
         let listed = run_tool(&bsdtar, &["-tf", path_arg(&archive)]);
-        assert!(listed.success, "[{area_f}] bsdtar -tf failed:\n{}\n{}", listed.stdout, listed.stderr);
+        assert!(
+            listed.success,
+            "[{area_f}] bsdtar -tf failed:\n{}\n{}",
+            listed.stdout, listed.stderr
+        );
         let outdir = td.path().join("bsdtar-out");
         fs::create_dir_all(&outdir).expect("outdir");
-        let extracted = run_tool(&bsdtar, &["-xf", path_arg(&archive), "-C", path_arg(&outdir)]);
-        assert!(extracted.success, "[{area_f}] bsdtar -xf failed:\n{}\n{}", extracted.stdout, extracted.stderr);
+        let extracted = run_tool(
+            &bsdtar,
+            &["-xf", path_arg(&archive), "-C", path_arg(&outdir)],
+        );
+        assert!(
+            extracted.success,
+            "[{area_f}] bsdtar -xf failed:\n{}\n{}",
+            extracted.stdout, extracted.stderr
+        );
         compare_dir(&outdir, &expected, &area_f);
     }
 
@@ -425,19 +522,32 @@ fn bsdtar_reads_our_archives_and_we_read_its() {
         let td = tempfile::tempdir().expect("tempdir");
         let (_src, expected) = fixture(&td, Content::Nested);
         let root = td.path().join("fixture");
-        let archive = td.path().join(format!("theirs.{}", format.name().replace('.', "")));
+        let archive = td
+            .path()
+            .join(format!("theirs.{}", format.name().replace('.', "")));
         let mut args = create_args.clone();
         args.push(path_arg(&archive));
         args.push("-C");
         args.push(path_arg(&root));
         args.push(Content::Nested.label());
         let made = run_tool(&bsdtar, &args);
-        assert!(made.success, "[{area_f}] bsdtar create failed:\n{}\n{}", made.stdout, made.stderr);
+        assert!(
+            made.success,
+            "[{area_f}] bsdtar create failed:\n{}\n{}",
+            made.stdout, made.stderr
+        );
 
-        let report = test_archive(&svc, &archive, None).unwrap_or_else(|e| panic!("[{area_f}] test failed: {e} ({})", e.code().as_str()));
-        assert!(report.ok, "[{area_f}] bsdtar-written {} did not verify: {:?}", format.name(), report.failures);
+        let report = test_archive(&svc, &archive, None)
+            .unwrap_or_else(|e| panic!("[{area_f}] test failed: {e} ({})", e.code().as_str()));
+        assert!(
+            report.ok,
+            "[{area_f}] bsdtar-written {} did not verify: {:?}",
+            format.name(),
+            report.failures
+        );
         let dest = td.path().join("ours");
-        extract(&svc, &archive, &dest, ConflictPolicy::Fail, None).unwrap_or_else(|e| panic!("[{area_f}] extract failed: {e} ({})", e.code().as_str()));
+        extract(&svc, &archive, &dest, ConflictPolicy::Fail, None)
+            .unwrap_or_else(|e| panic!("[{area_f}] extract failed: {e} ({})", e.code().as_str()));
         compare_dir(&dest, &expected, &area_f);
         assert_no_temp_leftovers(&dest, &area_f);
     }

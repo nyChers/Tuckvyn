@@ -269,17 +269,18 @@ pub fn content_fixture(content: Content) -> Fixture {
             fx.dirs.push("nested/empty-dir".to_string());
         }
         Content::UnicodeNames => {
-            fx.files.push(file("中文 文件.txt", "你好，Tuckvyn\n".as_bytes().to_vec()));
-            fx.files.push(file("café-über.txt", b"accented name\n".to_vec()));
-            fx.files.push(file("with space.txt", b"space in name\n".to_vec()));
+            fx.files
+                .push(file("中文 文件.txt", "你好，Tuckvyn\n".as_bytes().to_vec()));
+            fx.files
+                .push(file("café-über.txt", b"accented name\n".to_vec()));
+            fx.files
+                .push(file("with space.txt", b"space in name\n".to_vec()));
             fx.files.push(file(
                 "日本語/ファイル.txt",
                 "日本語の内容\n".as_bytes().to_vec(),
             ));
-            fx.files.push(file(
-                "dir with space/inner file.txt",
-                b"inner\n".to_vec(),
-            ));
+            fx.files
+                .push(file("dir with space/inner file.txt", b"inner\n".to_vec()));
         }
     }
     fx
@@ -382,10 +383,7 @@ pub fn collect_all_paths(root: &Path) -> Vec<String> {
 pub fn temp_leftovers(root: &Path) -> Vec<String> {
     collect_all_paths(root)
         .into_iter()
-        .filter(|p| {
-            p.split('/')
-                .any(|seg| seg.starts_with(".tuckvyn"))
-        })
+        .filter(|p| p.split('/').any(|seg| seg.starts_with(".tuckvyn")))
         .collect()
 }
 
@@ -415,7 +413,11 @@ fn target_dir() -> PathBuf {
     match std::env::var_os("CARGO_TARGET_DIR") {
         Some(dir) if !dir.is_empty() => {
             let p = PathBuf::from(dir);
-            if p.is_absolute() { p } else { workspace_root().join(p) }
+            if p.is_absolute() {
+                p
+            } else {
+                workspace_root().join(p)
+            }
         }
         _ => workspace_root().join("target"),
     }
@@ -532,7 +534,10 @@ pub fn run_cli_env(args: &[&str], stdin: Option<&str>, envs: &[(&str, &str)]) ->
 pub fn run_cli_json(args: &[&str], stdin: Option<&str>) -> (CliOutput, serde_json::Value) {
     let out = run_cli(args, stdin);
     let value: serde_json::Value = serde_json::from_str(out.stdout.trim()).unwrap_or_else(|e| {
-        panic!("CLI stdout is not valid JSON ({e}) for args {args:?}:\n{}", out.describe())
+        panic!(
+            "CLI stdout is not valid JSON ({e}) for args {args:?}:\n{}",
+            out.describe()
+        )
     });
     (out, value)
 }

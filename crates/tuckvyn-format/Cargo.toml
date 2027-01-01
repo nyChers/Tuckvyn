@@ -1,0 +1,13 @@
+[package]
+name = "tuckvyn-format"
+description = "Tuckvyn format registry: probe, open and create through FormatFactory"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+tuckvyn-core.workspace = true
+tuckvyn-codec.workspace = true

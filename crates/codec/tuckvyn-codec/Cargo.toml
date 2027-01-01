@@ -1,0 +1,13 @@
+[package]
+name = "tuckvyn-codec"
+description = "Tuckvyn codec port: provider traits, stream encoder/decoder contract and format factory ports"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+tuckvyn-core.workspace = true
+thiserror.workspace = true

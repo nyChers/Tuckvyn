@@ -1,0 +1,26 @@
+[package]
+name = "tuckvyn-app"
+description = "Tuckvyn application layer: task model, orchestration, jobs, events"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[features]
+default = ["mode-hp"]
+mode-hp = ["tuckvyn-codec-suite/mode-hp"]
+mode-rust = ["tuckvyn-codec-suite/mode-rust"]
+
+[dependencies]
+tuckvyn-core.workspace = true
+tuckvyn-codec.workspace = true
+tuckvyn-codec-suite = { workspace = true, default-features = false }
+tuckvyn-security.workspace = true
+tuckvyn-platform.workspace = true
+tuckvyn-format.workspace = true
+tuckvyn-format-zip.workspace = true
+tuckvyn-format-tar.workspace = true
+tuckvyn-format-stream.workspace = true
+tuckvyn-format-sevenz.workspace = true

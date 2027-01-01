@@ -1,0 +1,220 @@
+//! Provider trait, stream encoder/decoder traits and option types.
+
+use std::io::{Read, Write};
+
+use tuckvyn_core::{CompressionLevel, EncryptionKind};
+
+use crate::caps::{CodecCaps, CodecMode, ProviderId};
+use crate::crypto::{AesOps, ChecksumOps, UnsupportedOps, ZipCryptoOps, UNSUPPORTED_OPS};
+use crate::error::CodecError;
+
+/// A `Write` sink producing compressed bytes. Call [`Encoder::finish`] to flush
+/// trailers and validate parameters; dropping without finishing yields an
+/// incomplete stream.
+pub trait Encoder: Write {
+    fn finish(self: Box<Self>) -> Result<(), CodecError>;
+}
+
+/// A `Read` source yielding decompressed bytes. After EOF the caller MUST call
+/// [`Decoder::finish`] to validate checksums and stream trailers.
+pub trait Decoder: Read {
+    fn finish(self: Box<Self>) -> Result<(), CodecError>;
+}
+
+/// Boxed encoder returned by provider constructors.
+pub type CodecEncoder = Box<dyn Encoder>;
+/// Boxed decoder returned by provider constructors.
+pub type CodecDecoder = Box<dyn Decoder>;
+
+/// Raw Deflate compression level. 0 means "store" where supported; libdeflate
+/// supports 1..=12, zlib/zlib-rs 0..=9. Providers clamp as needed.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct DeflateLevel(pub u32);
+
+impl DeflateLevel {
+    pub const NONE: Self = Self(0);
+    pub const FASTEST: Self = Self(1);
+    pub const NORMAL: Self = Self(6);
+    pub const BEST: Self = Self(9);
+    pub const MAX: Self = Self(12);
+
+    pub const fn new(level: u32) -> Self {
+        Self(level)
+    }
+
+    /// Map a product-level compression level onto a Deflate level.
+    pub const fn from_compression_level(level: CompressionLevel) -> Self {
+        Self(level.deflate_level())
+    }
+}
+
+impl Default for DeflateLevel {
+    fn default() -> Self {
+        Self::NORMAL
+    }
+}
+
+/// Options for LZMA2 encoding (raw stream, no container header).
+#[derive(Clone, Copy, Debug)]
+pub struct Lzma2Opts {
+    /// LZMA preset 0..=9.
+    pub preset: u32,
+    /// Optional dictionary size override in bytes.
+    pub dict_size: Option<u32>,
+}
+
+impl Default for Lzma2Opts {
+    fn default() -> Self {
+        Self {
+            preset: 6,
+            dict_size: None,
+        }
+    }
+}
+
+/// Properties needed to decode a raw LZMA2 stream. `dict_size = None` lets the
+/// decoder read the properties from the stream header when the container has
+/// already consumed them (the caller passes the parsed dictionary size).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Lzma2Props {
+    pub dict_size: Option<u32>,
+}
+
+/// Options for XZ stream encoding.
+#[derive(Clone, Copy, Debug)]
+pub struct XzOpts {
+    /// LZMA preset 0..=9.
+    pub preset: u32,
+}
+
+impl Default for XzOpts {
+    fn default() -> Self {
+        Self { preset: 6 }
+    }
+}
+
+/// Whole-buffer parallel entry points. Providers that have no block-parallel
+/// backend keep the default implementations (all return `Unsupported`); the
+/// application layer still parallelises independent entries.
+pub trait ParallelOps: Send + Sync {
+    fn deflate_compress(&self, _data: &[u8], _level: DeflateLevel) -> Result<Vec<u8>, CodecError> {
+        Err(CodecError::Unsupported("parallel deflate"))
+    }
+
+    fn deflate_decompress(&self, _data: &[u8], _max_len: usize) -> Result<Vec<u8>, CodecError> {
+        Err(CodecError::Unsupported("parallel deflate"))
+    }
+
+    /// zstd compression with `threads` (0 = single-threaded).
+    fn zstd_compress(&self, _data: &[u8], _level: i32, _threads: u32) -> Result<Vec<u8>, CodecError> {
+        Err(CodecError::Unsupported("parallel zstd"))
+    }
+
+    /// XZ compression with `threads` (0 = single-threaded).
+    fn xz_compress(&self, _data: &[u8], _preset: u32, _threads: u32) -> Result<Vec<u8>, CodecError> {
+        Err(CodecError::Unsupported("parallel xz"))
+    }
+}
+
+/// Codec provider: an object-safe collection of codec constructors and shared
+/// crypto/checksum operations. Injected into formats through `OpenCtx`/`CreateCtx`.
+pub trait CodecProvider: Send + Sync + 'static {
+    fn id(&self) -> ProviderId;
+
+    fn mode(&self) -> CodecMode;
+
+    fn caps(&self) -> CodecCaps;
+
+    // ----- Deflate -----
+    fn deflate_encoder(&self, _level: DeflateLevel) -> Result<CodecEncoder, CodecError> {
+        Err(CodecError::Unsupported("deflate encode"))
+    }
+
+    fn deflate_decoder(&self) -> Result<CodecDecoder, CodecError> {
+        Err(CodecError::Unsupported("deflate decode"))
+    }
+
+    // ----- Zstandard -----
+    fn zstd_encoder(&self, _level: i32) -> Result<CodecEncoder, CodecError> {
+        Err(CodecError::Unsupported("zstd encode"))
+    }
+
+    fn zstd_decoder(&self) -> Result<CodecDecoder, CodecError> {
+        Err(CodecError::Unsupported("zstd decode"))
+    }
+
+    // ----- LZMA2 / XZ -----
+    fn lzma2_encoder(&self, _opts: Lzma2Opts) -> Result<CodecEncoder, CodecError> {
+        Err(CodecError::Unsupported("lzma2 encode"))
+    }
+
+    fn lzma2_decoder(&self, _props: Lzma2Props) -> Result<CodecDecoder, CodecError> {
+        Err(CodecError::Unsupported("lzma2 decode"))
+    }
+
+    fn xz_encoder(&self, _opts: XzOpts) -> Result<CodecEncoder, CodecError> {
+        Err(CodecError::Unsupported("xz encode"))
+    }
+
+    fn xz_decoder(&self) -> Result<CodecDecoder, CodecError> {
+        Err(CodecError::Unsupported("xz decode"))
+    }
+
+    // ----- bzip2 -----
+    fn bzip2_encoder(&self, _level: u8) -> Result<CodecEncoder, CodecError> {
+        Err(CodecError::Unsupported("bzip2 encode"))
+    }
+
+    fn bzip2_decoder(&self) -> Result<CodecDecoder, CodecError> {
+        Err(CodecError::Unsupported("bzip2 decode"))
+    }
+
+    // ----- Brotli -----
+    fn brotli_encoder(&self, _quality: u8) -> Result<CodecEncoder, CodecError> {
+        Err(CodecError::Unsupported("brotli encode"))
+    }
+
+    fn brotli_decoder(&self) -> Result<CodecDecoder, CodecError> {
+        Err(CodecError::Unsupported("brotli decode"))
+    }
+
+    // ----- LZ4 -----
+    fn lz4_block_encoder(&self) -> Result<CodecEncoder, CodecError> {
+        Err(CodecError::Unsupported("lz4 block encode"))
+    }
+
+    fn lz4_block_decoder(&self) -> Result<CodecDecoder, CodecError> {
+        Err(CodecError::Unsupported("lz4 block decode"))
+    }
+
+    fn lz4_frame_encoder(&self) -> Result<CodecEncoder, CodecError> {
+        Err(CodecError::Unsupported("lz4 frame encode"))
+    }
+
+    fn lz4_frame_decoder(&self) -> Result<CodecDecoder, CodecError> {
+        Err(CodecError::Unsupported("lz4 frame decode"))
+    }
+
+    // ----- Shared operations -----
+    fn aes(&self) -> &dyn AesOps;
+
+    fn zipcrypto(&self) -> &dyn ZipCryptoOps;
+
+    fn checksum(&self) -> &dyn ChecksumOps;
+
+    fn parallel(&self) -> &dyn ParallelOps;
+}
+
+/// Convenience accessors for providers that compile a capability out.
+pub fn unsupported_ops() -> &'static UnsupportedOps {
+    &UNSUPPORTED_OPS
+}
+
+/// Whether the provider can encrypt with `kind` according to its caps.
+pub fn supports_encryption(caps: &CodecCaps, kind: EncryptionKind) -> bool {
+    match kind {
+        EncryptionKind::ZipCrypto => caps.zipcrypto,
+        EncryptionKind::Aes128 | EncryptionKind::Aes256 => caps.aes,
+        EncryptionKind::Unknown => false,
+    }
+}

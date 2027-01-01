@@ -1,0 +1,15 @@
+[package]
+name = "tuckvyn-security"
+description = "Tuckvyn security pipeline: path validation, extraction planning, quotas and atomic commit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+tuckvyn-core.workspace = true
+tuckvyn-platform.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true

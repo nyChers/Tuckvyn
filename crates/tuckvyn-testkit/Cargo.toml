@@ -1,0 +1,12 @@
+[package]
+name = "tuckvyn-testkit"
+description = "Tuckvyn test fixtures and helpers for archives"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+tuckvyn-core.workspace = true

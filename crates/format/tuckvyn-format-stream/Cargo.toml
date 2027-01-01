@@ -1,0 +1,13 @@
+[package]
+name = "tuckvyn-format-stream"
+description = "Tuckvyn single-stream compression formats (gz/bz2/xz/zst)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+tuckvyn-core.workspace = true
+tuckvyn-codec.workspace = true

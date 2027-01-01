@@ -1,0 +1,62 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/tuckvyn-core",
+    "crates/tuckvyn-security",
+    "crates/tuckvyn-platform",
+    "crates/tuckvyn-format",
+    "crates/codec/tuckvyn-codec",
+    "crates/codec/tuckvyn-codec-common",
+    "crates/codec/tuckvyn-codec-rust",
+    "crates/codec/tuckvyn-codec-hp",
+    "crates/codec/tuckvyn-codec-suite",
+    "crates/codec/tuckvyn-codec-conformance",
+    "crates/format/tuckvyn-format-zip",
+    "crates/format/tuckvyn-format-tar",
+    "crates/format/tuckvyn-format-stream",
+    "crates/format/tuckvyn-format-sevenz",
+    "crates/tuckvyn-app",
+    "crates/tuckvyn-cli",
+    "crates/tuckvyn-testkit",
+    "apps/tuckvyn-desktop",
+]
+
+[workspace.package]
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.93"
+license = "Apache-2.0 OR MIT"
+authors = ["Tuckvyn contributors"]
+repository = "https://github.com/nyChers/Tuckvyn"
+homepage = "https://github.com/nyChers/Tuckvyn"
+
+[workspace.dependencies]
+tuckvyn-core = { path = "crates/tuckvyn-core" }
+tuckvyn-codec = { path = "crates/codec/tuckvyn-codec" }
+tuckvyn-codec-common = { path = "crates/codec/tuckvyn-codec-common", default-features = false }
+tuckvyn-codec-rust = { path = "crates/codec/tuckvyn-codec-rust", default-features = false }
+tuckvyn-codec-hp = { path = "crates/codec/tuckvyn-codec-hp", default-features = false }
+tuckvyn-codec-suite = { path = "crates/codec/tuckvyn-codec-suite", default-features = false }
+tuckvyn-codec-conformance = { path = "crates/codec/tuckvyn-codec-conformance" }
+tuckvyn-security = { path = "crates/tuckvyn-security" }
+tuckvyn-platform = { path = "crates/tuckvyn-platform" }
+tuckvyn-format = { path = "crates/tuckvyn-format" }
+tuckvyn-format-zip = { path = "crates/format/tuckvyn-format-zip" }
+tuckvyn-format-tar = { path = "crates/format/tuckvyn-format-tar" }
+tuckvyn-format-stream = { path = "crates/format/tuckvyn-format-stream" }
+tuckvyn-format-sevenz = { path = "crates/format/tuckvyn-format-sevenz" }
+tuckvyn-app = { path = "crates/tuckvyn-app", default-features = false }
+tuckvyn-testkit = { path = "crates/tuckvyn-testkit" }
+
+thiserror = "2"
+zeroize = "1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+debug = 1
+
+# 基准与性能测试使用独立 profile，避免影响发布构建。
+[profile.bench]
+lto = "thin"
+codegen-units = 1

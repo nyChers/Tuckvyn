@@ -1,0 +1,25 @@
+[package]
+name = "tuckvyn-codec-hp"
+description = "Tuckvyn high-performance codec provider (libdeflate Deflate, zstd C)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[features]
+default = ["full"]
+full = ["deflate", "zstd", "lzma", "bzip2", "brotli", "lz4", "crypto"]
+deflate = []
+zstd = []
+lzma = ["tuckvyn-codec-common/lzma"]
+bzip2 = ["tuckvyn-codec-common/bzip2"]
+brotli = ["tuckvyn-codec-common/brotli"]
+lz4 = ["tuckvyn-codec-common/lz4"]
+crypto = ["tuckvyn-codec-common/crypto", "tuckvyn-codec-common/checksum"]
+
+[dependencies]
+tuckvyn-codec.workspace = true
+tuckvyn-codec-common = { workspace = true, features = ["lzma", "bzip2", "brotli", "lz4", "crypto", "checksum"] }
+tuckvyn-core.workspace = true

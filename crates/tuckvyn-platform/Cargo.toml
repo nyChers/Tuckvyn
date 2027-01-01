@@ -1,0 +1,12 @@
+[package]
+name = "tuckvyn-platform"
+description = "Tuckvyn platform primitives: paths, atomic rename, single instance and startup sweep"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+thiserror.workspace = true

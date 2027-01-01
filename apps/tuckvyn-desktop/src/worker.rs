@@ -61,7 +61,6 @@ pub enum JobOutcome {
         entries: Vec<EntryMeta>,
     },
     Extracted {
-        archive: PathBuf,
         destination: PathBuf,
         outcome: ExtractOutcome,
         elapsed_ms: u64,
@@ -83,17 +82,6 @@ pub enum JobOutcome {
         cancelled: bool,
         elapsed_ms: u64,
     },
-}
-
-impl JobOutcome {
-    /// The archive the job was about, when known (used to retry/keep state).
-    pub fn archive(&self) -> Option<&std::path::Path> {
-        match self {
-            JobOutcome::Listed { archive, .. } | JobOutcome::Tested { archive, .. } => Some(archive),
-            JobOutcome::Extracted { archive, .. } => Some(archive),
-            JobOutcome::Created { .. } | JobOutcome::Failed { .. } => None,
-        }
-    }
 }
 
 /// Events sent from a worker thread to the UI thread.
@@ -193,11 +181,9 @@ fn run_job(
                 }
             }
             JobKind::Extract { request } => {
-                let archive = request.archive.clone();
                 let destination = request.destination.clone();
                 match service.extract_archive(&request, &token, &mut progress) {
                     Ok(outcome) => JobOutcome::Extracted {
-                        archive,
                         destination,
                         outcome,
                         elapsed_ms: ms(started),
@@ -434,12 +420,10 @@ mod tests {
         );
         match wait_finished(&rx, 3) {
             JobOutcome::Extracted {
-                archive: a,
                 destination,
                 outcome,
                 ..
             } => {
-                assert_eq!(a, archive);
                 assert_eq!(destination, dest);
                 assert!(outcome.entries_written >= 2);
                 let found = find_file(&dest, "a.txt").expect("extracted a.txt");

@@ -506,7 +506,7 @@ impl DesktopApp {
             self.busy_toast();
             return;
         }
-        let title = tag.title();
+        let title = kind.title();
         let can_cancel = kind.can_cancel();
         let id = self.next_job_id;
         self.next_job_id = self.next_job_id.wrapping_add(1).max(1);

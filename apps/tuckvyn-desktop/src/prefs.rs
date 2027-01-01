@@ -33,14 +33,6 @@ impl ThemeMode {
         }
     }
 
-    pub fn from_appearance(appearance: Appearance) -> Self {
-        match appearance {
-            Appearance::Light => ThemeMode::Light,
-            Appearance::Dark => ThemeMode::Dark,
-            _ => ThemeMode::System,
-        }
-    }
-
     pub fn name(self) -> &'static str {
         match self {
             ThemeMode::System => "system",

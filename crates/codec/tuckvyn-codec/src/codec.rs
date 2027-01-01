@@ -8,11 +8,23 @@ use crate::caps::{CodecCaps, CodecMode, ProviderId};
 use crate::crypto::{AesOps, ChecksumOps, UNSUPPORTED_OPS, UnsupportedOps, ZipCryptoOps};
 use crate::error::CodecError;
 
-/// A `Write` sink producing compressed bytes. Call [`Encoder::finish`] to flush
-/// trailers and validate parameters; dropping without finishing yields an
-/// incomplete stream.
-pub trait Encoder: Write {
-    fn finish(self: Box<Self>) -> Result<(), CodecError>;
+/// A `Write` sink accepting plaintext and a `Read` source yielding compressed
+/// bytes. Call [`Encoder::finish`] to flush the encoder and emit the stream
+/// trailer; dropping without finishing yields an incomplete stream.
+///
+/// `Read` yields the compressed bytes produced so far. Streaming backends may
+/// emit incrementally while input is still being written, so a read returning
+/// `Ok(0)` before `finish` only means "nothing available right now", not EOF.
+/// Block backends (e.g. libdeflate, lz4 block) emit nothing until `finish`.
+/// Callers that want to buffer an entry should write all input, call
+/// `finish()`, and then `read_to_end`; callers streaming into a container
+/// should drain with a fixed-size buffer between writes and treat `Ok(0)` as
+/// "try again later" until `finish()` has returned.
+pub trait Encoder: Write + Read {
+    /// Finish the input stream: flush all pending compressed bytes and write
+    /// the trailer. After `Ok(())` the remaining output is read to EOF via
+    /// `Read`. On error the produced bytes are unusable.
+    fn finish(&mut self) -> Result<(), CodecError>;
 }
 
 /// A `Read` source yielding decompressed bytes. After EOF the caller MUST call

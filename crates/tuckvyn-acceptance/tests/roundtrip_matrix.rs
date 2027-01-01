@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use common::*;
 use tempfile::TempDir;
 use tuckvyn_app::ArchiveService;
-use tuckvyn_core::FormatId;
+use tuckvyn_core::{EntryKind, FormatId};
 
 /// File extension used for a format's archive path.
 fn ext_for(format: FormatId) -> &'static str {
@@ -168,9 +168,20 @@ fn run_container_case(svc: &ArchiveService, format: FormatId, content: Content) 
     let dest = td.path().join("out");
     let outcome = extract_plain(svc, &archive, &dest)
         .unwrap_or_else(|e| panic!("[{ctx}] extract failed: {e} ({})", e.code().as_str()));
+    // Archiving a directory writes explicit directory entries too, and a
+    // successful extraction counts them as written. Expect exactly the entries
+    // the listing says are writable (files + directories), never more.
+    let writable = entries
+        .iter()
+        .filter(|m| matches!(m.kind, EntryKind::File | EntryKind::Dir))
+        .count();
+    assert!(
+        writable >= expected.len(),
+        "[{ctx}] listing has fewer writable entries ({writable}) than expected files ({})",
+        expected.len()
+    );
     assert_eq!(
-        outcome.entries_written,
-        expected.len(),
+        outcome.entries_written, writable,
         "[{ctx}] extracted entry count mismatch"
     );
     let got = collect_files(&dest);

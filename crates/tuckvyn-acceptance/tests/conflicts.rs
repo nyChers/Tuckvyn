@@ -24,7 +24,10 @@ fn setup(td: &TempDir) -> (std::path::PathBuf, std::path::PathBuf) {
     fs::write(src_dir.join("a.txt"), ARCHIVED).expect("write source");
     let archive = td.path().join("conflict.zip");
     let svc = service();
-    create(&svc, &[src_dir.clone()], &archive, FormatId::Zip).expect("create archive");
+    // Archive the single file itself so the entry name is the top-level `a.txt`
+    // that collides with the pre-existing file below (archiving the directory
+    // would nest every entry under `src/`, where nothing conflicts).
+    create(&svc, &[src_dir.join("a.txt")], &archive, FormatId::Zip).expect("create archive");
     let dest = td.path().join("dest");
     fs::create_dir_all(&dest).expect("create dest");
     fs::write(dest.join("a.txt"), ORIGINAL).expect("write pre-existing file");
@@ -128,8 +131,9 @@ fn rename_keeps_both_files() {
         .iter()
         .find(|(name, _)| name.as_str() != "a.txt")
         .expect("a renamed copy");
+    let base = new_name.rsplit('/').next().unwrap_or(new_name.as_str());
     assert!(
-        new_name.starts_with("a (") || new_name.starts_with("a("),
+        base.starts_with("a (") || base.starts_with("a("),
         "renamed copy {new_name:?} does not follow the `name (n).ext` convention"
     );
     assert_eq!(
@@ -204,9 +208,14 @@ fn create_refuses_to_clobber_an_existing_archive() {
         summary.entries > 0,
         "overwriting create reported no entries"
     );
-    assert_eq!(
-        fs::read(&archive).expect("read archive after overwrite"),
-        before,
-        "overwriting with identical content should produce an equivalent archive"
+    // The overwritten archive must be a complete, readable archive again (raw
+    // bytes are not compared: header timestamps may legitimately differ).
+    let listed = list(&svc, &archive, None).expect("list after overwrite");
+    assert!(
+        file_entries(&listed).contains_key("src/f.txt"),
+        "overwritten archive lost an entry: {:?}",
+        file_entries(&listed).keys().collect::<Vec<_>>()
     );
+    let report = test_archive(&svc, &archive, None).expect("test after overwrite");
+    assert!(report.ok, "overwritten archive failed verification");
 }

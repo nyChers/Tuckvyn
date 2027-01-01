@@ -230,9 +230,13 @@ fn exercise_encrypted_format(svc: &ArchiveService, format: FormatId) {
             code(&e)
         )
     });
+    // Directory entries are explicit in the archive and count as written too.
+    let writable = listed
+        .iter()
+        .filter(|m| matches!(m.kind, EntryKind::File | EntryKind::Dir))
+        .count();
     assert_eq!(
-        outcome.entries_written,
-        expected.len(),
+        outcome.entries_written, writable,
         "[{area}] extracted entry count mismatch"
     );
     assert_bytes(&dest, &expected, area.as_str());

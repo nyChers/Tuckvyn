@@ -729,7 +729,7 @@ fn aes_roundtrip(kind: EncryptionKind) {
     assert_eq!((sink.ok, sink.failed), (1, 1));
 
     // Tampered MAC fails authentication too.
-    let mut r = open_zip(&archive, Some(password));
+    let r = open_zip(&archive, Some(password));
     let comp_size = r.entry(EntryId(0)).unwrap().compressed_size.unwrap() as usize;
     drop(r);
     let mut tampered = raw.clone();

@@ -861,8 +861,14 @@ dependencies = [
 name = "tuckvyn-format"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "tempfile",
  "tuckvyn-codec",
+ "tuckvyn-codec-suite",
  "tuckvyn-core",
+ "tuckvyn-format-sevenz",
+ "tuckvyn-format-stream",
+ "tuckvyn-format-tar",
+ "tuckvyn-format-zip",
 ]
 
 [[package]]

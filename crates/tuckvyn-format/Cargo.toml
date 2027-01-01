@@ -11,3 +11,11 @@ repository.workspace = true
 [dependencies]
 tuckvyn-core.workspace = true
 tuckvyn-codec.workspace = true
+tuckvyn-format-zip.workspace = true
+tuckvyn-format-tar.workspace = true
+tuckvyn-format-stream.workspace = true
+tuckvyn-format-sevenz.workspace = true
+
+[dev-dependencies]
+tuckvyn-codec-suite = { workspace = true, features = ["mode-hp"] }
+tempfile = "3"

@@ -264,18 +264,18 @@ impl Default for ArchiveService {
 
 /// The codec provider selected for this build (mode-hp or mode-rust).
 pub fn codec_provider() -> &'static dyn CodecProvider {
-    todo!("")
+    tuckvyn_codec_suite::provider()
 }
 
 /// Capability table of the selected provider; the single source of truth for
 /// UI/CLI enablement.
 pub fn codec_caps() -> CodecCaps {
-    todo!("")
+    tuckvyn_codec_suite::caps()
 }
 
 /// Build variant (HighPerformance or PureRust).
 pub fn codec_mode() -> CodecMode {
-    todo!("")
+    tuckvyn_codec_suite::mode()
 }
 
 /// Build the CreateSpec described by request (used by tests and callers

@@ -1,0 +1,26 @@
+[package]
+name = "tuckvyn-acceptance"
+description = "Tuckvyn v0.1 end-to-end acceptance tests (format matrix, security, CLI, interop, dual variant)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+# The two codec modes are mutually exclusive; the acceptance crate forwards the
+# selected variant to tuckvyn-app (and therefore to tuckvyn-codec-suite).
+# Run: cargo test -p tuckvyn-acceptance                       (default: mode-hp)
+#      cargo test -p tuckvyn-acceptance --no-default-features --features mode-rust
+[features]
+default = ["mode-hp"]
+mode-hp = ["tuckvyn-app/mode-hp"]
+mode-rust = ["tuckvyn-app/mode-rust"]
+
+[dev-dependencies]
+tuckvyn-app = { workspace = true, default-features = false }
+tuckvyn-core.workspace = true
+tuckvyn-codec.workspace = true
+serde_json = "1"
+tempfile = "3"

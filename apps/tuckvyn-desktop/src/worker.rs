@@ -12,10 +12,10 @@ use std::thread;
 use std::time::Instant;
 
 use tuckvyn_app::{
-    ArchiveError, ArchiveService, CancelToken, CreateRequest, ExtractOutcome, ExtractRequest,
-    Progress, TestReport, WriteSummary,
+    ArchiveService, CancelToken, CreateRequest, ExtractOutcome, ExtractRequest, Progress,
+    TestReport,
 };
-use tuckvyn_core::{EntryMeta, SecretBytes};
+use tuckvyn_core::{ArchiveError, EntryMeta, SecretBytes, WriteSummary};
 
 /// What a job should do. Built on the UI thread from the current form state.
 pub enum JobKind {
@@ -126,9 +126,10 @@ pub fn spawn_job(
     notify: Notify,
 ) {
     let thread_tx = tx.clone();
+    let thread_notify = Arc::clone(&notify);
     let spawn_result = thread::Builder::new()
         .name(format!("tuckvyn-job-{id}"))
-        .spawn(move || run_job(id, kind, token, &tx, &notify));
+        .spawn(move || run_job(id, kind, token, &tx, &thread_notify));
     if let Err(error) = spawn_result {
         let outcome = JobOutcome::Failed {
             error: ArchiveError::internal(format!("无法启动后台线程：{error}")),

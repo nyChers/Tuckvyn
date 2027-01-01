@@ -16,23 +16,22 @@ use cpui::{
     Window,
 };
 use tuckvyn_app::{
-    ArchiveService, ConflictPolicy, CreateRequest, ExtractEntries, ExtractOutcome, ExtractRequest,
-    Progress, TestReport, WriteSummary, codec_caps, codec_mode,
+    ArchiveService, CancelToken, ConflictPolicy, CreateRequest, ExtractEntries, ExtractRequest,
+    Progress, codec_caps, codec_mode,
 };
 use tuckvyn_core::{
-    ArchiveError, CompressionLevel, EncryptionKind, FormatCapabilities, FormatId, Method,
-    MethodChoice, SecretBytes,
+    ArchiveError, CompressionLevel, FormatCapabilities, FormatId, Method, MethodChoice,
 };
 
 use crate::prefs::{Prefs, ThemeMode};
 use crate::util::{
     ArchiveView, LEVEL_OPTIONS, OPEN_ARCHIVE_EXTENSIONS, codec_mode_label, create_result_text,
-    default_extract_dest, describe_error, display_path, encryption_label, error_hint,
-    extract_result_text, file_name_of, flag_label, format_label, is_password_error,
+    default_extract_dest, describe_error, display_path, error_hint, extract_result_text,
+    file_name_of, flag_label, format_label, is_password_error,
     looks_like_archive, progress_fraction, progress_text, save_filter_extensions,
     secret_from_input, suggested_file_name, test_result_text,
 };
-use crate::worker::{CancelToken, JobEvent, JobKind, Notify, spawn_job};
+use crate::worker::{JobEvent, JobKind, JobOutcome, Notify, spawn_job};
 
 /// Dialog keys (hashed by cpui to address the dialog state).
 const DLG_ABOUT: &str = "tuckvyn.about";
@@ -49,14 +48,6 @@ const FD_CREATE_FOLDER: &str = "tuckvyn.fd.create_folder";
 const FD_CREATE_DEST: &str = "tuckvyn.fd.create_dest";
 
 const PRODUCT_NAME: &str = "Tuckvyn 压缩管理器";
-
-/// What a finished job produced.
-enum JobResult {
-    Listed(Vec<tuckvyn_core::EntryMeta>),
-    Extracted(ExtractOutcome),
-    Created(WriteSummary),
-    Tested(TestReport),
-}
 
 /// The job currently shown in the progress row.
 struct RunningJob {
@@ -294,28 +285,19 @@ impl DesktopApp {
                 let Some(job) = self.job.take() else {
                     return;
                 };
-                let elapsed_ms = job.started.elapsed().as_millis() as u64;
                 self.progress = None;
                 self.progress_text.clear();
-                self.apply_outcome(job.tag, outcome, elapsed_ms);
+                self.apply_outcome(job.tag, outcome);
             }
         }
     }
 
-    fn apply_outcome(
-        &mut self,
-        tag: JobTag,
-        outcome: Result<JobResult, ArchiveError>,
-        elapsed_ms: u64,
-    ) {
+    fn apply_outcome(&mut self, tag: JobTag, outcome: JobOutcome) {
         match outcome {
-            Ok(JobResult::Listed(entries)) => {
-                let JobTag::List { archive } = &tag else {
-                    return;
-                };
+            JobOutcome::Listed { archive, entries } => {
                 self.prefs.last_open_dir = archive.parent().map(|p| p.to_path_buf());
                 self.persist_prefs();
-                let file_name = file_name_of(archive);
+                let file_name = file_name_of(&archive);
                 let view = ArchiveView::from_entries(archive.clone(), &entries);
                 let summary = view.summary();
                 self.selected = None;
@@ -326,18 +308,20 @@ impl DesktopApp {
                     ToastTone::Success,
                 );
             }
-            Ok(JobResult::Extracted(outcome)) => {
-                let JobTag::Extract { destination, .. } = &tag else {
-                    return;
-                };
-                self.last_result = extract_result_text(&outcome, destination, elapsed_ms);
+            JobOutcome::Extracted {
+                destination,
+                outcome,
+                elapsed_ms,
+                ..
+            } => {
+                self.last_result = extract_result_text(&outcome, &destination, elapsed_ms);
                 let clean = outcome.warnings.is_empty()
                     && outcome.entries_failed == 0
                     && outcome.entries_skipped == 0;
                 let title = format!(
                     "解压完成：写入 {} 个条目到 {}",
                     outcome.entries_written,
-                    file_name_of(destination)
+                    file_name_of(&destination)
                 );
                 self.status = title.clone();
                 self.toast(
@@ -349,12 +333,13 @@ impl DesktopApp {
                     },
                 );
             }
-            Ok(JobResult::Created(summary)) => {
-                let JobTag::Create { destination } = &tag else {
-                    return;
-                };
-                self.last_result = create_result_text(&summary, destination, elapsed_ms);
-                let title = format!("已新建压缩包：{}", file_name_of(destination));
+            JobOutcome::Created {
+                destination,
+                summary,
+                elapsed_ms,
+            } => {
+                self.last_result = create_result_text(&summary, &destination, elapsed_ms);
+                let title = format!("已新建压缩包：{}", file_name_of(&destination));
                 self.status = title.clone();
                 self.toast(
                     title,
@@ -365,10 +350,11 @@ impl DesktopApp {
                     },
                 );
             }
-            Ok(JobResult::Tested(report)) => {
-                let JobTag::Test { archive } = &tag else {
-                    return;
-                };
+            JobOutcome::Tested {
+                archive,
+                report,
+                elapsed_ms,
+            } => {
                 self.last_result = test_result_text(&report, elapsed_ms);
                 let (title, tone) = if report.ok {
                     (
@@ -381,10 +367,26 @@ impl DesktopApp {
                         ToastTone::Danger,
                     )
                 };
-                self.status = format!("{}：{title}", file_name_of(archive));
+                self.status = format!("{}：{title}", file_name_of(&archive));
                 self.toast(title, tone);
             }
-            Err(error) => self.apply_error(tag, error, elapsed_ms),
+            JobOutcome::Failed {
+                error,
+                cancelled,
+                elapsed_ms,
+            } => {
+                if cancelled {
+                    self.last_result = format!(
+                        "{} 已取消（耗时 {}）。",
+                        tag.title(),
+                        crate::util::format_elapsed(elapsed_ms)
+                    );
+                    self.status = "操作已取消。".to_string();
+                    self.toast("操作已取消。", ToastTone::Info);
+                } else {
+                    self.apply_error(tag, error, elapsed_ms);
+                }
+            }
         }
     }
 

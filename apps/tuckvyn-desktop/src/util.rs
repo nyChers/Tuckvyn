@@ -6,10 +6,10 @@
 
 use std::path::Path;
 
-use tuckvyn_app::{ExtractOutcome, Phase, Progress, TestReport, WriteSummary};
+use tuckvyn_app::{ExtractOutcome, Phase, Progress, TestReport};
 use tuckvyn_core::{
     ArchiveError, CompressionLevel, EncryptionKind, EntryId, EntryKind, EntryMeta, FormatId,
-    SecretBytes,
+    SecretBytes, WriteSummary,
 };
 
 /// Placeholder shown for unknown metadata.
@@ -346,7 +346,6 @@ pub fn error_hint(error: &ArchiveError) -> &'static str {
         ArchiveError::PermissionDenied(_) => "没有权限访问目标位置。",
         ArchiveError::UnsupportedFeature(_) => "当前格式或版本不支持该功能。",
         ArchiveError::Internal(_) => "内部错误。",
-        _ => "操作失败。",
     }
 }
 

@@ -186,10 +186,10 @@ fn create_refuses_to_clobber_an_existing_archive() {
     fs::create_dir_all(&src).expect("create src");
     fs::write(src.join("f.txt"), b"first").expect("write");
     let archive = td.path().join("twice.zip");
-    create(&svc, &[src.clone()], &archive, FormatId::Zip).expect("first create");
+    create(&svc, std::slice::from_ref(&src), &archive, FormatId::Zip).expect("first create");
     let before = fs::read(&archive).expect("read archive");
 
-    let err = create(&svc, &[src.clone()], &archive, FormatId::Zip)
+    let err = create(&svc, std::slice::from_ref(&src), &archive, FormatId::Zip)
         .expect_err("second create without overwrite must fail");
     assert!(
         matches!(err, ArchiveError::Conflict(_)),

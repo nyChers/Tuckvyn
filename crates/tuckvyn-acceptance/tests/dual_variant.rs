@@ -168,7 +168,7 @@ fn zip_roundtrip_in_current_variant() {
 fn capability_report() {
     let svc = service();
     println!("== build variant ==");
-    let mode = catch_unwind(|| codec_mode())
+    let mode = catch_unwind(codec_mode)
         .map(|m| m.name().to_string())
         .unwrap_or_else(|_| "<unavailable>".to_string());
     println!("codec_mode: {mode}");
@@ -208,8 +208,8 @@ fn capability_report() {
     if let Ok(formats) = catch_unwind(AssertUnwindSafe(|| svc.formats())) {
         println!("== formats ==");
         println!(
-            "{:<10} {:<6} {:<6} {:<28} {:<28} {}",
-            "format", "read", "write", "read_methods", "write_methods", "aes256_write"
+            "{:<10} {:<6} {:<6} {:<28} {:<28} aes256_write",
+            "format", "read", "write", "read_methods", "write_methods"
         );
         for (id, c) in formats {
             let r: Vec<&str> = c.read_methods.iter().map(|m| m.name()).collect();

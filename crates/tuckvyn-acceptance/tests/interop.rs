@@ -79,10 +79,8 @@ fn find_bsdtar() -> Option<PathBuf> {
     candidates.push(PathBuf::from("bsdtar"));
     candidates.push(PathBuf::from("tar"));
     for p in candidates {
-        if p.exists() || p.components().count() == 1 {
-            if probe_bsdtar(&p) {
-                return Some(p);
-            }
+        if (p.exists() || p.components().count() == 1) && probe_bsdtar(&p) {
+            return Some(p);
         }
     }
     None
@@ -416,7 +414,7 @@ fn python_gzip_interop_both_ways() {
 
     // ours -> python
     let ours = td.path().join("ours.gz");
-    create(&svc, &[plain.clone()], &ours, FormatId::Gz).expect("create gz");
+    create(&svc, std::slice::from_ref(&plain), &ours, FormatId::Gz).expect("create gz");
     let out = td.path().join("python-decoded.txt");
     run_python_script(
         &python,

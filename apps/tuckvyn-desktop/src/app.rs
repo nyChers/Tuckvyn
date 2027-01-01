@@ -351,6 +351,35 @@ impl DesktopApp {
                 elapsed_ms,
             } => {
                 self.last_result = test_result_text(&report, elapsed_ms);
+                // Verifying an encrypted entry with a wrong password is
+                // reported by the engine per entry (TestReport::ok == false
+                // with an E_WRONG_PASSWORD / E_PASSWORD_REQUIRED failure),
+                // not as an Err. Re-open the password form with a clear note
+                // so the user can retry without reading the technical report.
+                if !report.ok
+                    && report.failures.iter().any(|failure| {
+                        failure.code == "E_WRONG_PASSWORD"
+                            || failure.code == "E_PASSWORD_REQUIRED"
+                    })
+                {
+                    let hint = if report
+                        .failures
+                        .iter()
+                        .any(|failure| failure.code == "E_WRONG_PASSWORD")
+                    {
+                        "密码不正确，请重新输入。"
+                    } else {
+                        "该压缩包已加密，需要输入密码。"
+                    };
+                    self.status = format!("操作失败：{hint}");
+                    self.dialog_error = Some(format!(
+                        "{hint}（测试报告共 {} 项失败，详情见下方结果区）",
+                        report.failures.len()
+                    ));
+                    self.pending_ui.push(UiRequest::OpenDialog(DLG_TEST));
+                    self.toast("测试失败：密码不正确".to_string(), ToastTone::Danger);
+                    return;
+                }
                 let (title, tone) = if report.ok {
                     (
                         format!("测试通过：{} 个条目校验无误", report.entries_tested),
@@ -404,6 +433,8 @@ impl DesktopApp {
                         _ => "该压缩包已加密，需要输入密码。".to_string(),
                     };
                     self.status = format!("{} 需要密码。", file_name_of(&archive));
+                    self.last_result =
+                        format!("打开 {} 需要密码：{message}", file_name_of(&archive));
                     self.pending_password = Some(PendingPassword {
                         archive,
                         input: String::new(),
@@ -1664,6 +1695,495 @@ fn methods_text(methods: &[Method]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use crate::worker::Notify;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        std::env::temp_dir().join(format!(
+            "tuckvyn-desktop-app-{tag}-{}-{nanos}",
+            std::process::id()
+        ))
+    }
+
+    /// Drive a real background job through the same channel the window uses and
+    /// let the UI-thread state machine consume its events, without CPUI.
+    fn run_job_headless(app: &mut DesktopApp, id: u64, kind: JobKind, tag: JobTag) {
+        let token = CancelToken::new();
+        app.job = Some(RunningJob {
+            id,
+            title: kind.title(),
+            tag,
+            can_cancel: kind.can_cancel(),
+            cancelling: false,
+            token: token.clone(),
+        });
+        spawn_job(id, kind, token, app.tx.clone(), Arc::new(|| {}) as Notify);
+        loop {
+            let event = app
+                .rx
+                .recv_timeout(Duration::from_secs(120))
+                .expect("background job should finish");
+            app.apply_event(event);
+            if app.job.is_none() {
+                break;
+            }
+        }
+        assert!(app.progress.is_none(), "progress must be cleared after a job");
+    }
+
+    fn find_file(root: &Path, name: &str) -> Option<PathBuf> {
+        for entry in std::fs::read_dir(root).ok()?.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if let Some(found) = find_file(&path, name) {
+                    return Some(found);
+                }
+            } else if path.file_name().map(|n| n == name).unwrap_or(false) {
+                return Some(path);
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn real_zip_jobs_drive_ui_state_through_worker_channel() {
+        let dir = temp_dir("roundtrip");
+        let src = dir.join("src");
+        std::fs::create_dir_all(src.join("nested")).expect("create source tree");
+        std::fs::write(src.join("a.txt"), b"hello tuckvyn").expect("write a.txt");
+        std::fs::write(src.join("nested").join("b.txt"), b"second file").expect("write b.txt");
+        let archive = dir.join("out.zip");
+        let dest = dir.join("out");
+
+        let mut app = DesktopApp::new();
+        // The real format layer is linked in now: startup must enumerate it.
+        assert!(
+            app.formats
+                .iter()
+                .any(|(id, caps)| *id == FormatId::Zip && caps.can_write && caps.can_read),
+            "startup formats: {:?}",
+            app.formats.iter().map(|(id, _)| *id).collect::<Vec<_>>()
+        );
+        assert!(app.about.formats.iter().any(|line| line.starts_with("ZIP")));
+        assert!(
+            !app.about
+                .formats
+                .iter()
+                .any(|line| line.contains("未注册任何格式")),
+            "about formats: {:?}",
+            app.about.formats
+        );
+
+        // create -> Created -> status/last_result updated by the UI thread
+        let mut request = CreateRequest::new(vec![src.clone()], &archive, FormatId::Zip);
+        request.method = MethodChoice::Auto;
+        request.level = CompressionLevel::Fast;
+        run_job_headless(
+            &mut app,
+            1,
+            JobKind::Create { request },
+            JobTag::Create {
+                destination: archive.clone(),
+            },
+        );
+        assert!(
+            archive.is_file(),
+            "create should produce a real archive: {} / {}",
+            app.status,
+            app.last_result
+        );
+        assert!(app.job.is_none());
+        assert!(app.status.contains("已新建压缩包"), "status: {}", app.status);
+        assert!(
+            app.last_result.contains("已创建 out.zip"),
+            "result: {}",
+            app.last_result
+        );
+        assert!(matches!(
+            app.pending_ui.last(),
+            Some(UiRequest::Toast {
+                tone: ToastTone::Success,
+                ..
+            })
+        ));
+
+        // list -> Listed -> table rows populated
+        run_job_headless(
+            &mut app,
+            2,
+            JobKind::List {
+                archive: archive.clone(),
+                password: None,
+            },
+            JobTag::List {
+                archive: archive.clone(),
+            },
+        );
+        let view = app.archive.as_ref().expect("listed archive is shown");
+        assert_eq!(view.path, archive);
+        assert!(view.entry_count >= 2, "entries: {}", view.entry_count);
+        assert!(
+            view.rows.iter().any(|row| row.name.ends_with("a.txt")),
+            "rows: {:?}",
+            view.rows.iter().map(|row| &row.name).collect::<Vec<_>>()
+        );
+        assert!(app.selected.is_none());
+        assert!(app.status.contains("已打开"), "status: {}", app.status);
+        assert!(matches!(
+            app.pending_ui.last(),
+            Some(UiRequest::Toast {
+                tone: ToastTone::Success,
+                ..
+            })
+        ));
+
+        // extract -> Extracted -> real files on disk and a summary in the UI
+        run_job_headless(
+            &mut app,
+            3,
+            JobKind::Extract {
+                request: ExtractRequest::all(&archive, &dest),
+            },
+            JobTag::Extract {
+                archive: archive.clone(),
+            },
+        );
+        assert!(
+            app.status.starts_with("解压完成"),
+            "status: {} / {}",
+            app.status,
+            app.last_result
+        );
+        assert!(
+            app.last_result.contains("已解压到"),
+            "result: {}",
+            app.last_result
+        );
+        let extracted = find_file(&dest, "a.txt").expect("a.txt extracted to disk");
+        assert_eq!(
+            std::fs::read(extracted).expect("read extracted file"),
+            b"hello tuckvyn"
+        );
+
+        // test -> Tested -> success summary
+        run_job_headless(
+            &mut app,
+            4,
+            JobKind::Test {
+                archive: archive.clone(),
+                password: None,
+            },
+            JobTag::Test {
+                archive: archive.clone(),
+            },
+        );
+        assert!(
+            app.status.contains("测试通过"),
+            "status: {} / {}",
+            app.status,
+            app.last_result
+        );
+        assert!(app.last_result.contains("测试通过"));
+        assert!(matches!(
+            app.pending_ui.last(),
+            Some(UiRequest::Toast {
+                tone: ToastTone::Success,
+                ..
+            })
+        ));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn encrypted_zip_prompts_for_password_and_reports_wrong_password() {
+        let dir = temp_dir("password");
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let src = dir.join("secret.txt");
+        std::fs::write(&src, b"top secret payload").expect("write secret.txt");
+        let archive = dir.join("locked.zip");
+
+        let mut app = DesktopApp::new();
+        let password = "pw-tuckvyn-123";
+        let mut request = CreateRequest::new(vec![src.clone()], &archive, FormatId::Zip);
+        request.password = secret_from_input(password);
+        run_job_headless(
+            &mut app,
+            1,
+            JobKind::Create { request },
+            JobTag::Create {
+                destination: archive.clone(),
+            },
+        );
+        assert!(
+            archive.is_file(),
+            "encrypted create failed: {} / {}",
+            app.status,
+            app.last_result
+        );
+
+        // ZIP metadata is readable without the password: listing an encrypted
+        // archive succeeds and the table marks the encrypted entries.
+        app.pending_ui.clear();
+        run_job_headless(
+            &mut app,
+            2,
+            JobKind::List {
+                archive: archive.clone(),
+                password: None,
+            },
+            JobTag::List {
+                archive: archive.clone(),
+            },
+        );
+        let view = app
+            .archive
+            .as_ref()
+            .unwrap_or_else(|| panic!("encrypted list failed: {} / {}", app.status, app.last_result));
+        assert!(
+            view.encrypted_count >= 1,
+            "encrypted rows: {} ({})",
+            view.encrypted_count,
+            app.last_result
+        );
+        assert!(
+            view.rows.iter().any(|row| !row.encrypted.is_empty()),
+            "encrypted column should mark the entry: {:?}",
+            view.rows.iter().map(|row| &row.encrypted).collect::<Vec<_>>()
+        );
+        assert!(app.status.contains("已打开"), "status: {}", app.status);
+        assert!(app.pending_password.is_none());
+        assert!(!app.pending_ui.iter().any(|request| matches!(
+            request,
+            UiRequest::OpenDialog(DLG_PASSWORD)
+        )));
+
+        // Extracting with a wrong password fails cleanly and re-opens the
+        // extract form with a clear "wrong password" note.
+        app.pending_ui.clear();
+        app.dialog_error = None;
+        let wrong_dest = dir.join("out-wrong");
+        let wrong_request = ExtractRequest {
+            archive: archive.clone(),
+            destination: wrong_dest.clone(),
+            entries: ExtractEntries::All,
+            conflict: ConflictPolicy::Fail,
+            password: secret_from_input("definitely-wrong"),
+        };
+        run_job_headless(
+            &mut app,
+            3,
+            JobKind::Extract {
+                request: wrong_request,
+            },
+            JobTag::Extract {
+                archive: archive.clone(),
+            },
+        );
+        assert!(
+            app.pending_ui
+                .iter()
+                .any(|request| matches!(request, UiRequest::OpenDialog(DLG_EXTRACT))),
+            "extract dialog should re-open after a password error"
+        );
+        let dialog_error = app.dialog_error.clone().unwrap_or_default();
+        assert!(
+            dialog_error.contains("密码不正确"),
+            "dialog error should explain the wrong password: {dialog_error}"
+        );
+        assert!(app.status.contains("操作失败"), "status: {}", app.status);
+        assert!(
+            !wrong_dest.join("secret.txt").exists(),
+            "a wrong password must not write plaintext"
+        );
+        assert!(!app.last_result.contains("definitely-wrong"));
+        assert!(!app.status.contains("definitely-wrong"));
+
+        // The right password extracts the real content.
+        app.pending_ui.clear();
+        app.dialog_error = None;
+        let ok_dest = dir.join("out-ok");
+        let ok_request = ExtractRequest {
+            archive: archive.clone(),
+            destination: ok_dest.clone(),
+            entries: ExtractEntries::All,
+            conflict: ConflictPolicy::Fail,
+            password: secret_from_input(password),
+        };
+        run_job_headless(
+            &mut app,
+            4,
+            JobKind::Extract {
+                request: ok_request,
+            },
+            JobTag::Extract {
+                archive: archive.clone(),
+            },
+        );
+        assert!(
+            app.status.starts_with("解压完成"),
+            "encrypted extract failed: {} / {}",
+            app.status,
+            app.last_result
+        );
+        let extracted = find_file(&ok_dest, "secret.txt").expect("secret.txt extracted");
+        assert_eq!(
+            std::fs::read(&extracted).expect("read extracted secret.txt"),
+            b"top secret payload"
+        );
+        assert!(!app.last_result.contains(password));
+        assert!(!app.status.contains(password));
+
+        // Testing with a wrong password fails cleanly...
+        app.pending_ui.clear();
+        app.dialog_error = None;
+        run_job_headless(
+            &mut app,
+            5,
+            JobKind::Test {
+                archive: archive.clone(),
+                password: secret_from_input("still-wrong"),
+            },
+            JobTag::Test {
+                archive: archive.clone(),
+            },
+        );
+        assert!(
+            app.pending_ui
+                .iter()
+                .any(|request| matches!(request, UiRequest::OpenDialog(DLG_TEST))),
+            "test dialog should re-open after a password error"
+        );
+        let dialog_error = app.dialog_error.clone().unwrap_or_default();
+        assert!(
+            dialog_error.contains("密码不正确"),
+            "test dialog error should explain the wrong password: {dialog_error}"
+        );
+        assert!(app.status.contains("操作失败"), "status: {}", app.status);
+
+        // ...and succeeds with the right password.
+        app.pending_ui.clear();
+        app.dialog_error = None;
+        run_job_headless(
+            &mut app,
+            6,
+            JobKind::Test {
+                archive: archive.clone(),
+                password: secret_from_input(password),
+            },
+            JobTag::Test {
+                archive: archive.clone(),
+            },
+        );
+        assert!(
+            app.status.contains("测试通过"),
+            "encrypted test failed: {} / {}",
+            app.status,
+            app.last_result
+        );
+
+        // Archives whose headers cannot be read without a password (the list
+        // path returns PasswordRequired) raise the password prompt directly.
+        let prompt_dialog_before = app.pending_ui.len();
+        app.apply_outcome(
+            JobTag::List {
+                archive: archive.clone(),
+            },
+            JobOutcome::Failed {
+                error: ArchiveError::PasswordRequired,
+                cancelled: false,
+                elapsed_ms: 1,
+            },
+        );
+        let pending = app
+            .pending_password
+            .as_ref()
+            .expect("password prompt should be pending");
+        assert_eq!(pending.archive, archive);
+        assert!(
+            pending.error.as_deref().unwrap_or("").contains("密码"),
+            "prompt error: {:?}",
+            pending.error
+        );
+        assert!(app.status.contains("需要密码"), "status: {}", app.status);
+        assert!(
+            app.last_result.contains("打开") && app.last_result.contains("密码"),
+            "last_result: {}",
+            app.last_result
+        );
+        assert!(app.pending_ui[prompt_dialog_before..].iter().any(|request| matches!(
+            request,
+            UiRequest::OpenDialog(DLG_PASSWORD)
+        )));
+        // The typed password never reaches the result text or the status line.
+        assert!(!app.last_result.contains(password));
+        assert!(!app.status.contains(password));
+
+        // A wrong password on the list path re-opens the prompt with a clear note.
+        app.pending_ui.clear();
+        app.apply_outcome(
+            JobTag::List {
+                archive: archive.clone(),
+            },
+            JobOutcome::Failed {
+                error: ArchiveError::WrongPassword,
+                cancelled: false,
+                elapsed_ms: 1,
+            },
+        );
+        let pending = app
+            .pending_password
+            .as_ref()
+            .expect("wrong password should re-open the prompt");
+        assert!(
+            pending
+                .error
+                .as_deref()
+                .unwrap_or("")
+                .contains("密码不正确"),
+            "prompt error: {:?}",
+            pending.error
+        );
+        assert!(!app.status.contains("PASSWORD"));
+        assert!(!app.last_result.contains("PASSWORD"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn failed_list_shows_error_state_instead_of_panicking() {
+        let dir = temp_dir("missing");
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let archive = dir.join("does-not-exist.zip");
+        let mut app = DesktopApp::new();
+        run_job_headless(
+            &mut app,
+            1,
+            JobKind::List {
+                archive: archive.clone(),
+                password: None,
+            },
+            JobTag::List { archive },
+        );
+        assert!(app.archive.is_none());
+        assert!(app.job.is_none());
+        assert!(app.status.contains("打开失败"), "status: {}", app.status);
+        assert!(app.last_result.contains("失败"), "result: {}", app.last_result);
+        assert!(matches!(
+            app.pending_ui.last(),
+            Some(UiRequest::Toast {
+                tone: ToastTone::Danger,
+                ..
+            })
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn archive_extension_is_appended_when_missing() {

@@ -353,18 +353,30 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires the format layer (tuckvyn-format::default_factories); enable once formats are implemented"]
     fn create_list_extract_test_roundtrip() {
+        run_roundtrip(FormatId::Zip, "out.zip");
+    }
+
+    #[test]
+    fn create_list_extract_test_roundtrip_tar_gz_and_7z() {
+        run_roundtrip(FormatId::TarGz, "out.tar.gz");
+        run_roundtrip(FormatId::SevenZ, "out.7z");
+    }
+
+    /// Real end-to-end check through the worker protocol: create a real archive
+    /// from a source tree, enumerate it, extract it and verify it. Runs on the
+    /// default format registry (ZIP / TAR.GZ / 7z), not a stub.
+    fn run_roundtrip(format: FormatId, archive_name: &str) {
         let dir = temp_dir("roundtrip");
         let src = dir.join("src");
         std::fs::create_dir_all(src.join("nested")).expect("create source tree");
         std::fs::write(src.join("a.txt"), b"hello tuckvyn").expect("write a.txt");
         std::fs::write(src.join("nested").join("b.txt"), b"second file").expect("write b.txt");
-        let archive = dir.join("out.zip");
+        let archive = dir.join(archive_name);
 
         // create
         let (tx, rx) = channel();
-        let mut request = CreateRequest::new(vec![src.clone()], &archive, FormatId::Zip);
+        let mut request = CreateRequest::new(vec![src.clone()], &archive, format);
         request.method = MethodChoice::Auto;
         request.level = CompressionLevel::Fast;
         spawn_job(
@@ -384,7 +396,7 @@ mod tests {
                 assert!(summary.entries >= 2, "entries: {}", summary.entries);
                 assert!(archive.is_file());
             }
-            _ => panic!("expected Created"),
+            _ => panic!("expected Created for {format:?}"),
         }
 
         // list
@@ -405,7 +417,7 @@ mod tests {
                 assert!(entries.len() >= 2);
                 assert!(entries.iter().any(|e| e.path.display.ends_with("a.txt")));
             }
-            _ => panic!("expected Listed"),
+            _ => panic!("expected Listed for {format:?}"),
         }
 
         // extract
@@ -433,7 +445,7 @@ mod tests {
                 let found = find_file(&dest, "a.txt").expect("extracted a.txt");
                 assert_eq!(std::fs::read(found).expect("read extracted"), b"hello tuckvyn");
             }
-            _ => panic!("expected Extracted"),
+            _ => panic!("expected Extracted for {format:?}"),
         }
 
         // test
@@ -454,7 +466,7 @@ mod tests {
                 assert!(report.ok, "report failures: {:?}", report.failures);
                 assert!(report.entries_tested >= 2);
             }
-            _ => panic!("expected Tested"),
+            _ => panic!("expected Tested for {format:?}"),
         }
 
         let _ = std::fs::remove_dir_all(&dir);

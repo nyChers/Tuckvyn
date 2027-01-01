@@ -397,28 +397,27 @@ impl Read for QueueReader {
                 "codec input failed",
             ));
         }
-        if let Some(b) = state.buf.pop_front() {
-            buf[0] = b;
-            let mut filled = 1;
-            while filled < buf.len() {
-                match state.buf.pop_front() {
-                    Some(b) => {
-                        buf[filled] = b;
-                        filled += 1;
-                    }
-                    None => break,
-                }
-            }
-            return Ok(filled);
-        }
-        if state.closed {
-            Ok(0)
-        } else {
-            Err(io::Error::new(
+        // While the queue is still open, a read must be all-or-nothing: a
+        // short read followed by WouldBlock makes `read_exact`-based pull
+        // decoders (e.g. lz4_flex's frame decoder) lose the bytes they already
+        // consumed. Wait for the full requested buffer instead; once the
+        // producer calls `finish` the queue is closed and partial reads (and
+        // finally 0) are returned normally.
+        if !state.closed && state.buf.len() < buf.len() {
+            return Err(io::Error::new(
                 io::ErrorKind::WouldBlock,
                 "codec input is not available yet",
-            ))
+            ));
         }
+        if state.buf.is_empty() {
+            // Closed and drained.
+            return Ok(0);
+        }
+        let n = state.buf.len().min(buf.len());
+        for slot in buf.iter_mut().take(n) {
+            *slot = state.buf.pop_front().expect("length checked above");
+        }
+        Ok(n)
     }
 }
 

@@ -7,6 +7,12 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+publish = false
+
+[features]
+default = ["mode-hp"]
+mode-hp = ["tuckvyn-codec-suite/mode-hp"]
+mode-rust = ["tuckvyn-codec-suite/mode-rust"]
 
 [dependencies]
 tuckvyn-core.workspace = true
@@ -15,4 +21,5 @@ tuckvyn-codec.workspace = true
 [dev-dependencies]
 tuckvyn-codec-hp = { workspace = true, features = ["full"] }
 tuckvyn-codec-rust = { workspace = true, features = ["full"] }
+tuckvyn-codec-suite = { workspace = true, default-features = false }
 tuckvyn-codec-common = { workspace = true, features = ["lzma", "bzip2", "brotli", "lz4", "crypto", "checksum"] }

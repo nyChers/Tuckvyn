@@ -10,15 +10,28 @@ repository.workspace = true
 
 [features]
 default = []
-lzma = []
-bzip2 = []
-brotli = []
-lz4 = []
-crypto = []
-checksum = []
+lzma = ["dep:lzma-rust2"]
+bzip2 = ["dep:bzip2"]
+brotli = ["dep:brotli"]
+lz4 = ["dep:lz4_flex"]
+crypto = ["dep:aes", "dep:ctr", "dep:hmac", "dep:sha1", "dep:sha2", "dep:pbkdf2"]
+checksum = ["dep:crc32fast", "dep:adler2"]
 
 [dependencies]
 tuckvyn-codec.workspace = true
 tuckvyn-core.workspace = true
 thiserror.workspace = true
 zeroize.workspace = true
+
+lzma-rust2 = { version = "0.27.0", optional = true }
+bzip2 = { version = "0.6.1", optional = true }
+brotli = { version = "9.1.6", optional = true }
+lz4_flex = { version = "1.0.1", optional = true, features = ["frame"] }
+aes = { version = "0.9.4", optional = true }
+ctr = { version = "0.10.1", optional = true }
+hmac = { version = "0.13.0", optional = true }
+sha1 = { version = "0.11.0", optional = true }
+sha2 = { version = "0.11.3", optional = true }
+pbkdf2 = { version = "0.13.0", optional = true }
+crc32fast = { version = "1.5.6", optional = true }
+adler2 = { version = "2.0.1", optional = true }

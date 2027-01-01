@@ -1,4 +1,8 @@
 //! Tuckvyn codec suite: exactly one provider is linked into a product build.
+//!
+//! Build with the default feature `mode-hp` for the high-performance provider
+//! (libdeflate Deflate + C Zstd) or with `--no-default-features --features
+//! mode-rust` for the pure-Rust provider.
 
 #[cfg(all(feature = "mode-hp", feature = "mode-rust"))]
 compile_error!(
@@ -15,15 +19,36 @@ compile_error!(
 /// Contract consumed by `tuckvyn-app`: returns the single linked provider
 /// (`mode-hp` => HP provider, `mode-rust` => pure-Rust provider).
 pub fn provider() -> std::sync::Arc<dyn tuckvyn_codec::CodecProvider> {
-    todo!("implemented by the codec task")
+    #[cfg(feature = "mode-hp")]
+    {
+        std::sync::Arc::new(tuckvyn_codec_hp::HpCodec)
+    }
+    #[cfg(all(feature = "mode-rust", not(feature = "mode-hp")))]
+    {
+        std::sync::Arc::new(tuckvyn_codec_rust::RustCodec)
+    }
 }
 
 /// Capability table of the selected provider.
 pub fn caps() -> tuckvyn_codec::CodecCaps {
-    todo!("implemented by the codec task")
+    #[cfg(feature = "mode-hp")]
+    {
+        tuckvyn_codec_hp::provider().caps()
+    }
+    #[cfg(all(feature = "mode-rust", not(feature = "mode-hp")))]
+    {
+        tuckvyn_codec_rust::provider().caps()
+    }
 }
 
 /// Build variant of the selected provider.
 pub fn mode() -> tuckvyn_codec::CodecMode {
-    todo!("implemented by the codec task")
+    #[cfg(feature = "mode-hp")]
+    {
+        tuckvyn_codec::CodecMode::HighPerformance
+    }
+    #[cfg(all(feature = "mode-rust", not(feature = "mode-hp")))]
+    {
+        tuckvyn_codec::CodecMode::PureRust
+    }
 }

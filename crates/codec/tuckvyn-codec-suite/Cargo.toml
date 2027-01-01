@@ -16,5 +16,5 @@ mode-rust = ["dep:tuckvyn-codec-rust"]
 [dependencies]
 tuckvyn-codec.workspace = true
 tuckvyn-core.workspace = true
-tuckvyn-codec-hp = { workspace = true, optional = true, features = ["full"] }
-tuckvyn-codec-rust = { workspace = true, optional = true, features = ["full"] }
+tuckvyn-codec-hp = { workspace = true, optional = true, default-features = false, features = ["full"] }
+tuckvyn-codec-rust = { workspace = true, optional = true, default-features = false, features = ["full"] }

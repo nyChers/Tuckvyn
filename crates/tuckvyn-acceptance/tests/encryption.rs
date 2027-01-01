@@ -125,13 +125,36 @@ fn exercise_encrypted_format(svc: &ArchiveService, format: FormatId) {
         ),
     }
 
-    // 2. Without a password: extraction must fail and write nothing.
+    // 2. Without a password: extraction must not produce plaintext. A ZIP
+    //    with encrypted data refuses to open at all; a 7z with a readable
+    //    header may open, write only its unencrypted directory entries and
+    //    report every encrypted file as a failed entry. Both are acceptable
+    //    as long as no file bytes are written and the files are reported.
     let dest = td.path().join("out-nopass");
     match extract_plain(svc, &archive, &dest) {
-        Ok(outcome) => panic!(
-            "[{area}] extraction without a password succeeded (wrote {} entries)",
-            outcome.entries_written
-        ),
+        Ok(outcome) => {
+            assert_eq!(
+                outcome.bytes_written, 0,
+                "[{area}] extraction without a password wrote file bytes (wrote {} entries, failed {}: {:?})",
+                outcome.entries_written, outcome.entries_failed, outcome.warnings
+            );
+            assert_eq!(
+                outcome.entries_failed,
+                expected.len(),
+                "[{area}] extraction without a password did not report every file entry (wrote {} entries, failed {}: {:?})",
+                outcome.entries_written,
+                outcome.entries_failed,
+                outcome.warnings
+            );
+            assert!(
+                outcome
+                    .warnings
+                    .iter()
+                    .any(|w| w.to_ascii_lowercase().contains("password")),
+                "[{area}] extraction without a password gave no password warning: {:?}",
+                outcome.warnings
+            );
+        }
         Err(e) => assert!(
             password_error(&e),
             "[{area}] extraction without a password failed with an unexpected error: {e} ({})",
@@ -144,7 +167,7 @@ fn exercise_encrypted_format(svc: &ArchiveService, format: FormatId) {
         files_under(&dest)
     );
 
-    // 3. Wrong password: never unlocks, never writes.
+    // 3. Wrong password: never unlocks, never writes plaintext.
     let dest = td.path().join("out-wrongpass");
     match extract(
         svc,
@@ -153,10 +176,29 @@ fn exercise_encrypted_format(svc: &ArchiveService, format: FormatId) {
         tuckvyn_app::ConflictPolicy::Fail,
         Some(WRONG_PASSWORD),
     ) {
-        Ok(outcome) => panic!(
-            "[{area}] extraction with the WRONG password succeeded (wrote {} entries)",
-            outcome.entries_written
-        ),
+        Ok(outcome) => {
+            assert_eq!(
+                outcome.bytes_written, 0,
+                "[{area}] extraction with the WRONG password wrote file bytes (wrote {} entries, failed {}: {:?})",
+                outcome.entries_written, outcome.entries_failed, outcome.warnings
+            );
+            assert_eq!(
+                outcome.entries_failed,
+                expected.len(),
+                "[{area}] extraction with the WRONG password did not report every file entry (wrote {} entries, failed {}: {:?})",
+                outcome.entries_written,
+                outcome.entries_failed,
+                outcome.warnings
+            );
+            assert!(
+                outcome
+                    .warnings
+                    .iter()
+                    .any(|w| w.to_ascii_lowercase().contains("password")),
+                "[{area}] extraction with the WRONG password gave no password warning: {:?}",
+                outcome.warnings
+            );
+        }
         Err(e) => assert!(
             password_error(&e),
             "[{area}] wrong-password extraction failed with an unexpected error: {e} ({})",

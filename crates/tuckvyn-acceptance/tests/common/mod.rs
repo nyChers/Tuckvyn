@@ -361,6 +361,15 @@ pub fn collect_all_paths(root: &Path) -> Vec<String> {
     if !root.exists() {
         return out;
     }
+    // A destination that is a regular file has nothing beneath it. Callers
+    // also use this helper to assert "nothing was written", so treat a file
+    // root as empty instead of failing with NotADirectory.
+    if !fs::symlink_metadata(root)
+        .map(|m| m.is_dir())
+        .unwrap_or(false)
+    {
+        return out;
+    }
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
         let rd = fs::read_dir(&dir).expect("read_dir");

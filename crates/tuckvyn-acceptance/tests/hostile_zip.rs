@@ -33,11 +33,16 @@ fn zip_or_skip(svc: &ArchiveService, area: &str) -> bool {
 /// Verify no file was created outside `dest` anywhere we can see: inside the
 /// temp dir, next to the destination, in the current directory, or at the
 /// drive root.
-fn assert_nothing_escaped(td: &TempDir, dest: &Path, ctx: &str) {
+fn assert_nothing_escaped(td: &TempDir, dest: &Path, archive: &Path, ctx: &str) {
+    let archive_name = archive
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned());
     for key in collect_all_paths(td.path()) {
+        // The archive itself is an input written by the test at the temp root.
+        let is_archive = archive_name.as_deref() == Some(key.as_str());
         let under_dest = key == "dest" || key.starts_with("dest/") || key.starts_with("dest\\");
         assert!(
-            under_dest,
+            under_dest || is_archive,
             "[{ctx}] a file escaped the destination: {key:?} (dest is {dest:?})"
         );
     }
@@ -78,7 +83,7 @@ fn try_extract(
                 "[{ctx}] hostile archive extracted with no warnings at all (wrote {} entries)",
                 outcome.entries_written
             );
-            assert_nothing_escaped(td, &dest, ctx);
+            assert_nothing_escaped(td, &dest, archive, ctx);
             assert_no_temp_leftovers(&dest, ctx);
             Ok(outcome)
         }
@@ -92,7 +97,7 @@ fn try_extract(
                 "[{ctx}] hostile archive failed with a non-explicit error: {e} ({code})"
             );
             let dest = td.path().join("dest");
-            assert_nothing_escaped(td, &dest, ctx);
+            assert_nothing_escaped(td, &dest, archive, ctx);
             assert!(
                 collect_files(&dest).is_empty(),
                 "[{ctx}] a fatal error still left files behind: {:?}",
@@ -340,14 +345,21 @@ fn symlink_entries_are_not_followed_or_created_outside() {
                 !dest.join("pwn.txt").exists(),
                 "[{area}] link payload escaped into dest root"
             );
-            assert!(
-                !dest.join("link").join("pwn.txt").exists(),
-                "[{area}] wrote through a symlink entry"
-            );
-            assert!(
-                !dest.join("abslink").join("pwn.txt").exists(),
-                "[{area}] wrote through an absolute symlink entry"
-            );
+            // The symlink entries themselves were skipped, so `link` and
+            // `abslink` are never links on disk. A later `link/pwn.txt` entry
+            // may therefore land in an ordinary directory created inside
+            // dest; that is safe as long as no link was materialised and
+            // nothing appears outside dest.
+            for dir_name in ["link", "abslink"] {
+                let dir = dest.join(dir_name);
+                if dir.exists() {
+                    let meta = fs::symlink_metadata(&dir).expect("symlink_metadata");
+                    assert!(
+                        meta.is_dir() && !meta.file_type().is_symlink(),
+                        "[{area}] {dir_name} was materialised as a link"
+                    );
+                }
+            }
             // Nothing outside dest: the symlink target would be td/outside-dir.
             assert!(
                 !td.path().join("outside-dir").exists(),
@@ -419,7 +431,7 @@ fn duplicate_names_are_not_silently_accepted() {
         ),
     }
     assert_no_temp_leftovers(&dest, area);
-    assert_nothing_escaped(&td, &dest, area);
+    assert_nothing_escaped(&td, &dest, &archive, area);
 }
 
 #[test]

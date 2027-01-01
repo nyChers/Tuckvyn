@@ -329,9 +329,7 @@ fn python_tarfile_reads_our_tar_and_tar_gz() {
         }
         let td = tempfile::tempdir().expect("tempdir");
         let (src, expected) = fixture(&td, Content::Nested);
-        let archive = td
-            .path()
-            .join(format!("ours.{}", format.name().replace('.', "")));
+        let archive = td.path().join(format!("ours.{}", format.name()));
         create(&svc, &[src], &archive, format).expect("create tar");
         let outdir = td.path().join("python-out");
         run_python_script(
@@ -370,9 +368,7 @@ fn we_read_python_tarfile_output() {
                 (format!("frompython/{rest}"), v)
             })
             .collect();
-        let archive = td
-            .path()
-            .join(format!("theirs.{}", format.name().replace('.', "")));
+        let archive = td.path().join(format!("theirs.{}", format.name()));
         let mode = if matches!(format, FormatId::TarGz) {
             "w:gz"
         } else {
@@ -486,9 +482,7 @@ fn bsdtar_reads_our_archives_and_we_read_its() {
         }
         let td = tempfile::tempdir().expect("tempdir");
         let (src, expected) = fixture(&td, Content::Nested);
-        let archive = td
-            .path()
-            .join(format!("ours.{}", format.name().replace('.', "")));
+        let archive = td.path().join(format!("ours.{}", format.name()));
         create(&svc, &[src], &archive, format).expect("create");
         let listed = run_tool(&bsdtar, &["-tf", path_arg(&archive)]);
         assert!(
@@ -522,9 +516,7 @@ fn bsdtar_reads_our_archives_and_we_read_its() {
         let td = tempfile::tempdir().expect("tempdir");
         let (_src, expected) = fixture(&td, Content::Nested);
         let root = td.path().join("fixture");
-        let archive = td
-            .path()
-            .join(format!("theirs.{}", format.name().replace('.', "")));
+        let archive = td.path().join(format!("theirs.{}", format.name()));
         let mut args = create_args.clone();
         args.push(path_arg(&archive));
         args.push("-C");

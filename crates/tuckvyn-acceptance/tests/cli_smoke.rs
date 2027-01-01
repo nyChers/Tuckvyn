@@ -903,7 +903,14 @@ fn passwords_via_flag_stdin_env_and_never_printed() {
             !entries.is_empty(),
             "[{area}] encrypted archive listed no entries"
         );
+        let mut files_seen = 0usize;
         for e in entries {
+            // ZIP directory entries carry no data and are stored unencrypted;
+            // only file entries must carry the AES marker.
+            if e["kind"].as_str() != Some("file") {
+                continue;
+            }
+            files_seen += 1;
             assert!(
                 e["encrypted"].is_string(),
                 "[{area}] entry {e} listed without encryption marker"
@@ -917,6 +924,10 @@ fn passwords_via_flag_stdin_env_and_never_printed() {
                 "[{area}] entry {e} not marked AES"
             );
         }
+        assert!(
+            files_seen >= 1,
+            "[{area}] encrypted archive listed no file entries: {v}"
+        );
     } else {
         assert_eq!(
             out.status,

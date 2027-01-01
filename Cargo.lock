@@ -2968,9 +2968,6 @@ dependencies = [
 [[package]]
 name = "tuckvyn-testkit"
 version = "0.1.0-alpha.1"
-dependencies = [
- "tuckvyn-core",
-]
 
 [[package]]
 name = "twox-hash"

@@ -27,10 +27,20 @@ pub trait Encoder: Write + Read {
     fn finish(&mut self) -> Result<(), CodecError>;
 }
 
-/// A `Read` source yielding decompressed bytes. After EOF the caller MUST call
-/// [`Decoder::finish`] to validate checksums and stream trailers.
-pub trait Decoder: Read {
-    fn finish(self: Box<Self>) -> Result<(), CodecError>;
+/// A `Write` sink accepting compressed bytes and a `Read` source yielding
+/// decompressed bytes. Call [`Decoder::finish`] after the last compressed
+/// input byte; `finish` validates stream trailers and checksums, after which
+/// `Read` yields the remaining plaintext up to EOF.
+///
+/// Backends are push-pull transforms: write compressed bytes, then drain
+/// plaintext via `Read`. Before `finish`, a `Read` returning `Ok(0)` only means
+/// "no output available right now" (more input is needed), not EOF. The
+/// simplest pattern is `write_all(compressed)`, `finish()`, then `read_to_end`;
+/// streaming callers write a chunk, drain output with a fixed-size buffer, and
+/// repeat. On `finish` error (truncated stream, bad checksum, trailing garbage
+/// as defined by the format) the produced plaintext must not be committed.
+pub trait Decoder: Read + Write {
+    fn finish(&mut self) -> Result<(), CodecError>;
 }
 
 /// Boxed encoder returned by provider constructors.

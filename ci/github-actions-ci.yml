@@ -1,5 +1,10 @@
 # CI workflow template. Copy to .github/workflows/ci.yml in a repository where
 # the pushing token has the `workflow` scope (or add the file through the GitHub UI).
+#
+# Two codec variants exist and are mutually exclusive at compile time:
+#   * hp   (default features): libdeflate + zstd C backends
+#   * rust (--no-default-features --features mode-rust): pure-Rust backends
+# Never use `--all-features`; always select one variant explicitly.
 
 name: CI
 
@@ -10,32 +15,94 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  test:
-    name: ${{ matrix.os }} / ${{ matrix.mode }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
-        mode: [hp, rust]
-    runs-on: ${{ matrix.os }}
+  lint:
+    name: fmt + clippy
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - name: fmt
-        if: matrix.mode == 'hp' && matrix.os == 'ubuntu-latest'
+      - name: cargo fmt
         run: cargo fmt --all -- --check
-      - name: test
-        if: matrix.mode == 'hp'
-        run: cargo test --workspace
+      - name: clippy hp (all targets, warnings denied)
+        run: cargo clippy --workspace --all-targets -- -D warnings
       - name: clippy core contracts
-        if: matrix.mode == 'hp'
         run: cargo clippy -p tuckvyn-core -p tuckvyn-codec --all-targets -- -D warnings
+
+  build-and-test:
+    name: ${{ matrix.os }} / hp
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: build CLI (hp)
+        run: cargo build -p tuckvyn-cli
+      - name: unit + integration tests (hp)
+        run: cargo test --workspace
+      - name: acceptance suites (hp, serial, external tools enabled)
+        # GitHub runners ship Python 3 and bsdtar (Windows tar.exe / macOS tar);
+        # the interop tests skip with a SKIP[...] line when a tool is missing.
+        # The CLI binary is discovered at target/debug/tuckvyn[.exe] (built above).
+        run: cargo test -p tuckvyn-acceptance -- --nocapture --test-threads=1
+      - name: hostile zip / corruption / CLI smoke suites
+        run: cargo test -p tuckvyn-acceptance --test hostile_zip --test corrupt_and_truncated --test cli_smoke
+
+  pure-rust-variant:
+    name: ${{ matrix.os }} / rust
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       - name: check pure-rust variant
         run: cargo check --workspace --no-default-features --features mode-rust
-      # No `--all-features` anywhere: mode-hp and mode-rust are mutually exclusive.
       - name: core+codec API in pure-rust variant
         run: cargo check -p tuckvyn-core -p tuckvyn-codec --no-default-features
+      - name: build CLI (rust)
+        run: cargo build -p tuckvyn-cli --no-default-features --features mode-rust
+      - name: tests in pure-rust variant
+        run: cargo test --workspace --no-default-features --features mode-rust
+      - name: dual-variant contract suite (rust)
+        run: cargo test -p tuckvyn-acceptance --test dual_variant -- --nocapture --test-threads=1
+
+  acceptance-scripts:
+    name: acceptance scripts (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: interop acceptance (both variants)
+        shell: pwsh
+        run: ./scripts/interop-acceptance.ps1 -Mode all
+      - name: upload acceptance logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-logs
+          path: target/acceptance/
+      - name: performance baseline (small, smoke of the harness)
+        shell: pwsh
+        run: ./scripts/bench.ps1 -SizeMB 16 -Iterations 1 -Mode hp
+      - name: upload bench results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-results
+          path: target/bench/bench-results.md

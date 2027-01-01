@@ -166,7 +166,13 @@ struct CbcCodec {
 }
 
 impl CbcCodec {
-    fn new(password: &[u8], iv: &[u8; 16], cycles_power: u8, salt: Option<&[u8]>, decrypting: bool) -> Result<Self, CodecError> {
+    fn new(
+        password: &[u8],
+        iv: &[u8; 16],
+        cycles_power: u8,
+        salt: Option<&[u8]>,
+        decrypting: bool,
+    ) -> Result<Self, CodecError> {
         let key = sevenz_key(password, cycles_power, salt)?;
         let cipher = aes::Aes256::new_from_slice(&key)
             .map_err(|_| CodecError::internal("AES-256 key length is fixed at 32 bytes"))?;
@@ -279,7 +285,11 @@ impl Encoder for CbcCodec {
 /// 7z AES key derivation: `SHA256(salt || password)` (or `SHA256(0u64)` when
 /// no salt is present) iterated `2^cycles` times in total. 7z pads the
 /// password to UTF-16LE before calling this; the caller supplies those bytes.
-fn sevenz_key(password: &[u8], cycles_power: u8, salt: Option<&[u8]>) -> Result<[u8; 32], CodecError> {
+fn sevenz_key(
+    password: &[u8],
+    cycles_power: u8,
+    salt: Option<&[u8]>,
+) -> Result<[u8; 32], CodecError> {
     if cycles_power > 30 {
         return Err(CodecError::Unsupported(
             "7z AES key derivation cycles power is too large (max 2^30 rounds)",
@@ -347,7 +357,11 @@ fn make_crc_table() -> [u32; 256] {
     for (i, entry) in table.iter_mut().enumerate() {
         let mut c = i as u32;
         for _ in 0..8 {
-            c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+            c = if c & 1 != 0 {
+                0xEDB8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
         }
         *entry = c;
     }
@@ -449,7 +463,7 @@ impl AesOps for AesOpsImpl {
             _ => {
                 return Err(CodecError::Unsupported(
                     "winzip AES KDF requires an AES encryption kind",
-                ))
+                ));
             }
         };
         let mut derived = [0u8; 66];

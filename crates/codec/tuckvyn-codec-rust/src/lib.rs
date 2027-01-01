@@ -19,8 +19,8 @@
 use std::io::{self, Read, Write};
 
 use tuckvyn_codec::{
-    CodecCaps, CodecDecoder, CodecEncoder, CodecError, CodecMode, CodecProvider,
-    DeflateLevel, ParallelOps, ProviderId,
+    CodecCaps, CodecDecoder, CodecEncoder, CodecError, CodecMode, CodecProvider, DeflateLevel,
+    ParallelOps, ProviderId,
 };
 
 fn map_io(e: io::Error) -> CodecError {
@@ -39,9 +39,9 @@ fn map_io(e: io::Error) -> CodecError {
 #[cfg(feature = "deflate")]
 mod deflate {
     use super::*;
+    use flate2::Compression;
     use flate2::read::DeflateDecoder as FlateReadDecoder;
     use flate2::write::DeflateEncoder;
-    use flate2::Compression;
 
     struct FlateEncoder(DeflateEncoder<Vec<u8>>);
 
@@ -70,15 +70,15 @@ mod deflate {
     }
 
     pub(super) fn decoder() -> Result<CodecDecoder, CodecError> {
-        Ok(Box::new(tuckvyn_codec_common::stream::BufferedDecoder::new(
-            Box::new(|input: &[u8]| {
+        Ok(Box::new(
+            tuckvyn_codec_common::stream::BufferedDecoder::new(Box::new(|input: &[u8]| {
                 let mut out = Vec::new();
                 FlateReadDecoder::new(input)
                     .read_to_end(&mut out)
                     .map_err(map_io)?;
                 Ok(out)
-            }),
-        )))
+            })),
+        ))
     }
 }
 
@@ -91,15 +91,15 @@ mod zstd_decode {
     use super::*;
 
     pub(super) fn decoder() -> Result<CodecDecoder, CodecError> {
-        Ok(Box::new(tuckvyn_codec_common::stream::BufferedDecoder::new(
-            Box::new(|input: &[u8]| {
+        Ok(Box::new(
+            tuckvyn_codec_common::stream::BufferedDecoder::new(Box::new(|input: &[u8]| {
                 let mut out = Vec::new();
                 let mut dec = ruzstd::decoding::StreamingDecoder::new(input)
                     .map_err(|e| CodecError::corrupt(format!("ruzstd: {e}")))?;
                 dec.read_to_end(&mut out).map_err(map_io)?;
                 Ok(out)
-            }),
-        )))
+            })),
+        ))
     }
 }
 
@@ -120,7 +120,8 @@ const BACKEND_BROTLI: &str = "brotli 9.1.6";
 #[cfg(feature = "lz4")]
 const BACKEND_LZ4: &str = "lz4_flex 1.0.1";
 #[cfg(feature = "crypto")]
-const BACKEND_CRYPTO: &str = "aes 0.9.4 / ctr 0.10.1 / hmac 0.13.0 / sha1 0.11.0 / sha2 0.11.3 / pbkdf2 0.13.0";
+const BACKEND_CRYPTO: &str =
+    "aes 0.9.4 / ctr 0.10.1 / hmac 0.13.0 / sha1 0.11.0 / sha2 0.11.3 / pbkdf2 0.13.0";
 #[cfg(feature = "crypto")]
 const BACKEND_CHECKSUM: &str = "crc32fast 1.5.6 / adler2 2.0.1";
 

@@ -19,24 +19,24 @@
 #[allow(missing_docs)]
 pub mod stream;
 
+#[cfg(feature = "brotli")]
+mod brotli;
+#[cfg(feature = "bzip2")]
+mod bzip2;
 #[cfg(feature = "checksum")]
 mod checksum;
 #[cfg(feature = "crypto")]
 mod crypto;
-#[cfg(feature = "lzma")]
-mod lzma;
-#[cfg(feature = "bzip2")]
-mod bzip2;
-#[cfg(feature = "brotli")]
-mod brotli;
 #[cfg(feature = "lz4")]
 mod lz4_codec;
+#[cfg(feature = "lzma")]
+mod lzma;
 
 pub use tuckvyn_codec;
 
 use tuckvyn_codec::{
     AesOps, ChecksumOps, CodecCaps, CodecDecoder, CodecEncoder, CodecError, Lzma2Opts, Lzma2Props,
-    ZipCryptoOps, XzOpts,
+    XzOpts, ZipCryptoOps,
 };
 
 // ----------------------------------------------------------------------------

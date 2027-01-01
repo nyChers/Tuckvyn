@@ -273,9 +273,7 @@ pub struct BufferedDecoder {
 }
 
 impl BufferedDecoder {
-    pub fn new(
-        finish_fn: Box<dyn FnOnce(&[u8]) -> Result<Vec<u8>, CodecError>>,
-    ) -> Self {
+    pub fn new(finish_fn: Box<dyn FnOnce(&[u8]) -> Result<Vec<u8>, CodecError>>) -> Self {
         Self {
             input: Vec::new(),
             out: VecDeque::new(),
@@ -420,4 +418,3 @@ impl Read for QueueReader {
         Ok(n)
     }
 }
-

@@ -4,9 +4,7 @@ use std::io::{self, Write};
 
 use tuckvyn_codec::{CodecDecoder, CodecEncoder, CodecError};
 
-use crate::stream::{
-    io_to_codec, FinishInto, OutputBuf, PushEncoder, SinkDecoder, SinkFinish,
-};
+use crate::stream::{FinishInto, OutputBuf, PushEncoder, SinkDecoder, SinkFinish, io_to_codec};
 
 struct BzEncodeSink(bzip2::write::BzEncoder<Vec<u8>>);
 
@@ -22,7 +20,9 @@ impl Write for BzEncodeSink {
 
 impl FinishInto for BzEncodeSink {
     fn finish_into(self) -> Result<Vec<u8>, CodecError> {
-        self.0.finish().map_err(|e| CodecError::internal(format!("bzip2 encoder: {e}")))
+        self.0
+            .finish()
+            .map_err(|e| CodecError::internal(format!("bzip2 encoder: {e}")))
     }
 }
 

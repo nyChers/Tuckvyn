@@ -71,7 +71,11 @@ mod deflate {
 
     pub(super) fn decompress_capped(data: &[u8], max_len: usize) -> Result<Vec<u8>, CodecError> {
         let mut decompressor = libdeflater::Decompressor::new();
-        let mut cap = data.len().saturating_mul(4).max(64 * 1024).min(max_len.max(1));
+        let mut cap = data
+            .len()
+            .saturating_mul(4)
+            .max(64 * 1024)
+            .min(max_len.max(1));
         loop {
             let mut out = vec![0u8; cap];
             match decompressor.deflate_decompress(data, &mut out) {
@@ -274,7 +278,6 @@ mod zstd_codec {
         )))
     }
 
-
     struct ZstdDecoder {
         sink: zstd::stream::write::Decoder<'static, SharedOut>,
         out: SharedOut,
@@ -359,8 +362,7 @@ mod zstd_codec {
 
     pub(super) fn compress(data: &[u8], level: i32, threads: u32) -> Result<Vec<u8>, CodecError> {
         if threads <= 1 {
-            zstd::bulk::compress(data, level)
-                .map_err(|e| CodecError::Io(e))
+            zstd::bulk::compress(data, level).map_err(|e| CodecError::Io(e))
         } else {
             let mut enc = zstd::stream::write::Encoder::new(Vec::new(), level)
                 .map_err(|e| CodecError::internal(format!("zstd encoder init: {e}")))?;
@@ -422,7 +424,7 @@ impl ParallelOps for HpParallel {
         #[cfg(feature = "lzma")]
         {
             use lzma_rust2::{XzOptions, XzWriter, XzWriterMt};
-            let options = XzOptions::with_preset(preset);
+            let mut options = XzOptions::with_preset(preset);
             if threads <= 1 {
                 let mut w = XzWriter::new(Vec::new(), options)
                     .map_err(|e| CodecError::internal(format!("xz encoder init: {e:?}")))?;
@@ -431,6 +433,10 @@ impl ParallelOps for HpParallel {
                 w.finish()
                     .map_err(|e| CodecError::internal(format!("xz encoder: {e:?}")))
             } else {
+                // The multi-threaded writer splits the stream into independent
+                // blocks, so it requires an explicit block size. 4 MiB matches
+                // the common xz default for parallel compression.
+                options.set_block_size(std::num::NonZeroU64::new(4 * 1024 * 1024));
                 let mut w = XzWriterMt::new(Vec::new(), options, threads)
                     .map_err(|e| CodecError::internal(format!("xz encoder init: {e:?}")))?;
                 w.write_all(data)
@@ -464,7 +470,8 @@ const BACKEND_BROTLI: &str = "brotli 9.1.6";
 #[cfg(feature = "lz4")]
 const BACKEND_LZ4: &str = "lz4_flex 1.0.1";
 #[cfg(feature = "crypto")]
-const BACKEND_CRYPTO: &str = "aes 0.9.4 / ctr 0.10.1 / hmac 0.13.0 / sha1 0.11.0 / sha2 0.11.3 / pbkdf2 0.13.0";
+const BACKEND_CRYPTO: &str =
+    "aes 0.9.4 / ctr 0.10.1 / hmac 0.13.0 / sha1 0.11.0 / sha2 0.11.3 / pbkdf2 0.13.0";
 #[cfg(feature = "crypto")]
 const BACKEND_CHECKSUM: &str = "crc32fast 1.5.6 / adler2 2.0.1";
 
@@ -529,8 +536,7 @@ impl CodecProvider for HpCodec {
             caps.zstd_decode = true;
             caps.zstd_encode = true;
         }
-        caps.parallel_encode =
-            cfg!(any(feature = "deflate", feature = "zstd", feature = "lzma"));
+        caps.parallel_encode = cfg!(any(feature = "deflate", feature = "zstd", feature = "lzma"));
         tuckvyn_codec_common::apply_common_caps(&mut caps);
         caps.backend_ids = BACKEND_IDS;
         caps

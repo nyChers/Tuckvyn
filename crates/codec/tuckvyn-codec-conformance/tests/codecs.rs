@@ -107,8 +107,8 @@ where
             }
             let label = format!("{label}/chunk{chunk}");
 
-            let mut enc = enc_factory()
-                .unwrap_or_else(|e| panic!("{label}: encoder construct: {e}"));
+            let mut enc =
+                enc_factory().unwrap_or_else(|e| panic!("{label}: encoder construct: {e}"));
             let mut comp = Vec::new();
             let chunks: Vec<&[u8]> = if data.is_empty() {
                 Vec::new()
@@ -127,8 +127,8 @@ where
             // than a single write_all (flush boundaries, block splitting), so
             // only the roundtrip is compared, never the compressed bytes.
 
-            let mut dec = dec_factory()
-                .unwrap_or_else(|e| panic!("{label}: decoder construct: {e}"));
+            let mut dec =
+                dec_factory().unwrap_or_else(|e| panic!("{label}: decoder construct: {e}"));
             let mut out = Vec::new();
             for c in comp.chunks(chunk) {
                 dec.write_all(c)
@@ -170,7 +170,10 @@ fn run_all(p: &dyn CodecProvider, label: &str) {
             );
         }
     } else {
-        assert_unsupported(p.deflate_encoder(DeflateLevel::NORMAL), &format!("{label}/deflate encode"));
+        assert_unsupported(
+            p.deflate_encoder(DeflateLevel::NORMAL),
+            &format!("{label}/deflate encode"),
+        );
         assert_unsupported(p.deflate_decoder(), &format!("{label}/deflate decode"));
     }
 
@@ -339,8 +342,16 @@ fn compressed_output_is_deterministic_across_runs() {
     // against non-deterministic header fields sneaking into plain streams).
     let p = tuckvyn_codec_hp::provider();
     let data = b"deterministic output check\n".repeat(50);
-    let a = encode_single(&|| p.deflate_encoder(DeflateLevel::NORMAL), &data, "det/deflate");
-    let b = encode_single(&|| p.deflate_encoder(DeflateLevel::NORMAL), &data, "det/deflate");
+    let a = encode_single(
+        &|| p.deflate_encoder(DeflateLevel::NORMAL),
+        &data,
+        "det/deflate",
+    );
+    let b = encode_single(
+        &|| p.deflate_encoder(DeflateLevel::NORMAL),
+        &data,
+        "det/deflate",
+    );
     assert_eq!(a, b);
     let a = encode_single(&|| p.xz_encoder(XzOpts::default()), &data, "det/xz");
     let b = encode_single(&|| p.xz_encoder(XzOpts::default()), &data, "det/xz");

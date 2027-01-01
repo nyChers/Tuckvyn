@@ -4,11 +4,16 @@
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 
-use lzma_rust2::{Action, Lzma2Options, Lzma2Stream, Lzma2Writer, Status, StreamResult, XzOptions, XzStream, XzWriter};
+use lzma_rust2::{
+    Action, Lzma2Options, Lzma2Stream, Lzma2Writer, Status, StreamResult, XzOptions, XzStream,
+    XzWriter,
+};
 
-use tuckvyn_codec::{CodecDecoder, CodecEncoder, CodecError, Decoder, Lzma2Opts, Lzma2Props, XzOpts};
+use tuckvyn_codec::{
+    CodecDecoder, CodecEncoder, CodecError, Decoder, Lzma2Opts, Lzma2Props, XzOpts,
+};
 
-use crate::stream::{pop_into, FinishInto, PushEncoder};
+use crate::stream::{FinishInto, PushEncoder, pop_into};
 
 fn map_err(e: std::io::Error) -> CodecError {
     CodecError::corrupt(format!("lzma: {e}"))
@@ -32,7 +37,9 @@ impl Write for Lzma2Sink {
 
 impl FinishInto for Lzma2Sink {
     fn finish_into(self) -> Result<Vec<u8>, CodecError> {
-        self.0.finish().map_err(|e| CodecError::internal(format!("lzma2 encoder: {e:?}")))
+        self.0
+            .finish()
+            .map_err(|e| CodecError::internal(format!("lzma2 encoder: {e:?}")))
     }
 }
 
@@ -50,7 +57,9 @@ impl Write for XzSink {
 
 impl FinishInto for XzSink {
     fn finish_into(self) -> Result<Vec<u8>, CodecError> {
-        self.0.finish().map_err(|e| CodecError::internal(format!("xz encoder: {e:?}")))
+        self.0
+            .finish()
+            .map_err(|e| CodecError::internal(format!("xz encoder: {e:?}")))
     }
 }
 

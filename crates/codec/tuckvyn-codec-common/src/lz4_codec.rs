@@ -59,7 +59,9 @@ fn lz4_block_decompress(input: &[u8]) -> Result<Vec<u8>, CodecError> {
 }
 
 pub(crate) fn lz4_block_decoder() -> Result<CodecDecoder, CodecError> {
-    Ok(Box::new(BufferedDecoder::new(Box::new(lz4_block_decompress))))
+    Ok(Box::new(BufferedDecoder::new(Box::new(
+        lz4_block_decompress,
+    ))))
 }
 
 // ----------------------------------------------------------------------------

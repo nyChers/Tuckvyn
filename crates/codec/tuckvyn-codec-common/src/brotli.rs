@@ -5,7 +5,7 @@ use std::io::{self, Read, Write};
 
 use tuckvyn_codec::{CodecDecoder, CodecEncoder, CodecError, Decoder};
 
-use crate::stream::{io_to_codec, pop_into, FinishInto, InputQueue, PushEncoder, QueueReader};
+use crate::stream::{FinishInto, InputQueue, PushEncoder, QueueReader, io_to_codec, pop_into};
 
 const WINDOW_BITS: u32 = 22;
 const BUFFER_SIZE: usize = 64 * 1024;

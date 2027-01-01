@@ -75,15 +75,13 @@ fn find_bsdtar() -> Option<PathBuf> {
             return Some(p);
         }
     }
-    let mut candidates = vec![PathBuf::from(r"D:\miniforge3\Library\bin\bsdtar.exe")];
-    candidates.push(PathBuf::from("bsdtar"));
-    candidates.push(PathBuf::from("tar"));
-    for p in candidates {
-        if (p.exists() || p.components().count() == 1) && probe_bsdtar(&p) {
-            return Some(p);
-        }
-    }
-    None
+    [
+        PathBuf::from(r"D:\miniforge3\Library\bin\bsdtar.exe"),
+        PathBuf::from("bsdtar"),
+        PathBuf::from("tar"),
+    ]
+    .into_iter()
+    .find(|p| (p.exists() || p.components().count() == 1) && probe_bsdtar(p))
 }
 
 fn path_arg(p: &Path) -> &str {

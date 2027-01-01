@@ -56,7 +56,9 @@ jobs:
       - name: acceptance suites (hp, serial, external tools enabled)
         # GitHub runners ship Python 3 and bsdtar (Windows tar.exe / macOS tar);
         # the interop tests skip with a SKIP[...] line when a tool is missing.
-        # The CLI binary is discovered at target/debug/tuckvyn[.exe] (built above).
+        # The CLI binary is built by the suite itself for the variant under test
+        # (target/cli-hp or target/cli-rust); the build above still validates that
+        # the plain CLI target compiles.
         run: cargo test -p tuckvyn-acceptance -- --nocapture --test-threads=1
       - name: hostile zip / corruption / CLI smoke suites
         run: cargo test -p tuckvyn-acceptance --test hostile_zip --test corrupt_and_truncated --test cli_smoke

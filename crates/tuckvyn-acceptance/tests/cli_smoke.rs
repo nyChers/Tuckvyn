@@ -14,15 +14,6 @@ use std::fs;
 use std::path::Path;
 
 use common::*;
-use tuckvyn_app::codec_mode;
-
-fn expected_cli_mode() -> &'static str {
-    match codec_mode().name() {
-        "HighPerformance" => "hp",
-        "PureRust" => "rust",
-        other => panic!("unexpected codec mode name {other:?}"),
-    }
-}
 
 /// Skip when the CLI binary cannot even report its version (i.e. the
 /// workspace was not built far enough). After A/B/C land this never skips.

@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 
 use tuckvyn_app::{
     ArchiveService, CancelToken, ConflictPolicy, CreateRequest, ExtractOutcome, ExtractRequest,
@@ -440,36 +441,102 @@ fn exe_name(stem: &str) -> String {
     }
 }
 
-/// Locate the `tuckvyn` CLI binary. `TUCKVYN_CLI_BIN` overrides discovery;
-/// otherwise `<target>/debug/tuckvyn[.exe]` is used and, when missing, built
-/// from the workspace (`cargo build -p tuckvyn-cli`, default feature set).
+/// Name the CLI reports in `version --json` for the codec variant linked into
+/// this test binary (`hp` or `rust`).
+pub fn expected_cli_mode() -> &'static str {
+    match tuckvyn_app::codec_mode().name() {
+        "HighPerformance" => "hp",
+        "PureRust" => "rust",
+        other => panic!("unexpected codec mode name {other:?}"),
+    }
+}
+
+/// True when `bin` runs `version --json` successfully and reports `mode`.
+fn cli_reports_mode(bin: &Path, mode: &str) -> bool {
+    let Ok(output) = Command::new(bin)
+        .args(["version", "--json"])
+        .env_remove("TUCKUYN_PASSWORD")
+        .env_remove("TUCKVYN_PASSWORD")
+        .output()
+    else {
+        return false;
+    };
+    if !output.status.success() {
+        return false;
+    }
+    serde_json::from_slice::<serde_json::Value>(&output.stdout)
+        .ok()
+        .and_then(|v| v.get("mode").and_then(|m| m.as_str()).map(|m| m == mode))
+        .unwrap_or(false)
+}
+
+/// Build (or refresh) the CLI for the codec variant linked into this test
+/// binary in a target directory of its own, then verify that it reports the
+/// expected mode.
+///
+/// A private `CARGO_TARGET_DIR` (`<target>/cli-<mode>`) keeps the CLI build out
+/// of the workspace's feature-unified graph (one package cannot be compiled with
+/// both `mode-hp` and `mode-rust` at once) and out of the outer `cargo test`
+/// target-directory lock. Concurrent test processes invoking cargo on the same
+/// directory serialize on cargo's own build lock, and a build with an
+/// up-to-date directory is a no-op, so this step is idempotent.
+fn build_cli_for_variant(mode: &str) -> PathBuf {
+    let cli_target = target_dir().join(format!("cli-{mode}"));
+    let bin = cli_target.join("debug").join(exe_name("tuckvyn"));
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let mut cmd = Command::new(cargo);
+    cmd.arg("build").arg("-p").arg("tuckvyn-cli");
+    if mode == "rust" {
+        cmd.args(["--no-default-features", "--features", "mode-rust"]);
+    }
+    let output = cmd
+        .current_dir(workspace_root())
+        .env("CARGO_TARGET_DIR", &cli_target)
+        .output()
+        .expect("spawn cargo build -p tuckvyn-cli");
+    assert!(
+        output.status.success(),
+        "cargo build -p tuckvyn-cli ({mode} variant) failed; needed to run the CLI acceptance tests\n\
+         --- stdout ---\n{}\n--- stderr ---\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        bin.exists(),
+        "CLI binary not found at {} after building the {mode} variant",
+        bin.display()
+    );
+    assert!(
+        cli_reports_mode(&bin, mode),
+        "CLI at {} was built for the {mode} variant but `version --json` does not report mode {mode:?}",
+        bin.display()
+    );
+    bin
+}
+
+/// Locate the `tuckvyn` CLI binary.
+///
+/// `TUCKVYN_CLI_BIN` overrides discovery and is used as given; the caller is
+/// responsible for pointing it at a binary of the matching variant.
+///
+/// Otherwise the suite needs a CLI of the same codec variant as the compiled
+/// test binary (`tuckvyn_app::codec_mode()`). The CLI is (re)built with the
+/// matching feature set into a variant-private target directory and its
+/// `version --json` report is checked against the expected mode: `hp` uses the
+/// default features, `rust` uses `--no-default-features --features mode-rust`.
+/// The shared `<target>/debug/tuckvyn[.exe]` is deliberately not consulted: it
+/// is a plain build of whatever feature set was compiled last (cargo test does
+/// not rebuild it) and may belong to the other variant.
 pub fn cli_bin() -> PathBuf {
     if let Some(p) = std::env::var_os("TUCKVYN_CLI_BIN") {
         let p = PathBuf::from(p);
         assert!(p.exists(), "TUCKVYN_CLI_BIN={} does not exist", p.display());
         return p;
     }
-    let bin = target_dir().join("debug").join(exe_name("tuckvyn"));
-    if bin.exists() {
-        return bin;
-    }
-    let status = Command::new("cargo")
-        .arg("build")
-        .arg("-p")
-        .arg("tuckvyn-cli")
-        .current_dir(workspace_root())
-        .status()
-        .expect("spawn cargo build -p tuckvyn-cli");
-    assert!(
-        status.success(),
-        "cargo build -p tuckvyn-cli failed (needed for the CLI acceptance tests)"
-    );
-    assert!(
-        bin.exists(),
-        "CLI binary not found at {} after build",
-        bin.display()
-    );
-    bin
+    static RESOLVED: OnceLock<PathBuf> = OnceLock::new();
+    RESOLVED
+        .get_or_init(|| build_cli_for_variant(expected_cli_mode()))
+        .clone()
 }
 
 /// A fresh `Command` for the CLI with `TUCKUYN_PASSWORD`/`TUCKVYN_PASSWORD`

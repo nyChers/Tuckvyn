@@ -528,3 +528,66 @@ pub fn run_cli_json(args: &[&str], stdin: Option<&str>) -> (CliOutput, serde_jso
     });
     (out, value)
 }
+
+// ---------------------------------------------------------------------------
+// Capability gating and reporting
+// ---------------------------------------------------------------------------
+
+/// Record a skipped check in a machine-greppable form. Skipped checks are
+/// listed verbatim in `docs/v0.1-test-report.md`; a skip is never a pass.
+pub fn skip(area: &str, reason: &str) {
+    eprintln!("SKIP[{area}]: {reason}");
+}
+
+/// Capabilities of `format`, or `None` (after recording a SKIP) when this build
+/// does not register it or lacks the requested direction.
+pub fn caps_or_skip(
+    area: &str,
+    svc: &ArchiveService,
+    format: FormatId,
+    need_write: bool,
+) -> Option<FormatCapabilities> {
+    let caps = format_caps(svc, format);
+    match caps {
+        None => {
+            skip(
+                area,
+                &format!("format {} is not registered in this build", format.name()),
+            );
+            None
+        }
+        Some(c) if !c.can_read => {
+            skip(
+                area,
+                &format!("format {} is not readable in this build", format.name()),
+            );
+            None
+        }
+        Some(c) if need_write && !c.can_write => {
+            skip(
+                area,
+                &format!("format {} is read-only in this build", format.name()),
+            );
+            None
+        }
+        Some(c) => Some(c),
+    }
+}
+
+/// True when the format is a single-stream format (one synthesized entry, the
+/// source must be a single file).
+pub fn is_stream_format(format: FormatId) -> bool {
+    matches!(
+        format,
+        FormatId::Gz | FormatId::Bz2 | FormatId::Xz | FormatId::Zstd
+    )
+}
+
+/// Formats exercised by the round-trip matrix, in reporting order.
+pub const MATRIX_FORMATS: [FormatId; 5] = [
+    FormatId::Zip,
+    FormatId::SevenZ,
+    FormatId::Tar,
+    FormatId::TarGz,
+    FormatId::Gz,
+];

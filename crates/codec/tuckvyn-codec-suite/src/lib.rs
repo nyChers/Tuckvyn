@@ -14,7 +14,7 @@ compile_error!(
 ///
 /// Contract consumed by `tuckvyn-app`: returns the single linked provider
 /// (`mode-hp` => HP provider, `mode-rust` => pure-Rust provider).
-pub fn provider() -> &'static dyn tuckvyn_codec::CodecProvider {
+pub fn provider() -> std::sync::Arc<dyn tuckvyn_codec::CodecProvider> {
     todo!("implemented by the codec task")
 }
 

@@ -263,7 +263,7 @@ impl Default for ArchiveService {
 }
 
 /// The codec provider selected for this build (mode-hp or mode-rust).
-pub fn codec_provider() -> &'static dyn CodecProvider {
+pub fn codec_provider() -> Arc<dyn CodecProvider> {
     tuckvyn_codec_suite::provider()
 }
 

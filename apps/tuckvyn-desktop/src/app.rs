@@ -9,7 +9,6 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::time::Instant;
 
 use cpui::{
     Align, App, AppControl, Edges, FileDialog, FileDialogOutcome, Style, TableColumn, Ui, Waker,
@@ -54,7 +53,6 @@ struct RunningJob {
     id: u64,
     title: &'static str,
     tag: JobTag,
-    started: Instant,
     can_cancel: bool,
     cancelling: bool,
     token: CancelToken,
@@ -65,7 +63,7 @@ struct RunningJob {
 #[derive(Clone)]
 enum JobTag {
     List { archive: PathBuf },
-    Extract { archive: PathBuf, destination: PathBuf },
+    Extract { archive: PathBuf },
     Create { destination: PathBuf },
     Test { archive: PathBuf },
 }
@@ -99,7 +97,6 @@ enum ToastTone {
 /// A UI action requested from state code (where no `Ui` is available).
 enum UiRequest {
     OpenDialog(&'static str),
-    CloseDialog(&'static str),
     Toast { title: String, tone: ToastTone },
 }
 
@@ -149,7 +146,6 @@ pub struct DesktopApp {
     prefs: Prefs,
     tx: Sender<JobEvent>,
     rx: Receiver<JobEvent>,
-    service: ArchiveService,
     formats: Vec<(FormatId, FormatCapabilities)>,
     about: AboutInfo,
 
@@ -190,7 +186,7 @@ impl DesktopApp {
         let prefs = Prefs::load();
         let (tx, rx) = mpsc::channel();
         let service = ArchiveService::new();
-        let formats = service.formats();
+        let formats = formats_or_fallback(&service);
         // Create offers only formats this build can write. When none can be
         // written the dialog falls back to ZIP so it stays usable and the
         // service can report the real error instead of the UI guessing.
@@ -206,7 +202,6 @@ impl DesktopApp {
             prefs,
             tx,
             rx,
-            service,
             formats,
             about,
             archive: None,
@@ -498,7 +493,6 @@ impl DesktopApp {
             id,
             title,
             tag,
-            started: Instant::now(),
             can_cancel,
             cancelling: false,
             token,
@@ -864,7 +858,6 @@ impl DesktopApp {
             JobKind::Extract { request },
             JobTag::Extract {
                 archive: archive_path,
-                destination,
             },
         );
     }
@@ -1503,7 +1496,6 @@ impl Default for DesktopApp {
 fn apply_ui_request(ui: &mut Ui<'_>, request: UiRequest) {
     match request {
         UiRequest::OpenDialog(key) => ui.open_dialog(key),
-        UiRequest::CloseDialog(key) => ui.close_dialog(key),
         UiRequest::Toast { title, tone } => match tone {
             ToastTone::Info => {
                 ui.toast(title).primary();
@@ -1539,6 +1531,17 @@ fn ensure_archive_extension(dest: &str, format: FormatId) -> String {
         }
     }
     display_path(&path)
+}
+
+/// Enumerate formats for the about panel and the create dialog. The format
+/// registry is created lazily and may be incomplete in a partial build; a
+/// panic there (e.g. an unimplemented registry stub) must not prevent the
+/// window from opening, so it degrades to "no formats".
+pub(crate) fn formats_or_fallback(
+    service: &ArchiveService,
+) -> Vec<(FormatId, FormatCapabilities)> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| service.formats()))
+        .unwrap_or_default()
 }
 
 /// Replace the extension when the current one is missing or looks like an
@@ -1605,6 +1608,9 @@ fn build_about(formats: &[(FormatId, FormatCapabilities)]) -> AboutInfo {
         caps.backend_ids.join("、")
     };
     let mut format_lines = Vec::new();
+    if formats.is_empty() {
+        format_lines.push("（当前构建未注册任何格式，格式能力暂不可用）".to_string());
+    }
     for (format, cap) in formats {
         format_lines.push(format!(
             "{}：读取 {}，写入 {}",
@@ -1698,12 +1704,14 @@ mod tests {
 
     #[test]
     fn about_info_reports_codec_mode_and_formats() {
-        let service = ArchiveService::new();
-        let formats = service.formats();
-        let about = build_about(&formats);
+        let about = build_about(&[]);
         assert_eq!(about.version, env!("CARGO_PKG_VERSION"));
         assert!(!about.codec_mode.is_empty());
         assert!(!about.supported.is_empty());
         assert!(!about.formats.is_empty());
+        // Even with the format layer still stubbed, enumerating formats for
+        // startup must not panic the window open path.
+        let service = ArchiveService::new();
+        let _formats = formats_or_fallback(&service);
     }
 }

@@ -158,7 +158,9 @@ impl ArchiveError {
     }
 
     pub fn corrupt(detail: impl Into<String>) -> Self {
-        Self::CorruptArchive { detail: detail.into() }
+        Self::CorruptArchive {
+            detail: detail.into(),
+        }
     }
 
     pub fn internal(detail: impl Into<String>) -> Self {
@@ -181,9 +183,14 @@ mod tests {
 
     #[test]
     fn codes_are_stable() {
-        assert_eq!(ArchiveError::WrongPassword.code().as_str(), "E_WRONG_PASSWORD");
         assert_eq!(
-            ArchiveError::Security(SecurityError::PathTraversal).code().as_str(),
+            ArchiveError::WrongPassword.code().as_str(),
+            "E_WRONG_PASSWORD"
+        );
+        assert_eq!(
+            ArchiveError::Security(SecurityError::PathTraversal)
+                .code()
+                .as_str(),
             "E_SECURITY_PATH_TRAVERSAL"
         );
         assert_eq!(

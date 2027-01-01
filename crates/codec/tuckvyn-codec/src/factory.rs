@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tuckvyn_core::{
-    ArchiveError, ArchiveReader, ArchiveWriter, CreateSpec, DecodeHint, FormatCapabilities, FormatId, ProbeScore,
-    SecretBytes,
+    ArchiveError, ArchiveReader, ArchiveWriter, CreateSpec, DecodeHint, FormatCapabilities,
+    FormatId, ProbeScore, SecretBytes,
 };
 
 use crate::codec::CodecProvider;

@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use crate::error::ArchiveError;
 use crate::model::{
-    ArchPath, CompressionLevel, CreateSpec, EncryptionSpec, EntryId, EntryKind, EntryMeta, FormatCapabilities,
-    FormatId, Method, ProbeScore, TimeStamp,
+    ArchPath, CompressionLevel, CreateSpec, EncryptionSpec, EntryId, EntryKind, EntryMeta,
+    FormatCapabilities, FormatId, Method, ProbeScore, TimeStamp,
 };
 use crate::secret::SecretBytes;
 

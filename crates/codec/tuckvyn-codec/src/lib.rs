@@ -27,12 +27,10 @@ mod factory;
 
 pub use caps::{CodecCaps, CodecMode, ProviderId};
 pub use codec::{
-    CodecDecoder, CodecEncoder, CodecProvider, Decoder, DeflateLevel, Encoder, Lzma2Opts, Lzma2Props, ParallelOps,
-    XzOpts,
+    CodecDecoder, CodecEncoder, CodecProvider, Decoder, DeflateLevel, Encoder, Lzma2Opts,
+    Lzma2Props, ParallelOps, XzOpts,
 };
-pub use crypto::{
-    AesOps, ChecksumOps, Crc32Hasher, HmacWriter, ZipCryptoOps, WinZipKeys,
-};
+pub use crypto::{AesOps, ChecksumOps, Crc32Hasher, HmacWriter, WinZipKeys, ZipCryptoOps};
 pub use error::CodecError;
 pub use factory::{CreateCtx, FormatFactory, OpenCtx};
 

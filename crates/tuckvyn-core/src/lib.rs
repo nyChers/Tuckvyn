@@ -14,4 +14,7 @@ mod traits;
 pub use error::{ArchiveError, ErrorCode, SecurityError};
 pub use model::*;
 pub use secret::SecretBytes;
-pub use traits::{AddSource, AddSpec, ArchiveReader, ArchiveWriter, CountingTestSink, EntryStream, TestSink, WriteSummary, Probe, FactoryCreate};
+pub use traits::{
+    AddSource, AddSpec, ArchiveReader, ArchiveWriter, CountingTestSink, EntryStream, FactoryCreate,
+    Probe, TestSink, WriteSummary,
+};

@@ -133,15 +133,28 @@ pub trait ChecksumOps: Send + Sync {
 pub struct UnsupportedOps;
 
 impl AesOps for UnsupportedOps {
-    fn winzip_kdf(&self, _kind: EncryptionKind, _password: &[u8], _salt: &[u8]) -> Result<WinZipKeys, CodecError> {
+    fn winzip_kdf(
+        &self,
+        _kind: EncryptionKind,
+        _password: &[u8],
+        _salt: &[u8],
+    ) -> Result<WinZipKeys, CodecError> {
         Err(CodecError::Unsupported("AES feature not compiled in"))
     }
 
-    fn winzip_ctr_encryptor(&self, _kind: EncryptionKind, _key: &[u8]) -> Result<CodecEncoder, CodecError> {
+    fn winzip_ctr_encryptor(
+        &self,
+        _kind: EncryptionKind,
+        _key: &[u8],
+    ) -> Result<CodecEncoder, CodecError> {
         Err(CodecError::Unsupported("AES feature not compiled in"))
     }
 
-    fn winzip_ctr_decryptor(&self, _kind: EncryptionKind, _key: &[u8]) -> Result<CodecDecoder, CodecError> {
+    fn winzip_ctr_decryptor(
+        &self,
+        _kind: EncryptionKind,
+        _key: &[u8],
+    ) -> Result<CodecDecoder, CodecError> {
         Err(CodecError::Unsupported("AES feature not compiled in"))
     }
 

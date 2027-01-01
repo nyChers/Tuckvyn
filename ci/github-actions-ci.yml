@@ -1,0 +1,41 @@
+# CI workflow template. Copy to .github/workflows/ci.yml in a repository where
+# the pushing token has the `workflow` scope (or add the file through the GitHub UI).
+
+name: CI
+
+on:
+  push:
+    branches: [main, dev, 'dev-impl-*', 'docs/*']
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / ${{ matrix.mode }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+        mode: [hp, rust]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: fmt
+        if: matrix.mode == 'hp' && matrix.os == 'ubuntu-latest'
+        run: cargo fmt --all -- --check
+      - name: test
+        if: matrix.mode == 'hp'
+        run: cargo test --workspace
+      - name: clippy core contracts
+        if: matrix.mode == 'hp'
+        run: cargo clippy -p tuckvyn-core -p tuckvyn-codec --all-targets -- -D warnings
+      - name: check pure-rust variant
+        run: cargo check --workspace --no-default-features --features mode-rust
+      # No `--all-features` anywhere: mode-hp and mode-rust are mutually exclusive.
+      - name: core+codec API in pure-rust variant
+        run: cargo check -p tuckvyn-core -p tuckvyn-codec --no-default-features

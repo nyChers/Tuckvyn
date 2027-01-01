@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use tuckvyn_core::{CompressionLevel, EncryptionKind};
 
 use crate::caps::{CodecCaps, CodecMode, ProviderId};
-use crate::crypto::{AesOps, ChecksumOps, UnsupportedOps, ZipCryptoOps, UNSUPPORTED_OPS};
+use crate::crypto::{AesOps, ChecksumOps, UNSUPPORTED_OPS, UnsupportedOps, ZipCryptoOps};
 use crate::error::CodecError;
 
 /// A `Write` sink producing compressed bytes. Call [`Encoder::finish`] to flush
@@ -106,12 +106,22 @@ pub trait ParallelOps: Send + Sync {
     }
 
     /// zstd compression with `threads` (0 = single-threaded).
-    fn zstd_compress(&self, _data: &[u8], _level: i32, _threads: u32) -> Result<Vec<u8>, CodecError> {
+    fn zstd_compress(
+        &self,
+        _data: &[u8],
+        _level: i32,
+        _threads: u32,
+    ) -> Result<Vec<u8>, CodecError> {
         Err(CodecError::Unsupported("parallel zstd"))
     }
 
     /// XZ compression with `threads` (0 = single-threaded).
-    fn xz_compress(&self, _data: &[u8], _preset: u32, _threads: u32) -> Result<Vec<u8>, CodecError> {
+    fn xz_compress(
+        &self,
+        _data: &[u8],
+        _preset: u32,
+        _threads: u32,
+    ) -> Result<Vec<u8>, CodecError> {
         Err(CodecError::Unsupported("parallel xz"))
     }
 }

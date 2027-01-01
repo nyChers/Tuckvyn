@@ -167,7 +167,11 @@ impl TimeStamp {
         } else if self.nanos == 0 {
             UNIX_EPOCH - Duration::new(self.secs.unsigned_abs(), 0)
         } else {
-            UNIX_EPOCH - Duration::new(self.secs.unsigned_abs().saturating_sub(1), 1_000_000_000 - self.nanos)
+            UNIX_EPOCH
+                - Duration::new(
+                    self.secs.unsigned_abs().saturating_sub(1),
+                    1_000_000_000 - self.nanos,
+                )
         }
     }
 }
@@ -266,6 +270,14 @@ pub enum FormatId {
     Zstd,
     SevenZ,
     Rar,
+    /// TAR container compressed with gzip (.tar.gz / .tgz).
+    TarGz,
+    /// TAR container compressed with bzip2 (.tar.bz2), read-only in v0.1.
+    TarBz2,
+    /// TAR container compressed with xz (.tar.xz), read-only in v0.1.
+    TarXz,
+    /// TAR container compressed with zstd (.tar.zst), read-only in v0.1.
+    TarZst,
 }
 
 impl FormatId {
@@ -278,6 +290,10 @@ impl FormatId {
         FormatId::Xz,
         FormatId::Zstd,
         FormatId::Rar,
+        FormatId::TarGz,
+        FormatId::TarBz2,
+        FormatId::TarXz,
+        FormatId::TarZst,
     ];
 
     /// Canonical lower-case name used in CLI, settings and architecture docs.
@@ -291,6 +307,10 @@ impl FormatId {
             Self::Zstd => "zst",
             Self::SevenZ => "7z",
             Self::Rar => "rar",
+            Self::TarGz => "tar.gz",
+            Self::TarBz2 => "tar.bz2",
+            Self::TarXz => "tar.xz",
+            Self::TarZst => "tar.zst",
         }
     }
 
@@ -304,6 +324,10 @@ impl FormatId {
             Self::Zstd => "Zstandard",
             Self::SevenZ => "7Z",
             Self::Rar => "RAR",
+            Self::TarGz => "TAR.GZ",
+            Self::TarBz2 => "TAR.BZ2",
+            Self::TarXz => "TAR.XZ",
+            Self::TarZst => "TAR.ZST",
         }
     }
 
@@ -312,12 +336,16 @@ impl FormatId {
         match self {
             Self::Zip => &["zip", "zipx"],
             Self::Tar => &["tar"],
-            Self::Gz => &["gz", "tgz"],
-            Self::Bz2 => &["bz2", "tbz", "tbz2"],
-            Self::Xz => &["xz", "txz"],
-            Self::Zstd => &["zst", "zstd", "tzst"],
+            Self::Gz => &["gz"],
+            Self::Bz2 => &["bz2"],
+            Self::Xz => &["xz"],
+            Self::Zstd => &["zst", "zstd"],
             Self::SevenZ => &["7z"],
             Self::Rar => &["rar"],
+            Self::TarGz => &["tar.gz", "tgz"],
+            Self::TarBz2 => &["tar.bz2", "tbz", "tbz2"],
+            Self::TarXz => &["tar.xz", "txz"],
+            Self::TarZst => &["tar.zst", "tzst"],
         }
     }
 
@@ -327,12 +355,16 @@ impl FormatId {
         match n.as_str() {
             "zip" | "zipx" => Some(Self::Zip),
             "tar" => Some(Self::Tar),
-            "gz" | "gzip" | "tgz" => Some(Self::Gz),
-            "bz2" | "bzip2" | "tbz" | "tbz2" => Some(Self::Bz2),
-            "xz" | "txz" => Some(Self::Xz),
-            "zst" | "zstd" | "tzst" => Some(Self::Zstd),
+            "gz" | "gzip" => Some(Self::Gz),
+            "bz2" | "bzip2" => Some(Self::Bz2),
+            "xz" => Some(Self::Xz),
+            "zst" | "zstd" => Some(Self::Zstd),
             "7z" | "sevenz" | "sevenzip" => Some(Self::SevenZ),
             "rar" => Some(Self::Rar),
+            "tar.gz" | "tgz" => Some(Self::TarGz),
+            "tar.bz2" | "tbz" | "tbz2" => Some(Self::TarBz2),
+            "tar.xz" | "txz" => Some(Self::TarXz),
+            "tar.zst" | "tzst" => Some(Self::TarZst),
             _ => None,
         }
     }
@@ -680,7 +712,10 @@ mod tests {
         let before = TimeStamp::new(-1_700_000_000, 500_000_000);
         assert_eq!(TimeStamp::from_system_time(before.to_system_time()), before);
         let sub_second = TimeStamp::new(-1, 200_000_000);
-        assert_eq!(TimeStamp::from_system_time(sub_second.to_system_time()), sub_second);
+        assert_eq!(
+            TimeStamp::from_system_time(sub_second.to_system_time()),
+            sub_second
+        );
         let whole = TimeStamp::new(-5, 0);
         assert_eq!(TimeStamp::from_system_time(whole.to_system_time()), whole);
     }

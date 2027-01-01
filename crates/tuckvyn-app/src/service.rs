@@ -1,0 +1,291 @@
+//! Headless application facade shared by the CLI and the desktop shell.
+//!
+//! Everything here is blocking and free of UI types: callers run a method on
+//! a worker thread, pass a [CancelToken] for cancellation and receive
+//! progress through a callback. Passwords are held in [SecretBytes] and are
+//! never logged.
+//!
+//! ## Contract (v0.1.0-alpha)
+//!
+//! - list_archive: probe + enumerate entries (metadata only, no payload
+//!   extraction). Stream-based formats (.gz, .bz2, .xz, .zst) report
+//!   a single synthesized entry named after the archive stem.
+//! - extract_archive: validate every entry name against the security rules,
+//!   write into a private staging area and commit entry by entry. Path
+//!   traversal, absolute paths, Windows device names, alternate data streams
+//!   and links are rejected with warnings (never followed or written).
+//! - create_archive: walk sources (files and directories, recursively;
+//!   symlinks are skipped with a warning), write to a temp file next to the
+//!   destination and atomically rename on success. Existing destination is
+//!   replaced only when overwrite is true, otherwise E_CONFLICT.
+//! - test_archive: read and verify every entry's checksum / authentication.
+//!   Per-entry failures are collected into TestReport, not returned as Err.
+//! - progress callbacks are advisory snapshots; phases are reported in
+//!   order. Errors carry stable ErrorCodes from tuckvyn-core.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use tuckvyn_codec::{CodecCaps, CodecMode, CodecProvider};
+use tuckvyn_core::{
+    ArchiveError, CompressionLevel, CreateSpec, EntryId, EntryMeta, FormatCapabilities, FormatId,
+    MethodChoice, SecretBytes, WriteSummary,
+};
+
+use crate::registry::FormatRegistry;
+
+/// Cooperative cancellation flag, cheap to clone.
+#[derive(Clone, Debug, Default)]
+pub struct CancelToken {
+    flag: Arc<AtomicBool>,
+}
+
+impl CancelToken {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn cancel(&self) {
+        self.flag.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.flag.load(Ordering::SeqCst)
+    }
+}
+
+/// Operation phase reported in [Progress].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Probing,
+    Listing,
+    Planning,
+    Extracting,
+    Reading,
+    Writing,
+    Verifying,
+    Committing,
+    Finalizing,
+}
+
+impl Phase {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Probing => "probing",
+            Self::Listing => "listing",
+            Self::Planning => "planning",
+            Self::Extracting => "extracting",
+            Self::Reading => "reading",
+            Self::Writing => "writing",
+            Self::Verifying => "verifying",
+            Self::Committing => "committing",
+            Self::Finalizing => "finalizing",
+        }
+    }
+}
+
+/// Advisory progress snapshot.
+#[derive(Clone, Debug, Default)]
+pub struct Progress {
+    pub phase: Option<Phase>,
+    pub entries_done: u64,
+    pub entries_total: Option<u64>,
+    pub bytes_done: u64,
+    pub bytes_total: Option<u64>,
+    pub current: Option<String>,
+}
+
+/// What to do when an extracted entry's target already exists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ConflictPolicy {
+    /// Fail the entry (default); existing files are never overwritten.
+    #[default]
+    Fail,
+    /// Replace existing files (atomic per-entry rename).
+    Overwrite,
+    /// Keep the existing file and write the new one as `name (2).ext`.
+    Rename,
+}
+
+/// Subset of entries to extract.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum ExtractEntries {
+    #[default]
+    All,
+    Only(Vec<EntryId>),
+}
+
+/// Request to extract an archive.
+#[derive(Clone, Debug)]
+pub struct ExtractRequest {
+    pub archive: PathBuf,
+    pub destination: PathBuf,
+    pub entries: ExtractEntries,
+    pub conflict: ConflictPolicy,
+    pub password: Option<SecretBytes>,
+}
+
+impl ExtractRequest {
+    pub fn all(archive: impl Into<PathBuf>, destination: impl Into<PathBuf>) -> Self {
+        Self {
+            archive: archive.into(),
+            destination: destination.into(),
+            entries: ExtractEntries::All,
+            conflict: ConflictPolicy::Fail,
+            password: None,
+        }
+    }
+}
+
+/// Result of a successful extraction (individual rejected entries are
+/// reported as warnings).
+#[derive(Clone, Debug, Default)]
+pub struct ExtractOutcome {
+    pub entries_written: usize,
+    pub bytes_written: u64,
+    /// Rejected/failed entries and non-fatal notes, human readable.
+    pub warnings: Vec<String>,
+}
+
+/// Request to create an archive.
+#[derive(Clone, Debug)]
+pub struct CreateRequest {
+    pub sources: Vec<PathBuf>,
+    pub destination: PathBuf,
+    pub format: FormatId,
+    pub method: MethodChoice,
+    pub level: CompressionLevel,
+    /// When set (non-empty), the archive is encrypted with the format's
+    /// default cipher (ZIP/7z: AES-256); formats without encryption reject it.
+    pub password: Option<SecretBytes>,
+    pub overwrite: bool,
+}
+
+impl CreateRequest {
+    pub fn new(sources: Vec<PathBuf>, destination: impl Into<PathBuf>, format: FormatId) -> Self {
+        Self {
+            sources,
+            destination: destination.into(),
+            format,
+            method: MethodChoice::Auto,
+            level: CompressionLevel::Normal,
+            password: None,
+            overwrite: false,
+        }
+    }
+}
+
+/// One failed entry in a [TestReport].
+#[derive(Clone, Debug)]
+pub struct TestFailure {
+    pub name: String,
+    /// Stable error code (E_CORRUPT_*, E_WRONG_PASSWORD, ...).
+    pub code: String,
+    pub message: String,
+}
+
+/// Result of verifying an archive.
+#[derive(Clone, Debug, Default)]
+pub struct TestReport {
+    pub ok: bool,
+    pub entries_tested: usize,
+    pub bytes_verified: u64,
+    pub failures: Vec<TestFailure>,
+    pub warnings: Vec<String>,
+}
+
+/// Headless service. Cheap to construct; holds only the format registry.
+pub struct ArchiveService {
+    registry: FormatRegistry,
+}
+
+impl ArchiveService {
+    pub fn new() -> Self {
+        Self {
+            registry: FormatRegistry::new(),
+        }
+    }
+
+    pub fn registry(&self) -> &FormatRegistry {
+        &self.registry
+    }
+
+    /// List archive entries. Stream formats return one synthesized entry.
+    pub fn list_archive(
+        &self,
+        archive: &Path,
+        password: Option<&SecretBytes>,
+    ) -> Result<Vec<EntryMeta>, ArchiveError> {
+        todo!()
+    }
+
+    /// Extract entries with the security pipeline.
+    pub fn extract_archive(
+        &self,
+        request: &ExtractRequest,
+        cancel: &CancelToken,
+        progress: &mut dyn FnMut(&Progress),
+    ) -> Result<ExtractOutcome, ArchiveError> {
+        todo!()
+    }
+
+    /// Create an archive atomically.
+    pub fn create_archive(
+        &self,
+        request: &CreateRequest,
+        cancel: &CancelToken,
+        progress: &mut dyn FnMut(&Progress),
+    ) -> Result<WriteSummary, ArchiveError> {
+        todo!()
+    }
+
+    /// Verify archive integrity and credentials.
+    pub fn test_archive(
+        &self,
+        archive: &Path,
+        password: Option<&SecretBytes>,
+        progress: &mut dyn FnMut(&Progress),
+    ) -> Result<TestReport, ArchiveError> {
+        todo!()
+    }
+
+    /// Formats supported by this build with their capabilities.
+    pub fn formats(&self) -> Vec<(FormatId, FormatCapabilities)> {
+        self.registry.formats()
+    }
+}
+
+impl Default for ArchiveService {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// The codec provider selected for this build (mode-hp or mode-rust).
+pub fn codec_provider() -> &'static dyn CodecProvider {
+    todo!("")
+}
+
+/// Capability table of the selected provider; the single source of truth for
+/// UI/CLI enablement.
+pub fn codec_caps() -> CodecCaps {
+    todo!("")
+}
+
+/// Build variant (HighPerformance or PureRust).
+pub fn codec_mode() -> CodecMode {
+    todo!("")
+}
+
+/// Build the CreateSpec described by request (used by tests and callers
+/// that need the low-level spec).
+pub fn create_spec_for(request: &CreateRequest) -> Result<CreateSpec, ArchiveError> {
+    crate::engine::create_spec_for(request)
+}
+
+// Keep the unused imports referenced until the engine module exists.
+#[allow(dead_code)]
+fn _contract_types(c: CreateSpec) -> CreateSpec {
+    c
+}

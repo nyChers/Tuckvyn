@@ -24,8 +24,8 @@
 //!   order. Errors carry stable ErrorCodes from tuckvyn-core.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use tuckvyn_codec::{CodecCaps, CodecMode, CodecProvider};
 use tuckvyn_core::{
@@ -146,6 +146,12 @@ pub struct ExtractOutcome {
     pub bytes_written: u64,
     /// Rejected/failed entries and non-fatal notes, human readable.
     pub warnings: Vec<String>,
+    /// Entries that could not be read or committed (already counted in
+    /// `warnings`). The extraction itself still succeeded.
+    pub entries_failed: usize,
+    /// Entries rejected by the security policy before any write (unsafe
+    /// names, links and special entries).
+    pub entries_skipped: usize,
 }
 
 /// Request to create an archive.
@@ -195,20 +201,22 @@ pub struct TestReport {
     pub warnings: Vec<String>,
 }
 
-/// Headless service. Cheap to construct; holds only the format registry.
+/// Headless service. Cheap to construct; the format registry is created
+/// lazily on first use.
 pub struct ArchiveService {
-    registry: FormatRegistry,
+    registry: OnceLock<FormatRegistry>,
 }
 
 impl ArchiveService {
     pub fn new() -> Self {
         Self {
-            registry: FormatRegistry::new(),
+            registry: OnceLock::new(),
         }
     }
 
+    /// The format registry, initialised on first access.
     pub fn registry(&self) -> &FormatRegistry {
-        &self.registry
+        self.registry.get_or_init(FormatRegistry::new)
     }
 
     /// List archive entries. Stream formats return one synthesized entry.
@@ -217,7 +225,7 @@ impl ArchiveService {
         archive: &Path,
         password: Option<&SecretBytes>,
     ) -> Result<Vec<EntryMeta>, ArchiveError> {
-        todo!()
+        crate::engine::list_archive(self.registry(), archive, password)
     }
 
     /// Extract entries with the security pipeline.
@@ -227,7 +235,7 @@ impl ArchiveService {
         cancel: &CancelToken,
         progress: &mut dyn FnMut(&Progress),
     ) -> Result<ExtractOutcome, ArchiveError> {
-        todo!()
+        crate::engine::extract_archive(self.registry(), request, cancel, progress)
     }
 
     /// Create an archive atomically.
@@ -237,7 +245,7 @@ impl ArchiveService {
         cancel: &CancelToken,
         progress: &mut dyn FnMut(&Progress),
     ) -> Result<WriteSummary, ArchiveError> {
-        todo!()
+        crate::engine::create_archive(self.registry(), request, cancel, progress)
     }
 
     /// Verify archive integrity and credentials.
@@ -247,12 +255,12 @@ impl ArchiveService {
         password: Option<&SecretBytes>,
         progress: &mut dyn FnMut(&Progress),
     ) -> Result<TestReport, ArchiveError> {
-        todo!()
+        crate::engine::test_archive(self.registry(), archive, password, progress)
     }
 
     /// Formats supported by this build with their capabilities.
     pub fn formats(&self) -> Vec<(FormatId, FormatCapabilities)> {
-        self.registry.formats()
+        crate::engine::formats(self.registry())
     }
 }
 
@@ -282,10 +290,4 @@ pub fn codec_mode() -> CodecMode {
 /// that need the low-level spec).
 pub fn create_spec_for(request: &CreateRequest) -> Result<CreateSpec, ArchiveError> {
     crate::engine::create_spec_for(request)
-}
-
-// Keep the unused imports referenced until the engine module exists.
-#[allow(dead_code)]
-fn _contract_types(c: CreateSpec) -> CreateSpec {
-    c
 }

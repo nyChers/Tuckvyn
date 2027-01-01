@@ -498,9 +498,17 @@ impl CliOutput {
 
 /// Run the CLI with args and optional stdin text, capturing output.
 pub fn run_cli(args: &[&str], stdin: Option<&str>) -> CliOutput {
+    run_cli_env(args, stdin, &[])
+}
+
+/// Like [`run_cli`], with extra environment variables set for the child only.
+pub fn run_cli_env(args: &[&str], stdin: Option<&str>, envs: &[(&str, &str)]) -> CliOutput {
     use std::io::Write;
     use std::process::Stdio;
     let mut cmd = cli(args);
+    for (key, value) in envs {
+        cmd.env(key, value);
+    }
     cmd.stdin(if stdin.is_some() {
         Stdio::piped()
     } else {

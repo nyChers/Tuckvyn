@@ -1035,6 +1035,79 @@ fn passwords_via_flag_stdin_env_and_never_printed() {
         assert_no_temp_leftovers(&dest, &format!("{area}/{label}"));
     }
 
+    // 7z data-encrypted archive (readable header): DEF-01 regression. A
+    // missing or wrong password must be fatal at extract time (exit 1 with
+    // the structured code) and must leave no file or subdirectory behind.
+    let sevenz = td.path().join("secret.7z");
+    let out = run_cli(
+        &[
+            "create",
+            path_arg(&src),
+            "-o",
+            path_arg(&sevenz),
+            "--password",
+            PASSWORD,
+            "--json",
+        ],
+        None,
+    );
+    assert!(
+        out.success(),
+        "[{area}] encrypted 7z create failed: {}",
+        out.describe()
+    );
+    assert_no_secret(&out, PASSWORD, area);
+    for (label, expected_code, args) in [
+        (
+            "7z-no-password",
+            "E_PASSWORD_REQUIRED",
+            vec!["extract", path_arg(&sevenz), "-C", "PLACEHOLDER"],
+        ),
+        (
+            "7z-wrong-password",
+            "E_WRONG_PASSWORD",
+            vec![
+                "extract",
+                path_arg(&sevenz),
+                "-C",
+                "PLACEHOLDER",
+                "--password",
+                WRONG_PASSWORD,
+            ],
+        ),
+    ] {
+        let dest = td.path().join(format!("dest-{label}"));
+        let args: Vec<&str> = args
+            .iter()
+            .map(|a| {
+                if *a == "PLACEHOLDER" {
+                    path_arg(&dest)
+                } else {
+                    *a
+                }
+            })
+            .collect();
+        let out = run_cli(&args, None);
+        assert_eq!(
+            out.status,
+            Some(1),
+            "[{area}] {label} extract should fail with exit 1: {}",
+            out.describe()
+        );
+        assert!(
+            out.stderr.contains(&format!("error [{expected_code}]")),
+            "[{area}] {label} missing error code {expected_code}: {}",
+            out.describe()
+        );
+        assert_no_secret(&out, PASSWORD, area);
+        assert_no_secret(&out, WRONG_PASSWORD, area);
+        assert!(
+            collect_all_paths(&dest).is_empty(),
+            "[{area}] {label} extract left entries: {:?}",
+            collect_all_paths(&dest)
+        );
+    }
+
     // wrong password on test: exit 3 with ok=false (or exit 1 if the tool treats it as fatal)
     let out = run_cli(
         &[

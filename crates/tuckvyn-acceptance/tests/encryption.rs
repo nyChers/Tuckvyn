@@ -35,11 +35,6 @@ fn code(error: &ArchiveError) -> &'static str {
     error.code().as_str()
 }
 
-/// Files on disk under `dest` (empty when nothing was written).
-fn files_under(dest: &Path) -> Vec<String> {
-    collect_files(dest).into_keys().collect()
-}
-
 /// Build a small plaintext fixture directory and return (dir, expected map).
 fn fixture_dir(
     td: &TempDir,
@@ -125,49 +120,29 @@ fn exercise_encrypted_format(svc: &ArchiveService, format: FormatId) {
         ),
     }
 
-    // 2. Without a password: extraction must not produce plaintext. A ZIP
-    //    with encrypted data refuses to open at all; a 7z with a readable
-    //    header may open, write only its unencrypted directory entries and
-    //    report every encrypted file as a failed entry. Both are acceptable
-    //    as long as no file bytes are written and the files are reported.
+    // 2. Without a password: extraction must fail with E_PASSWORD_REQUIRED
+    //    and must not leave any file or subdirectory under the destination.
+    //    (DEF-01: a 7z with a readable header used to report per-entry
+    //    E_CORRUPT_ARCHIVE failures, create empty directories and exit 3.)
     let dest = td.path().join("out-nopass");
     match extract_plain(svc, &archive, &dest) {
-        Ok(outcome) => {
-            assert_eq!(
-                outcome.bytes_written, 0,
-                "[{area}] extraction without a password wrote file bytes (wrote {} entries, failed {}: {:?})",
-                outcome.entries_written, outcome.entries_failed, outcome.warnings
-            );
-            assert_eq!(
-                outcome.entries_failed,
-                expected.len(),
-                "[{area}] extraction without a password did not report every file entry (wrote {} entries, failed {}: {:?})",
-                outcome.entries_written,
-                outcome.entries_failed,
-                outcome.warnings
-            );
-            assert!(
-                outcome
-                    .warnings
-                    .iter()
-                    .any(|w| w.to_ascii_lowercase().contains("password")),
-                "[{area}] extraction without a password gave no password warning: {:?}",
-                outcome.warnings
-            );
-        }
-        Err(e) => assert!(
-            password_error(&e),
-            "[{area}] extraction without a password failed with an unexpected error: {e} ({})",
-            code(&e)
+        Err(e) => assert_eq!(
+            code(&e),
+            "E_PASSWORD_REQUIRED",
+            "[{area}] extraction without a password must fail with E_PASSWORD_REQUIRED: {e}"
+        ),
+        Ok(outcome) => panic!(
+            "[{area}] extraction without a password succeeded (wrote {} entries, failed {}: {:?})",
+            outcome.entries_written, outcome.entries_failed, outcome.warnings
         ),
     }
     assert!(
-        files_under(&dest).is_empty(),
-        "[{area}] extraction without a password left files behind: {:?}",
-        files_under(&dest)
+        collect_all_paths(&dest).is_empty(),
+        "[{area}] extraction without a password left entries behind: {:?}",
+        collect_all_paths(&dest)
     );
 
-    // 3. Wrong password: never unlocks, never writes plaintext.
+    // 3. Wrong password: fails with E_WRONG_PASSWORD and leaves nothing behind.
     let dest = td.path().join("out-wrongpass");
     match extract(
         svc,
@@ -176,39 +151,20 @@ fn exercise_encrypted_format(svc: &ArchiveService, format: FormatId) {
         tuckvyn_app::ConflictPolicy::Fail,
         Some(WRONG_PASSWORD),
     ) {
-        Ok(outcome) => {
-            assert_eq!(
-                outcome.bytes_written, 0,
-                "[{area}] extraction with the WRONG password wrote file bytes (wrote {} entries, failed {}: {:?})",
-                outcome.entries_written, outcome.entries_failed, outcome.warnings
-            );
-            assert_eq!(
-                outcome.entries_failed,
-                expected.len(),
-                "[{area}] extraction with the WRONG password did not report every file entry (wrote {} entries, failed {}: {:?})",
-                outcome.entries_written,
-                outcome.entries_failed,
-                outcome.warnings
-            );
-            assert!(
-                outcome
-                    .warnings
-                    .iter()
-                    .any(|w| w.to_ascii_lowercase().contains("password")),
-                "[{area}] extraction with the WRONG password gave no password warning: {:?}",
-                outcome.warnings
-            );
-        }
-        Err(e) => assert!(
-            password_error(&e),
-            "[{area}] wrong-password extraction failed with an unexpected error: {e} ({})",
-            code(&e)
+        Err(e) => assert_eq!(
+            code(&e),
+            "E_WRONG_PASSWORD",
+            "[{area}] wrong-password extraction must fail with E_WRONG_PASSWORD: {e}"
+        ),
+        Ok(outcome) => panic!(
+            "[{area}] extraction with the WRONG password succeeded (wrote {} entries, failed {}: {:?})",
+            outcome.entries_written, outcome.entries_failed, outcome.warnings
         ),
     }
     assert!(
-        files_under(&dest).is_empty(),
-        "[{area}] wrong-password extraction left files behind: {:?}",
-        files_under(&dest)
+        collect_all_paths(&dest).is_empty(),
+        "[{area}] wrong-password extraction left entries behind: {:?}",
+        collect_all_paths(&dest)
     );
     assert_no_temp_leftovers(&dest, area.as_str());
     let _ = fs::remove_dir_all(&dest);
@@ -398,8 +354,9 @@ fn zipcrypto_fixture_is_readable_with_the_right_password() {
         ),
     }
     assert!(
-        files_under(&dest).is_empty(),
-        "[{area}] wrong password left files behind"
+        collect_all_paths(&dest).is_empty(),
+        "[{area}] wrong password left entries behind: {:?}",
+        collect_all_paths(&dest)
     );
     assert_no_temp_leftovers(&dest, area);
 }

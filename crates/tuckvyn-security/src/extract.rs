@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use tuckvyn_core::{ArchiveError, EntryKind, EntryMeta, ErrorCode, SecurityError};
 use tuckvyn_platform as platform;
 
-use crate::path::{sanitize_entry_path_with_depth, SafeRelPath};
+use crate::path::{SafeRelPath, sanitize_entry_path_with_depth};
 
 /// Default maximum number of entries processed by one extraction.
 pub const DEFAULT_MAX_ENTRIES: u64 = 1_000_000;
@@ -237,8 +237,7 @@ impl ExtractSession {
     }
 
     fn completed_entries(&self) -> u64 {
-        (self.stats.entries_written + self.stats.entries_failed + self.stats.entries_skipped)
-            as u64
+        (self.stats.entries_written + self.stats.entries_failed + self.stats.entries_skipped) as u64
     }
 
     fn snapshot(&self, current: &str, live_bytes: u64) -> ExtractProgress {
@@ -251,12 +250,7 @@ impl ExtractSession {
         }
     }
 
-    fn emit(
-        &self,
-        progress: &mut dyn FnMut(&ExtractProgress),
-        current: &str,
-        live_bytes: u64,
-    ) {
+    fn emit(&self, progress: &mut dyn FnMut(&ExtractProgress), current: &str, live_bytes: u64) {
         progress(&self.snapshot(current, live_bytes));
     }
 
@@ -398,6 +392,24 @@ impl ExtractSession {
                 Ok(n) => n,
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                 Err(e) => {
+                    // A stream may surface a structured ArchiveError as the
+                    // inner payload (e.g. 7z reports a missing/wrong password
+                    // only when the encrypted payload is first read). Password
+                    // failures are fatal for the whole operation, not per-entry.
+                    if let Some(inner) = e
+                        .get_ref()
+                        .and_then(|source| source.downcast_ref::<ArchiveError>())
+                    {
+                        match inner {
+                            ArchiveError::PasswordRequired => {
+                                return Err(ArchiveError::PasswordRequired);
+                            }
+                            ArchiveError::WrongPassword => {
+                                return Err(ArchiveError::WrongPassword);
+                            }
+                            _ => {}
+                        }
+                    }
                     // Read/CRC failure reported by the entry stream: discard the
                     // staging file and record the entry as failed.
                     self.record_failure(
@@ -413,12 +425,7 @@ impl ExtractSession {
             if entry_bytes > self.policy.max_entry_bytes {
                 return Err(ArchiveError::Security(SecurityError::QuotaEntry));
             }
-            if self
-                .stats
-                .bytes_written
-                .saturating_add(entry_bytes)
-                > self.policy.max_total_bytes
-            {
+            if self.stats.bytes_written.saturating_add(entry_bytes) > self.policy.max_total_bytes {
                 return Err(ArchiveError::Security(SecurityError::QuotaTotal));
             }
             if let Err(e) = file.write_all(&buf[..n]) {
@@ -696,33 +703,34 @@ impl ExtractSession {
                             let _ = platform::sync_dir(&parent_path);
                             return true;
                         }
-                        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => match self.policy.conflict
-                        {
-                            ConflictPolicy::Fail => {
-                                self.record_failure(
-                                    safe_name,
-                                    ErrorCode::CONFLICT,
-                                    &format!("target already exists: {rel}"),
-                                );
-                                return false;
+                        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                            match self.policy.conflict {
+                                ConflictPolicy::Fail => {
+                                    self.record_failure(
+                                        safe_name,
+                                        ErrorCode::CONFLICT,
+                                        &format!("target already exists: {rel}"),
+                                    );
+                                    return false;
+                                }
+                                ConflictPolicy::Overwrite => {
+                                    return match platform::atomic_rename_replace(temp, &cand_path) {
+                                        Ok(()) => {
+                                            let _ = platform::sync_dir(&parent_path);
+                                            true
+                                        }
+                                        Err(e) => {
+                                            self.record_io_failure(safe_name, &e);
+                                            false
+                                        }
+                                    };
+                                }
+                                ConflictPolicy::Rename => {
+                                    n += 1;
+                                    continue;
+                                }
                             }
-                            ConflictPolicy::Overwrite => {
-                                return match platform::atomic_rename_replace(temp, &cand_path) {
-                                    Ok(()) => {
-                                        let _ = platform::sync_dir(&parent_path);
-                                        true
-                                    }
-                                    Err(e) => {
-                                        self.record_io_failure(safe_name, &e);
-                                        false
-                                    }
-                                };
-                            }
-                            ConflictPolicy::Rename => {
-                                n += 1;
-                                continue;
-                            }
-                        },
+                        }
                         Err(e) => {
                             self.record_io_failure(safe_name, &e);
                             return false;
@@ -771,8 +779,14 @@ fn classify_existing(meta: &fs::Metadata) -> DirStep {
 }
 
 enum DirError {
-    Link { #[allow(dead_code)] index: usize },
-    NotDir { #[allow(dead_code)] index: usize },
+    Link {
+        #[allow(dead_code)]
+        index: usize,
+    },
+    NotDir {
+        #[allow(dead_code)]
+        index: usize,
+    },
     Io(io::Error),
 }
 
@@ -813,7 +827,10 @@ mod tests {
     fn rename_names() {
         assert_eq!(rename_candidate_name("a.txt", 1), "a.txt");
         assert_eq!(rename_candidate_name("a.txt", 2), "a (2).txt");
-        assert_eq!(rename_candidate_name("archive.tar.gz", 3), "archive.tar (3).gz");
+        assert_eq!(
+            rename_candidate_name("archive.tar.gz", 3),
+            "archive.tar (3).gz"
+        );
         assert_eq!(rename_candidate_name(".bashrc", 2), ".bashrc (2)");
         assert_eq!(rename_candidate_name("README", 2), "README (2)");
         assert_eq!(rename_candidate_name("file.", 2), "file. (2)");
@@ -821,7 +838,11 @@ mod tests {
 
     #[test]
     fn conflict_policy_names_roundtrip() {
-        for p in [ConflictPolicy::Fail, ConflictPolicy::Overwrite, ConflictPolicy::Rename] {
+        for p in [
+            ConflictPolicy::Fail,
+            ConflictPolicy::Overwrite,
+            ConflictPolicy::Rename,
+        ] {
             assert_eq!(ConflictPolicy::from_name(p.name()), Some(p));
         }
         assert_eq!(ConflictPolicy::from_name("nope"), None);

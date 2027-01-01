@@ -45,10 +45,9 @@ pub fn create_spec_for(request: &CreateRequest) -> Result<CreateSpec, ArchiveErr
     spec.level = request.level;
     let password = request.password.as_ref().filter(|p| !p.is_empty());
     if let Some(password) = password {
-        let kind =
-            default_encryption_kind(request.format).ok_or(ArchiveError::UnsupportedFeature(
-                "encryption is not supported for this format",
-            ))?;
+        let kind = default_encryption_kind(request.format).ok_or(
+            ArchiveError::UnsupportedFeature("encryption is not supported for this format"),
+        )?;
         spec.encrypt = Some(EncryptionSpec {
             kind,
             password: password.clone(),
@@ -153,6 +152,14 @@ pub fn extract_archive(
         }
     };
     let selected_total = selected.len() as u64;
+
+    // Process regular files before directories/links so that a fatal payload
+    // error (e.g. a missing or wrong password discovered on the first
+    // encrypted entry) aborts the operation without leaving behind empty
+    // directories that only existed as containers for failed entries. Stable
+    // sort keeps the archive order within each group.
+    let mut selected = selected;
+    selected.sort_by_key(|m| !matches!(m.kind, EntryKind::File));
 
     progress(&Progress {
         phase: Some(Phase::Planning),
@@ -381,7 +388,10 @@ pub fn create_archive(
     for source in &request.sources {
         let meta = fs::symlink_metadata(source).map_err(ArchiveError::Io)?;
         if platform::is_link_or_reparse(&meta) {
-            warnings.push(format!("skipped link or reparse point: {}", source.display()));
+            warnings.push(format!(
+                "skipped link or reparse point: {}",
+                source.display()
+            ));
             continue;
         }
         let canonical = fs::canonicalize(source).map_err(ArchiveError::Io)?;

@@ -1,6 +1,6 @@
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{sync_channel, Receiver};
+use std::sync::mpsc::{Receiver, sync_channel};
 use std::time::SystemTime;
 
 use sevenz_rust2::{ArchiveReader as SzArchiveReader, EntryDecision, Password};
@@ -82,11 +82,7 @@ enum Msg {
 /// Spawn a decoder thread that streams one entry out of a fresh
 /// `ArchiveReader`. Data flows through a bounded channel, so memory stays
 /// bounded even for huge or solid archives.
-fn spawn_entry(
-    path: &Path,
-    password: Password,
-    target_pos: usize,
-) -> Receiver<Msg> {
+fn spawn_entry(path: &Path, password: Password, target_pos: usize) -> Receiver<Msg> {
     let (tx, rx) = sync_channel::<Msg>(8);
     let path = path.to_path_buf();
     std::thread::spawn(move || {
@@ -178,7 +174,11 @@ impl Read for SevenZStream {
                 }
                 Ok(Msg::Failed(e)) => {
                     self.done = true;
-                    return Err(io::Error::other(e));
+                    // Keep the structured ArchiveError as the inner payload so
+                    // the extraction pipeline can classify password failures
+                    // (PasswordRequired / WrongPassword) instead of seeing a
+                    // generic corrupt-archive read error.
+                    return Err(io::Error::new(io::ErrorKind::Other, e));
                 }
                 Ok(Msg::Eof) => {
                     self.done = true;
@@ -263,10 +263,7 @@ impl SevenZReader {
         }
         let mut entries = Vec::with_capacity(archive.files.len());
         for (idx, f) in archive.files.iter().enumerate() {
-            let display = f
-                .name
-                .trim_end_matches('/')
-                .replace('\\', "/");
+            let display = f.name.trim_end_matches('/').replace('\\', "/");
             let display = if display.is_empty() {
                 f.name.clone()
             } else {
@@ -404,7 +401,7 @@ impl ArchiveReader for SevenZReader {
                     Err(_) => {
                         break Err(ArchiveError::CorruptArchive {
                             detail: "7z decoder stopped unexpectedly".into(),
-                        })
+                        });
                     }
                 }
             };

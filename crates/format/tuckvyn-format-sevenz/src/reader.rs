@@ -178,7 +178,7 @@ impl Read for SevenZStream {
                     // the extraction pipeline can classify password failures
                     // (PasswordRequired / WrongPassword) instead of seeing a
                     // generic corrupt-archive read error.
-                    return Err(io::Error::new(io::ErrorKind::Other, e));
+                    return Err(io::Error::other(e));
                 }
                 Ok(Msg::Eof) => {
                     self.done = true;

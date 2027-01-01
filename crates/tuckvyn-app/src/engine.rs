@@ -247,11 +247,11 @@ fn collect_source(
         warnings.push(format!("skipped link or reparse point: {}", path.display()));
         return Ok(());
     }
-    if let Ok(canonical) = fs::canonicalize(path) {
-        if canonical == dest_abs {
-            // Never archive the output file itself (e.g. zip stored next to its inputs).
-            return Ok(());
-        }
+    if let Ok(canonical) = fs::canonicalize(path)
+        && canonical == dest_abs
+    {
+        // Never archive the output file itself (e.g. zip stored next to its inputs).
+        return Ok(());
     }
     if meta.is_dir() {
         out.push(PlannedEntry {
@@ -478,10 +478,7 @@ pub fn create_archive(
         bytes_total: Some(total_bytes),
         current: None,
     });
-    let mut summary = match writer.finish() {
-        Ok(s) => s,
-        Err(e) => return Err(e),
-    };
+    let mut summary = writer.finish()?;
     if cancel.is_cancelled() {
         return Err(ArchiveError::Cancelled);
     }
@@ -620,9 +617,7 @@ pub fn test_archive(
         entries_total: _,
         progress,
     } = sink;
-    if let Err(e) = fatal {
-        return Err(e);
-    }
+    fatal?;
     progress(&Progress {
         phase: Some(Phase::Finalizing),
         entries_done: entries_tested as u64,
@@ -739,7 +734,7 @@ mod tests {
 
     #[test]
     fn only_list_contains_known_entry_ids() {
-        let ids = vec![EntryId(1), EntryId(3)];
+        let ids = [EntryId(1), EntryId(3)];
         let wanted: HashSet<_> = ids.iter().copied().collect();
         let entries = [EntryId(1), EntryId(2), EntryId(3)];
         let selected: Vec<_> = entries.iter().filter(|id| wanted.contains(id)).collect();

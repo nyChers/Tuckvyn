@@ -267,13 +267,13 @@ impl<T: FinishInto> Encoder for PushEncoder<T> {
 pub struct BufferedDecoder {
     input: Vec<u8>,
     out: VecDeque<u8>,
-    finish_fn: Option<Box<dyn FnOnce(&[u8]) -> Result<Vec<u8>, CodecError>>>,
+    finish_fn: Option<FinishFn>,
     finished: bool,
     failed: bool,
 }
 
 impl BufferedDecoder {
-    pub fn new(finish_fn: Box<dyn FnOnce(&[u8]) -> Result<Vec<u8>, CodecError>>) -> Self {
+    pub fn new(finish_fn: FinishFn) -> Self {
         Self {
             input: Vec::new(),
             out: VecDeque::new(),
@@ -418,3 +418,6 @@ impl Read for QueueReader {
         Ok(n)
     }
 }
+
+/// Callback that finalises a buffered decode and returns the remaining bytes.
+type FinishFn = Box<dyn FnOnce(&[u8]) -> Result<Vec<u8>, CodecError>>;

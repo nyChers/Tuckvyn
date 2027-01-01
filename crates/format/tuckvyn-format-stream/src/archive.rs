@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tuckvyn_codec::{
-    CodecEncoder, CodecProvider, CreateCtx, Crc32Hasher, DeflateLevel, FormatFactory, OpenCtx,
+    CodecEncoder, CodecProvider, Crc32Hasher, CreateCtx, DeflateLevel, FormatFactory, OpenCtx,
 };
 use tuckvyn_core::{
-    AddSource, AddSpec, ArchiveError, ArchiveReader, ArchiveWriter, ArchPath, CreateSpec, EntryId,
+    AddSource, AddSpec, ArchPath, ArchiveError, ArchiveReader, ArchiveWriter, CreateSpec, EntryId,
     EntryKind, EntryMeta, EntryStream, FormatCapabilities, FormatId, Method, MethodChoice,
     ProbeScore, TestSink, TimeStamp, WriteSummary,
 };
@@ -23,11 +23,9 @@ const CHUNK: usize = 64 * 1024;
 /// truncation and integrity failures as corruption rather than plain IO.
 fn classify_entry_error(e: io::Error) -> ArchiveError {
     match e.kind() {
-        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => {
-            ArchiveError::CorruptArchive {
-                detail: e.to_string(),
-            }
-        }
+        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => ArchiveError::CorruptArchive {
+            detail: e.to_string(),
+        },
         _ => ArchiveError::Io(e),
     }
 }
@@ -152,11 +150,7 @@ impl StreamArchiveReader {
         let frame = FrameReader::open(path, kind, ctx.codec.clone())?;
         let file_len = std::fs::metadata(path).map_err(ArchiveError::Io)?.len();
         let name = stream_name(path, kind);
-        let mut meta = EntryMeta::new(
-            EntryId(0),
-            ArchPath::from_utf8(name),
-            EntryKind::File,
-        );
+        let mut meta = EntryMeta::new(EntryId(0), ArchPath::from_utf8(name), EntryKind::File);
         meta.size = None;
         meta.compressed_size = Some(file_len);
         meta.method = Some(method_for(kind).name().to_string());
@@ -288,9 +282,7 @@ impl GzipOut {
         if !data.is_empty() {
             self.crc.update(data);
             self.bytes_in += data.len() as u64;
-            self.encoder
-                .write_all(data)
-                .map_err(|e| ArchiveError::Io(io::Error::from(e)))?;
+            self.encoder.write_all(data).map_err(ArchiveError::Io)?;
         }
         self.drain()
     }
@@ -314,9 +306,7 @@ impl GzipOut {
     /// Finish the deflate stream and write the CRC-32 + ISIZE trailer.
     /// Returns the total number of gzip bytes written.
     pub(crate) fn finish(&mut self) -> Result<u64, ArchiveError> {
-        self.encoder
-            .finish()
-            .map_err(ArchiveError::from)?;
+        self.encoder.finish().map_err(ArchiveError::from)?;
         self.drain()?;
         let crc = self.crc.finalize();
         let isize = (self.bytes_in & 0xFFFF_FFFF) as u32;
@@ -358,13 +348,13 @@ impl GzWriter {
             MethodChoice::Specific(_) => {
                 return Err(ArchiveError::UnsupportedFeature(
                     "gzip only uses the deflate method",
-                ))
+                ));
             }
         }
-        if let Some(parent) = ctx.temp_path.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent).map_err(ArchiveError::Io)?;
-            }
+        if let Some(parent) = ctx.temp_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent).map_err(ArchiveError::Io)?;
         }
         let _ = path;
         let codec = ctx.codec.clone();
@@ -412,7 +402,7 @@ impl ArchiveWriter for GzWriter {
                 _ => {
                     return Err(ArchiveError::UnsupportedFeature(
                         "gzip only uses the deflate method",
-                    ))
+                    ));
                 }
             }
         }
@@ -427,7 +417,9 @@ impl ArchiveWriter for GzWriter {
                 "gzip can only hold a single regular file",
             ));
         }
-        let mtime = spec.mtime.or_else(|| fs_meta.modified().ok().map(TimeStamp::from_system_time));
+        let mtime = spec
+            .mtime
+            .or_else(|| fs_meta.modified().ok().map(TimeStamp::from_system_time));
         let mtime_u32 = mtime.map(|t| if t.secs < 0 { 0 } else { t.secs as u32 });
         self.open_pipe(mtime_u32)?;
         {
@@ -451,11 +443,7 @@ impl ArchiveWriter for GzWriter {
         if self.pipe.is_none() {
             self.open_pipe(None)?;
         }
-        let counters = self
-            .pipe
-            .take()
-            .expect("gzip output opened")
-            .finish()?;
+        let counters = self.pipe.take().expect("gzip output opened").finish()?;
         let bytes_in = counters.bytes_in;
         let bytes_out = counters.bytes_out;
         let _ = &self.path;
@@ -496,10 +484,7 @@ macro_rules! stream_factory {
                 ctx: &OpenCtx,
             ) -> Result<Box<dyn ArchiveReader>, ArchiveError> {
                 Ok(Box::new(StreamArchiveReader::open(
-                    path,
-                    $format,
-                    $kind,
-                    ctx,
+                    path, $format, $kind, ctx,
                 )?))
             }
 

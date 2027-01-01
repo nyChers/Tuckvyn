@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use sevenz_rust2::encoder_options::{AesEncoderOptions, Lzma2Options};
 use sevenz_rust2::{
-    ArchiveEntry, ArchiveWriter as SzArchiveWriter, EncoderConfiguration, EncoderMethod,
-    NtTime, Password, SourceReader,
+    ArchiveEntry, ArchiveWriter as SzArchiveWriter, EncoderConfiguration, EncoderMethod, NtTime,
+    Password, SourceReader,
 };
 use tuckvyn_codec::CreateCtx;
 use tuckvyn_core::{
@@ -34,10 +34,12 @@ fn entry_name(src: &AddSource) -> Result<String, ArchiveError> {
             .file_name()
             .and_then(|n| n.to_str())
             .map(|s| s.to_string())
-            .ok_or_else(|| ArchiveError::Io(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "source path has no UTF-8 file name",
-            )))?,
+            .ok_or_else(|| {
+                ArchiveError::Io(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "source path has no UTF-8 file name",
+                ))
+            })?,
     };
     let mut name = raw.replace('\\', "/");
     while let Some(rest) = name.strip_prefix('/') {
@@ -64,10 +66,10 @@ impl SevenZWriter {
     ) -> Result<Box<dyn ArchiveWriter>, ArchiveError> {
         let _ = path; // the writer only ever touches ctx.temp_path
         let temp_path = ctx.temp_path.clone();
-        if let Some(parent) = temp_path.parent() {
-            if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent).map_err(ArchiveError::Io)?;
-            }
+        if let Some(parent) = temp_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent).map_err(ArchiveError::Io)?;
         }
         let file = File::create(&temp_path).map_err(ArchiveError::Io)?;
         let mut w = SzArchiveWriter::new(file).map_err(map_error)?;
@@ -90,9 +92,7 @@ impl SevenZWriter {
                     "7z encryption requires a non-empty password",
                 )));
             }
-            aes = Some(
-                AesEncoderOptions::new(Password::from_raw(enc.password.expose())).into(),
-            );
+            aes = Some(AesEncoderOptions::new(Password::from_raw(enc.password.expose())).into());
         }
         match method {
             Method::Store => {
@@ -107,7 +107,7 @@ impl SevenZWriter {
             _ => {
                 return Err(ArchiveError::UnsupportedFeature(
                     "7z writer supports only Store and LZMA2",
-                ))
+                ));
             }
         }
         let has_aes = aes.is_some();
@@ -183,11 +183,11 @@ impl ArchiveWriter for SevenZWriter {
         let mtime = spec
             .mtime
             .or_else(|| md.modified().ok().map(TimeStamp::from_system_time));
-        if let Some(ts) = mtime {
-            if let Ok(nt) = NtTime::try_from(ts.to_system_time()) {
-                entry.last_modified_date = nt;
-                entry.has_last_modified_date = true;
-            }
+        if let Some(ts) = mtime
+            && let Ok(nt) = NtTime::try_from(ts.to_system_time())
+        {
+            entry.last_modified_date = nt;
+            entry.has_last_modified_date = true;
         }
         let mut attrs = if is_dir { 0x10u32 } else { 0x20u32 };
         if md.permissions().readonly() {
@@ -228,7 +228,8 @@ impl ArchiveWriter for SevenZWriter {
                 readers.push(SourceReader::new(f));
                 entries.push(entry);
             }
-            w.push_archive_entries(entries, readers).map_err(map_error)?;
+            w.push_archive_entries(entries, readers)
+                .map_err(map_error)?;
         }
         let file = w.finish().map_err(ArchiveError::Io)?;
         drop(file);

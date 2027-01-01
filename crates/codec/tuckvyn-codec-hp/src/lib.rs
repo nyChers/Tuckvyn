@@ -362,7 +362,7 @@ mod zstd_codec {
 
     pub(super) fn compress(data: &[u8], level: i32, threads: u32) -> Result<Vec<u8>, CodecError> {
         if threads <= 1 {
-            zstd::bulk::compress(data, level).map_err(|e| CodecError::Io(e))
+            zstd::bulk::compress(data, level).map_err(CodecError::Io)
         } else {
             let mut enc = zstd::stream::write::Encoder::new(Vec::new(), level)
                 .map_err(|e| CodecError::internal(format!("zstd encoder init: {e}")))?;

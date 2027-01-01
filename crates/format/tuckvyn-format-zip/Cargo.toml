@@ -12,5 +12,5 @@ repository.workspace = true
 tuckvyn-core.workspace = true
 tuckvyn-codec.workspace = true
 [dev-dependencies]
-tuckvyn-codec-suite = { workspace = true, features = ["mode-hp"] }
+tuckvyn-codec-hp = { workspace = true, features = ["full"] }
 tempfile = "3"

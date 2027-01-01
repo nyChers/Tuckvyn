@@ -5,14 +5,14 @@ use std::sync::Arc;
 
 use tuckvyn_codec::{CodecProvider, CreateCtx, Encoder, FormatFactory, OpenCtx, XzOpts};
 use tuckvyn_core::{
-    AddSource, AddSpec, ArchPath, ArchiveError, ArchiveWriter, CompressionLevel,
-    CountingTestSink, CreateSpec, EncryptionKind, EncryptionSpec, EntryId, EntryKind, FormatId,
-    Method, MethodChoice, SecretBytes, TimeStamp,
+    AddSource, AddSpec, ArchPath, ArchiveError, ArchiveWriter, CompressionLevel, CountingTestSink,
+    CreateSpec, EncryptionKind, EncryptionSpec, EntryId, EntryKind, FormatId, Method, MethodChoice,
+    SecretBytes, TimeStamp,
 };
 use tuckvyn_format_tar::{TarBz2Format, TarFormat, TarGzFormat, TarXzFormat, TarZstFormat};
 
 fn codec() -> Arc<dyn CodecProvider> {
-    tuckvyn_codec_suite::provider()
+    std::sync::Arc::new(tuckvyn_codec_hp::HpCodec)
 }
 
 fn open_ctx() -> OpenCtx {
@@ -100,7 +100,13 @@ fn tar_plain_roundtrip() {
     let names: Vec<&str> = metas.iter().map(|m| m.path.as_str()).collect();
     assert_eq!(
         names,
-        vec!["hello.txt", "big.bin", "empty.txt", "sub/", "sub/nested.txt"]
+        vec![
+            "hello.txt",
+            "big.bin",
+            "empty.txt",
+            "sub/",
+            "sub/nested.txt"
+        ]
     );
     assert!(matches!(metas[0].kind, EntryKind::File));
     assert_eq!(metas[0].size, Some(10));
@@ -226,7 +232,10 @@ fn tar_gz_bad_trailer_is_reported_by_test() {
     fs::write(&bad, &bytes).unwrap();
 
     let mut r = TarGzFormat.open(&bad, &open_ctx()).unwrap();
-    assert_eq!(read_all(r.open_entry(EntryId(0)).unwrap()), b"payload for corruption test");
+    assert_eq!(
+        read_all(r.open_entry(EntryId(0)).unwrap()),
+        b"payload for corruption test"
+    );
     let mut sink = CountingTestSink::default();
     let res = r.test(&mut sink);
     assert!(
@@ -295,10 +304,16 @@ fn symlinks_roundtrip() {
     let mut w = TarFormat
         .create(&archive, &CreateSpec::new(FormatId::Tar), &ctx)
         .unwrap();
-    w.add(AddSource::with_arcname(&target, ArchPath::from_utf8("target.txt")), AddSpec::default())
-        .unwrap();
-    w.add(AddSource::with_arcname(&link, ArchPath::from_utf8("link")), AddSpec::default())
-        .unwrap();
+    w.add(
+        AddSource::with_arcname(&target, ArchPath::from_utf8("target.txt")),
+        AddSpec::default(),
+    )
+    .unwrap();
+    w.add(
+        AddSource::with_arcname(&link, ArchPath::from_utf8("link")),
+        AddSpec::default(),
+    )
+    .unwrap();
     let summary = commit(w, &tmp, &archive);
     assert_eq!(summary.entries, 2);
     assert_eq!(summary.bytes_in, 11);
@@ -407,7 +422,13 @@ fn reads_gnu_longname_prefix_and_pax() {
     pax.extend_from_slice(&pax_record("path", "pax/overridden/name.txt"));
     pax.extend_from_slice(&pax_record("size", "3"));
     pax.extend_from_slice(&pax_record("mtime", "1700000000.5"));
-    tar.extend_from_slice(&raw_header("PaxHeaders/x", pax.len() as u64, b'x', "", None));
+    tar.extend_from_slice(&raw_header(
+        "PaxHeaders/x",
+        pax.len() as u64,
+        b'x',
+        "",
+        None,
+    ));
     append_padded(&mut tar, &pax);
     tar.extend_from_slice(&raw_header("dummy", 0, b'0', "", None));
     append_padded(&mut tar, b"abc");
@@ -415,7 +436,13 @@ fn reads_gnu_longname_prefix_and_pax() {
     // 4. PAX global mtime applied to a normal entry, then GNU long link target.
     let mut gpax = Vec::new();
     gpax.extend_from_slice(&pax_record("mtime", "-0.5"));
-    tar.extend_from_slice(&raw_header("pax_global_header", gpax.len() as u64, b'g', "", None));
+    tar.extend_from_slice(&raw_header(
+        "pax_global_header",
+        gpax.len() as u64,
+        b'g',
+        "",
+        None,
+    ));
     append_padded(&mut tar, &gpax);
     tar.extend_from_slice(&raw_header("withlink", 0, b'2', "short-target", None));
 
@@ -441,7 +468,10 @@ fn reads_gnu_longname_prefix_and_pax() {
     assert_eq!(metas[1].size, Some(2));
     assert_eq!(metas[2].path.as_str(), "pax/overridden/name.txt");
     assert_eq!(metas[2].size, Some(3));
-    assert_eq!(metas[2].mtime, Some(TimeStamp::new(1_700_000_000, 500_000_000)));
+    assert_eq!(
+        metas[2].mtime,
+        Some(TimeStamp::new(1_700_000_000, 500_000_000))
+    );
     assert_eq!(metas[3].path.as_str(), "withlink");
     assert_eq!(metas[3].mtime, Some(TimeStamp::new(-1, 500_000_000)));
     match &metas[3].kind {
@@ -467,7 +497,7 @@ fn truncated_plain_tar_metadata_is_corrupt() {
     let full = {
         let mut tar = Vec::new();
         tar.extend_from_slice(&raw_header("a.txt", 100, b'0', "", None));
-        append_padded(&mut tar, &vec![b'x'; 100]);
+        append_padded(&mut tar, &[b'x'; 100]);
         tar.extend_from_slice(&[0u8; 1024]);
         tar
     };
@@ -482,14 +512,20 @@ fn truncated_plain_tar_metadata_is_corrupt() {
     // Cut inside a header: open fails as corrupt archive.
     fs::write(&archive, &full[..300]).unwrap();
     let err = TarFormat.open(&archive, &open_ctx()).err().unwrap();
-    assert!(matches!(err, ArchiveError::CorruptArchive { .. }), "{err:?}");
+    assert!(
+        matches!(err, ArchiveError::CorruptArchive { .. }),
+        "{err:?}"
+    );
 
     // A bad header checksum is corrupt as well.
     let mut bad = full.clone();
     bad[0] ^= 0xff;
     fs::write(&archive, &bad).unwrap();
     let err = TarFormat.open(&archive, &open_ctx()).err().unwrap();
-    assert!(matches!(err, ArchiveError::CorruptArchive { .. }), "{err:?}");
+    assert!(
+        matches!(err, ArchiveError::CorruptArchive { .. }),
+        "{err:?}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -554,7 +590,10 @@ fn reads_compressed_tars() {
         assert!(factory.capabilities().can_read);
         assert!(!factory.capabilities().can_write);
         let head = &compressed[..compressed.len().min(8)];
-        assert!(factory.probe(&path, head).is_some(), "probe failed for {kind}");
+        assert!(
+            factory.probe(&path, head).is_some(),
+            "probe failed for {kind}"
+        );
         // Magic without a known extension is still recognized.
         assert!(factory.probe(Path::new("blob"), head).is_some());
         // Non-matching data with the extension is only a weak hint.
@@ -609,7 +648,10 @@ fn reads_compressed_tars() {
         Err(e) => Err(e),
     };
     assert!(
-        matches!(res, Err(ArchiveError::CorruptArchive { .. }) | Err(ArchiveError::Io(_))),
+        matches!(
+            res,
+            Err(ArchiveError::CorruptArchive { .. }) | Err(ArchiveError::Io(_))
+        ),
         "unexpected result: {res:?}"
     );
 }
@@ -628,13 +670,19 @@ fn unsupported_create_options() {
         password: SecretBytes::from_password("pw"),
     });
     let err = TarFormat.create(&archive, &spec, &ctx).err().unwrap();
-    assert!(matches!(err, ArchiveError::UnsupportedFeature(_)), "{err:?}");
+    assert!(
+        matches!(err, ArchiveError::UnsupportedFeature(_)),
+        "{err:?}"
+    );
 
     // Compression in plain TAR is not supported.
     let mut spec = CreateSpec::new(FormatId::Tar);
     spec.method = MethodChoice::Specific(Method::Deflate);
     let err = TarFormat.create(&archive, &spec, &ctx).err().unwrap();
-    assert!(matches!(err, ArchiveError::UnsupportedFeature(_)), "{err:?}");
+    assert!(
+        matches!(err, ArchiveError::UnsupportedFeature(_)),
+        "{err:?}"
+    );
 
     // Per-entry method that is not available for the archive kind.
     let src = dir.path().join("f.txt");
@@ -647,7 +695,10 @@ fn unsupported_create_options() {
         ..AddSpec::default()
     };
     let err = w.add(AddSource::new(&src), spec).err().unwrap();
-    assert!(matches!(err, ArchiveError::UnsupportedFeature(_)), "{err:?}");
+    assert!(
+        matches!(err, ArchiveError::UnsupportedFeature(_)),
+        "{err:?}"
+    );
     // Explicit method Store is accepted.
     w.add(
         AddSource::new(&src),

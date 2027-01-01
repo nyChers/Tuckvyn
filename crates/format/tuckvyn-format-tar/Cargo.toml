@@ -14,5 +14,5 @@ tuckvyn-codec.workspace = true
 tuckvyn-format-stream.workspace = true
 
 [dev-dependencies]
-tuckvyn-codec-suite = { workspace = true, features = ["mode-hp"] }
+tuckvyn-codec-hp = { workspace = true, features = ["full"] }
 tempfile = "3"

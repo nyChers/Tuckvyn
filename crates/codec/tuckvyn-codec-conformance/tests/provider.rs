@@ -90,12 +90,13 @@ fn caps_constructors_agree_for_every_codec() {
         ("rust", tuckvyn_codec_rust::provider()),
     ] {
         let caps = p.caps();
-        let cases: Vec<(
+        type Case = (
             bool,
             Result<CodecEncoder, CodecError>,
             Result<CodecDecoder, CodecError>,
-            &str,
-        )> = vec![
+            &'static str,
+        );
+        let cases: Vec<Case> = vec![
             (
                 caps.deflate_encode,
                 p.deflate_encoder(DeflateLevel::NORMAL),

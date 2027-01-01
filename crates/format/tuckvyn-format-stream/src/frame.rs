@@ -55,7 +55,7 @@ fn map_codec(e: CodecError) -> io::Error {
         CodecError::Unsupported(m) => io::Error::new(io::ErrorKind::Unsupported, m),
         CodecError::Auth => corrupt_io("codec authentication failed"),
         CodecError::Cancelled => io::Error::new(io::ErrorKind::Interrupted, "cancelled"),
-        CodecError::Internal(m) => io::Error::new(io::ErrorKind::Other, m),
+        CodecError::Internal(m) => io::Error::other(m),
         CodecError::Corrupt(m) => corrupt_io(m),
     }
 }
@@ -151,23 +151,23 @@ impl FrameReader {
                 }
                 let data_start = file.stream_position().map_err(ArchiveError::Io)?;
                 if file_len < data_start + 8 {
-                    return Err(ArchiveError::corrupt("gzip stream is truncated (no trailer)"));
+                    return Err(ArchiveError::corrupt(
+                        "gzip stream is truncated (no trailer)",
+                    ));
                 }
                 let data_end = file_len - 8;
-                file.seek(SeekFrom::Start(data_end)).map_err(ArchiveError::Io)?;
+                file.seek(SeekFrom::Start(data_end))
+                    .map_err(ArchiveError::Io)?;
                 let mut trailer = [0u8; 8];
                 read_full(&mut file, &mut trailer)?;
                 trailer_crc = u32::from_le_bytes([trailer[0], trailer[1], trailer[2], trailer[3]]);
                 trailer_isize =
                     u32::from_le_bytes([trailer[4], trailer[5], trailer[6], trailer[7]]);
                 gzip_crc32 = Some(trailer_crc);
-                file.seek(SeekFrom::Start(data_start)).map_err(ArchiveError::Io)?;
+                file.seek(SeekFrom::Start(data_start))
+                    .map_err(ArchiveError::Io)?;
                 remaining = data_end - data_start;
-                dec = Some(
-                    codec
-                        .deflate_decoder()
-                        .map_err(ArchiveError::from)?,
-                );
+                dec = Some(codec.deflate_decoder().map_err(ArchiveError::from)?);
                 crc = Some(codec.checksum().crc32_new());
             }
             FrameKind::Bzip2 => {
@@ -276,9 +276,8 @@ impl FrameReader {
                 if self.remaining > 0 {
                     let want = self.remaining.min(CHUNK as u64) as usize;
                     let mut buf = vec![0u8; want];
-                    let n = self.file.read(&mut buf).map_err(|e| {
+                    let n = self.file.read(&mut buf).inspect_err(|_e| {
                         self.failed = true;
-                        e
                     })?;
                     if n == 0 {
                         self.failed = true;
@@ -351,10 +350,13 @@ fn skip_file(file: &mut File, mut n: u64) -> Result<(), ArchiveError> {
     let pos = file.stream_position().map_err(ArchiveError::Io)?;
     let len = file.metadata().map_err(ArchiveError::Io)?.len();
     if n > len.saturating_sub(pos) {
-        return Err(ArchiveError::corrupt("gzip header field exceeds file length"));
+        return Err(ArchiveError::corrupt(
+            "gzip header field exceeds file length",
+        ));
     }
     // `n` is bounded by the file length; seek directly.
-    file.seek(SeekFrom::Current(n as i64)).map_err(ArchiveError::Io)?;
+    file.seek(SeekFrom::Current(n as i64))
+        .map_err(ArchiveError::Io)?;
     n = 0;
     let _ = n;
     Ok(())
@@ -371,7 +373,9 @@ fn skip_cstr(file: &mut File) -> Result<(), ArchiveError> {
             return Ok(());
         }
         if len > 1024 * 1024 {
-            return Err(ArchiveError::corrupt("gzip header string is unreasonably long"));
+            return Err(ArchiveError::corrupt(
+                "gzip header string is unreasonably long",
+            ));
         }
     }
 }

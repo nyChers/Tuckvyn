@@ -69,9 +69,7 @@ fn map_io_error(e: std::io::Error) -> ArchiveError {
             E::MaxMemLimited { max_kb, actaul_kb } => Some(ArchiveError::LimitExceeded(format!(
                 "7z decoder needs {actaul_kb} KiB, limit is {max_kb} KiB"
             ))),
-            E::Unsupported(_) => {
-                Some(ArchiveError::UnsupportedFeature("unsupported 7z feature"))
-            }
+            E::Unsupported(_) => Some(ArchiveError::UnsupportedFeature("unsupported 7z feature")),
             E::UnsupportedCompressionMethod(_) => Some(ArchiveError::UnsupportedFeature(
                 "unsupported 7z compression method",
             )),

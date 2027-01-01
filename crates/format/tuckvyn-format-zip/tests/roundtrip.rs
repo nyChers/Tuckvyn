@@ -14,7 +14,7 @@ use tuckvyn_core::{
 use tuckvyn_format_zip::ZipFormat;
 
 fn provider() -> std::sync::Arc<dyn CodecProvider> {
-    tuckvyn_codec_suite::provider()
+    std::sync::Arc::new(tuckvyn_codec_hp::HpCodec)
 }
 
 fn open_ctx(password: Option<&str>) -> OpenCtx {
@@ -98,7 +98,7 @@ fn plain_zip_roundtrip() {
             .unwrap();
         }
     });
-    let expected_bytes = big.len() as u64 + 9 + 0 + 0 + "unicode content".len() as u64;
+    let expected_bytes = (big.len() as u64 + 9) + "unicode content".len() as u64;
 
     assert_eq!(summary.entries, 5);
     assert_eq!(summary.bytes_in, expected_bytes);
@@ -291,7 +291,9 @@ fn data_descriptor_is_read_via_central_directory() {
     let data = b"hello descriptor world\n";
     let p = provider();
     let mut enc = p
-        .deflate_encoder(DeflateLevel::from_compression_level(CompressionLevel::Normal))
+        .deflate_encoder(DeflateLevel::from_compression_level(
+            CompressionLevel::Normal,
+        ))
         .unwrap();
     use std::io::Write;
     enc.write_all(data).unwrap();
@@ -493,7 +495,13 @@ fn zip64_many_entries_written_and_read() {
         "e/65999.txt"
     );
     assert_eq!(r.entry(EntryId(33_333)).unwrap().size, Some(0));
-    assert!(r.open_entry(EntryId(65_999)).unwrap().read_to_end(&mut Vec::new()).unwrap() == 0);
+    assert!(
+        r.open_entry(EntryId(65_999))
+            .unwrap()
+            .read_to_end(&mut Vec::new())
+            .unwrap()
+            == 0
+    );
     assert!(r.entry(EntryId(66_000)).is_err());
 }
 
@@ -584,9 +592,7 @@ fn zipcrypto_roundtrip_and_password_errors() {
         .unwrap();
     });
     let raw = fs::read(&archive).unwrap();
-    assert!(!raw
-        .windows(stored.len())
-        .any(|window| window == stored));
+    assert!(!raw.windows(stored.len()).any(|window| window == stored));
 
     // Correct password.
     let mut r = open_zip(&archive, Some("secret"));
@@ -636,7 +642,11 @@ fn zipcrypto_roundtrip_and_password_errors() {
     );
 }
 
-fn write_aes_archive(dir: &Path, kind: EncryptionKind, password: &str) -> (PathBuf, Vec<u8>, Vec<u8>) {
+fn write_aes_archive(
+    dir: &Path,
+    kind: EncryptionKind,
+    password: &str,
+) -> (PathBuf, Vec<u8>, Vec<u8>) {
     let f1 = dir.join("aes.txt");
     let content: Vec<u8> = "AES encrypted payload ".repeat(250).into_bytes();
     fs::write(&f1, &content).unwrap();
@@ -674,9 +684,10 @@ fn aes_roundtrip(kind: EncryptionKind) {
         0,
         "encrypted flag must be set"
     );
-    assert!(!raw
-        .windows(stored.len())
-        .any(|window| window == stored.as_slice()));
+    assert!(
+        !raw.windows(stored.len())
+            .any(|window| window == stored.as_slice())
+    );
 
     let mut r = open_zip(&archive, Some(password));
     assert_eq!(r.len(), 2);
@@ -800,7 +811,10 @@ fn corrupt_archives_are_rejected() {
     no_eocd[n - 22] ^= 0xFF;
     let no_eocd_path = dir.path().join("noeocd.zip");
     fs::write(&no_eocd_path, &no_eocd).unwrap();
-    let err = ZipFormat.open(&no_eocd_path, &open_ctx(None)).err().unwrap();
+    let err = ZipFormat
+        .open(&no_eocd_path, &open_ctx(None))
+        .err()
+        .unwrap();
     assert!(matches!(err, ArchiveError::CorruptArchive { .. }), "{err}");
 
     // Bad local header signature.
@@ -843,10 +857,7 @@ fn probe_and_capabilities() {
         caps.read_methods,
         &[Method::Store, Method::Deflate, Method::Bzip2, Method::Zstd][..]
     );
-    assert_eq!(
-        caps.write_methods,
-        &[Method::Store, Method::Deflate][..]
-    );
+    assert_eq!(caps.write_methods, &[Method::Store, Method::Deflate][..]);
 }
 
 #[test]
@@ -870,10 +881,7 @@ fn unsupported_creation_is_rejected() {
         password: SecretBytes::from_password("x"),
     });
     let err = ZipFormat.create(&tmp, &spec, &ctx).err().unwrap();
-    assert!(
-        matches!(err, ArchiveError::UnsupportedFeature(_)),
-        "{err}"
-    );
+    assert!(matches!(err, ArchiveError::UnsupportedFeature(_)), "{err}");
 
     // Per-entry unsupported method; abort removes the temp file.
     let spec = CreateSpec::new(FormatId::Zip);
@@ -890,10 +898,7 @@ fn unsupported_creation_is_rejected() {
         )
         .err()
         .unwrap();
-    assert!(
-        matches!(err, ArchiveError::UnsupportedFeature(_)),
-        "{err}"
-    );
+    assert!(matches!(err, ArchiveError::UnsupportedFeature(_)), "{err}");
     let err = w
         .add(
             AddSource::new(&file),
@@ -904,10 +909,7 @@ fn unsupported_creation_is_rejected() {
         )
         .err()
         .unwrap();
-    assert!(
-        matches!(err, ArchiveError::UnsupportedFeature(_)),
-        "{err}"
-    );
+    assert!(matches!(err, ArchiveError::UnsupportedFeature(_)), "{err}");
     assert!(tmp.exists());
     w.abort();
     assert!(!tmp.exists());
@@ -921,7 +923,10 @@ fn missing_source_fails_cleanly() {
     let spec = CreateSpec::new(FormatId::Zip);
     let mut w = ZipFormat.create(&tmp, &spec, &ctx).unwrap();
     let err = w
-        .add(AddSource::new(dir.path().join("nope.txt")), AddSpec::default())
+        .add(
+            AddSource::new(dir.path().join("nope.txt")),
+            AddSpec::default(),
+        )
         .err()
         .unwrap();
     assert!(matches!(err, ArchiveError::Io(_)), "{err}");

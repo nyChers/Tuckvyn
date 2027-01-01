@@ -251,9 +251,9 @@ pub fn resolve_password(
     }
     if args.password_stdin {
         let mut line = String::new();
-        let read = input.read_line(&mut line).map_err(|e| {
-            CliFailure::io("could not read the password from standard input", e)
-        })?;
+        let read = input
+            .read_line(&mut line)
+            .map_err(|e| CliFailure::io("could not read the password from standard input", e))?;
         if read == 0 {
             return Ok(None);
         }
@@ -273,9 +273,7 @@ pub fn infer_format(path: &Path) -> Option<FormatId> {
     for id in FormatId::ALL {
         for ext in id.extensions() {
             let suffix = format!(".{ext}");
-            if name.ends_with(&suffix)
-                && best.map(|(len, _)| ext.len() > len).unwrap_or(true)
-            {
+            if name.ends_with(&suffix) && best.map(|(len, _)| ext.len() > len).unwrap_or(true) {
                 best = Some((ext.len(), *id));
             }
         }
@@ -417,11 +415,11 @@ impl PhasePrinter {
     }
 
     fn on(&mut self, progress: &Progress) {
-        if let Some(phase) = progress.phase {
-            if self.last != Some(phase) {
-                eprintln!("[{}]", phase.as_str());
-                self.last = Some(phase);
-            }
+        if let Some(phase) = progress.phase
+            && self.last != Some(phase)
+        {
+            eprintln!("[{}]", phase.as_str());
+            self.last = Some(phase);
         }
     }
 }
@@ -482,8 +480,8 @@ fn print_formats(formats: &[(FormatId, FormatCapabilities)], as_json: bool) {
         println!("{}", json!({ "formats": items }));
     } else {
         println!(
-            "{:<8} {:<16} {:<5} {:<6} {:<28} {:<24} {}",
-            "FORMAT", "NAME", "READ", "WRITE", "READ METHODS", "WRITE METHODS", "ENCRYPTION"
+            "{:<8} {:<16} {:<5} {:<6} {:<28} {:<24} ENCRYPTION",
+            "FORMAT", "NAME", "READ", "WRITE", "READ METHODS", "WRITE METHODS"
         );
         for (id, caps) in formats {
             let read: Vec<&str> = caps.read_methods.iter().map(|m| m.name()).collect();
@@ -494,9 +492,21 @@ fn print_formats(formats: &[(FormatId, FormatCapabilities)], as_json: bool) {
                 id.display_name(),
                 if caps.can_read { "yes" } else { "no" },
                 if caps.can_write { "yes" } else { "no" },
-                if read.is_empty() { "-".to_string() } else { read.join(",") },
-                if write.is_empty() { "-".to_string() } else { write.join(",") },
-                if caps.supports_aes256_write { "yes" } else { "no" },
+                if read.is_empty() {
+                    "-".to_string()
+                } else {
+                    read.join(",")
+                },
+                if write.is_empty() {
+                    "-".to_string()
+                } else {
+                    write.join(",")
+                },
+                if caps.supports_aes256_write {
+                    "yes"
+                } else {
+                    "no"
+                },
             );
         }
     }
@@ -550,7 +560,12 @@ fn run_info(
             .count();
         let links = entries
             .iter()
-            .filter(|m| matches!(m.kind, EntryKind::Symlink { .. } | EntryKind::Hardlink { .. }))
+            .filter(|m| {
+                matches!(
+                    m.kind,
+                    EntryKind::Symlink { .. } | EntryKind::Hardlink { .. }
+                )
+            })
             .count();
         let encrypted = entries.iter().filter(|m| m.encrypted.is_some()).count();
         let total_size: u64 = entries.iter().filter_map(|m| m.size).sum();
@@ -614,7 +629,11 @@ fn run_info(
     Ok(EXIT_OK)
 }
 
-fn run_list(args: ListArgs, env_password: Option<String>, input: &mut dyn BufRead) -> Result<u8, CliFailure> {
+fn run_list(
+    args: ListArgs,
+    env_password: Option<String>,
+    input: &mut dyn BufRead,
+) -> Result<u8, CliFailure> {
     let password = resolve_password(&args.password, env_password, input)?;
     let service = ArchiveService::new();
     let entries = service
@@ -766,11 +785,7 @@ fn run_test(
     Ok(if report.ok { EXIT_OK } else { EXIT_PARTIAL })
 }
 
-fn run(
-    cli: Cli,
-    env_password: Option<String>,
-    input: &mut dyn BufRead,
-) -> Result<u8, CliFailure> {
+fn run(cli: Cli, env_password: Option<String>, input: &mut dyn BufRead) -> Result<u8, CliFailure> {
     match cli.command {
         Command::Version(args) => run_version(&args),
         Command::Formats(args) => run_formats(&args),
@@ -809,11 +824,28 @@ mod tests {
     #[test]
     fn parses_create_with_all_options() {
         let cli = parse(&[
-            "tuckvyn", "create", "src", "docs/readme.md", "-o", "out.zip", "-f", "zip",
-            "--method", "deflate", "--level", "best", "--overwrite", "--json",
+            "tuckvyn",
+            "create",
+            "src",
+            "docs/readme.md",
+            "-o",
+            "out.zip",
+            "-f",
+            "zip",
+            "--method",
+            "deflate",
+            "--level",
+            "best",
+            "--overwrite",
+            "--json",
         ]);
-        let Command::Create(args) = cli.command else { panic!("not create") };
-        assert_eq!(args.sources, vec![PathBuf::from("src"), PathBuf::from("docs/readme.md")]);
+        let Command::Create(args) = cli.command else {
+            panic!("not create")
+        };
+        assert_eq!(
+            args.sources,
+            vec![PathBuf::from("src"), PathBuf::from("docs/readme.md")]
+        );
         assert_eq!(args.output, PathBuf::from("out.zip"));
         assert_eq!(args.format.as_deref(), Some("zip"));
         assert_eq!(args.method.as_deref(), Some("deflate"));
@@ -832,7 +864,9 @@ mod tests {
     #[test]
     fn parses_extract_defaults_and_options() {
         let cli = parse(&["tuckvyn", "extract", "a.zip"]);
-        let Command::Extract(args) = cli.command else { panic!("not extract") };
+        let Command::Extract(args) = cli.command else {
+            panic!("not extract")
+        };
         assert_eq!(args.archive, PathBuf::from("a.zip"));
         assert_eq!(args.into, PathBuf::from("."));
         assert_eq!(args.conflict, "fail");
@@ -840,10 +874,22 @@ mod tests {
         assert!(!args.json);
 
         let cli = parse(&[
-            "tuckvyn", "extract", "a.zip", "-C", "out", "--conflict", "rename", "--only",
-            "1", "--only", "7", "--json",
+            "tuckvyn",
+            "extract",
+            "a.zip",
+            "-C",
+            "out",
+            "--conflict",
+            "rename",
+            "--only",
+            "1",
+            "--only",
+            "7",
+            "--json",
         ]);
-        let Command::Extract(args) = cli.command else { panic!("not extract") };
+        let Command::Extract(args) = cli.command else {
+            panic!("not extract")
+        };
         assert_eq!(args.into, PathBuf::from("out"));
         assert_eq!(args.conflict, "rename");
         assert_eq!(args.only, vec![1u64, 7]);
@@ -858,10 +904,14 @@ mod tests {
         assert_eq!(l.archive, PathBuf::from("a.tar.gz"));
         assert!(l.json);
 
-        let Command::Test(t) = parse(&["tuckvyn", "test", "a.zip"]).command else { panic!() };
+        let Command::Test(t) = parse(&["tuckvyn", "test", "a.zip"]).command else {
+            panic!()
+        };
         assert_eq!(t.archive, PathBuf::from("a.zip"));
 
-        let Command::Info(i) = parse(&["tuckvyn", "info"]).command else { panic!() };
+        let Command::Info(i) = parse(&["tuckvyn", "info"]).command else {
+            panic!()
+        };
         assert!(i.archive.is_none());
 
         let Command::Info(i) = parse(&["tuckvyn", "info", "a.zip", "--json"]).command else {
@@ -884,12 +934,24 @@ mod tests {
     #[test]
     fn password_flags_are_mutually_exclusive() {
         let err = Cli::try_parse_from([
-            "tuckvyn", "extract", "a.zip", "--password", "pw", "--password-stdin",
+            "tuckvyn",
+            "extract",
+            "a.zip",
+            "--password",
+            "pw",
+            "--password-stdin",
         ])
         .unwrap_err();
         assert_eq!(err.kind(), ErrorKind::ArgumentConflict);
         let err = Cli::try_parse_from([
-            "tuckvyn", "create", "src", "-o", "out.zip", "--password-stdin", "--password", "pw",
+            "tuckvyn",
+            "create",
+            "src",
+            "-o",
+            "out.zip",
+            "--password-stdin",
+            "--password",
+            "pw",
         ])
         .unwrap_err();
         assert_eq!(err.kind(), ErrorKind::ArgumentConflict);
@@ -930,8 +992,14 @@ mod tests {
     #[test]
     fn parses_methods_levels_and_conflicts() {
         assert_eq!(parse_method("auto").unwrap(), MethodChoice::Auto);
-        assert_eq!(parse_method("store").unwrap(), MethodChoice::Specific(Method::Store));
-        assert_eq!(parse_method("DEFLATE").unwrap(), MethodChoice::Specific(Method::Deflate));
+        assert_eq!(
+            parse_method("store").unwrap(),
+            MethodChoice::Specific(Method::Store)
+        );
+        assert_eq!(
+            parse_method("DEFLATE").unwrap(),
+            MethodChoice::Specific(Method::Deflate)
+        );
         assert!(parse_method("bogus").is_err());
 
         assert_eq!(parse_level("best").unwrap(), CompressionLevel::Best);
@@ -940,7 +1008,10 @@ mod tests {
         assert!(parse_level("bogus").is_err());
 
         assert_eq!(parse_conflict("fail").unwrap(), ConflictPolicy::Fail);
-        assert_eq!(parse_conflict("Overwrite").unwrap(), ConflictPolicy::Overwrite);
+        assert_eq!(
+            parse_conflict("Overwrite").unwrap(),
+            ConflictPolicy::Overwrite
+        );
         assert_eq!(parse_conflict("RENAME").unwrap(), ConflictPolicy::Rename);
         assert!(parse_conflict("bogus").is_err());
     }
@@ -957,15 +1028,17 @@ mod tests {
             .unwrap();
         assert_eq!(pw.len(), "cli-pass".len());
 
-        let from_env = resolve_password(&PasswordArgs::default(), Some("env-pass".into()), &mut none)
-            .unwrap()
-            .unwrap();
+        let from_env =
+            resolve_password(&PasswordArgs::default(), Some("env-pass".into()), &mut none)
+                .unwrap()
+                .unwrap();
         assert_eq!(from_env.len(), "env-pass".len());
 
         let missing = resolve_password(&PasswordArgs::default(), None, &mut none).unwrap();
         assert!(missing.is_none());
 
-        let empty_env = resolve_password(&PasswordArgs::default(), Some(String::new()), &mut none).unwrap();
+        let empty_env =
+            resolve_password(&PasswordArgs::default(), Some(String::new()), &mut none).unwrap();
         assert!(empty_env.is_none());
 
         let stdin_args = PasswordArgs {
@@ -984,15 +1057,24 @@ mod tests {
             password: Some(String::new()),
             password_stdin: false,
         };
-        assert!(resolve_password(&explicit_empty, Some("env-pass".into()), &mut none)
-            .unwrap()
-            .is_none());
+        assert!(
+            resolve_password(&explicit_empty, Some("env-pass".into()), &mut none)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
     fn builds_create_request_with_inferred_format() {
         let Command::Create(args) = parse(&[
-            "tuckvyn", "create", "src", "file.txt", "-o", "bundle.tar.gz", "--password", "pw",
+            "tuckvyn",
+            "create",
+            "src",
+            "file.txt",
+            "-o",
+            "bundle.tar.gz",
+            "--password",
+            "pw",
         ])
         .command
         else {
@@ -1011,7 +1093,14 @@ mod tests {
     #[test]
     fn build_create_request_rejects_bad_values_without_echoing_password() {
         let Command::Create(args) = parse(&[
-            "tuckvyn", "create", "src", "-o", "out.zip", "--format", "rar5", "--password",
+            "tuckvyn",
+            "create",
+            "src",
+            "-o",
+            "out.zip",
+            "--format",
+            "rar5",
+            "--password",
             "super-secret-pw",
         ])
         .command
@@ -1044,7 +1133,15 @@ mod tests {
     #[test]
     fn builds_extract_request() {
         let Command::Extract(args) = parse(&[
-            "tuckvyn", "extract", "a.zip", "-C", "out", "--conflict", "rename", "--only", "2",
+            "tuckvyn",
+            "extract",
+            "a.zip",
+            "-C",
+            "out",
+            "--conflict",
+            "rename",
+            "--only",
+            "2",
         ])
         .command
         else {

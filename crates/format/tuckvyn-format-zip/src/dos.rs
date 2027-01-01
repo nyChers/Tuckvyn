@@ -34,7 +34,11 @@ pub(crate) fn dos_to_ts(dos_time: u16, dos_date: u16) -> TimeStamp {
     let hour = ((dos_time >> 11) & 0x1F) as u32;
     let minute = ((dos_time >> 5) & 0x3F) as u32;
     let second = ((dos_time & 0x1F) as u32) * 2;
-    let days = days_from_civil(year, if month == 0 { 1 } else { month }, if day == 0 { 1 } else { day });
+    let days = days_from_civil(
+        year,
+        if month == 0 { 1 } else { month },
+        if day == 0 { 1 } else { day },
+    );
     let secs = days * 86_400 + (hour as i64) * 3600 + (minute as i64) * 60 + second as i64;
     TimeStamp::new(secs, 0)
 }

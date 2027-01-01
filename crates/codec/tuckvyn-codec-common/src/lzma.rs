@@ -83,6 +83,7 @@ pub(crate) fn xz_encoder(opts: XzOpts) -> Result<CodecEncoder, CodecError> {
 // Decoders
 // ----------------------------------------------------------------------------
 
+#[allow(clippy::large_enum_variant)]
 enum StreamKind {
     Lzma2(Lzma2Stream),
     Xz(XzStream),

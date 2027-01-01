@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tuckvyn_codec::{CodecEncoder, CreateCtx, OpenCtx, XzOpts};
-use tuckvyn_codec_suite::provider;
+use tuckvyn_codec_hp::HpCodec;
 use tuckvyn_core::{
     AddSource, AddSpec, ArchiveError, CreateSpec, EncryptionKind, EncryptionSpec, EntryId,
     EntryKind, FormatId, Method, SecretBytes,
@@ -30,6 +30,10 @@ const EXPECTED_ORDER: [FormatId; 11] = [
     FormatId::TarXz,
     FormatId::TarZst,
 ];
+
+fn provider() -> Arc<dyn tuckvyn_codec::CodecProvider> {
+    Arc::new(HpCodec)
+}
 
 fn create_ctx(temp: &Path) -> CreateCtx {
     CreateCtx {
@@ -71,7 +75,9 @@ fn registry_lists_all_formats_in_display_order() {
 
     for (id, caps) in reg.formats() {
         assert!(caps.can_read, "{id:?} must be readable");
-        let reported = reg.capabilities(id).expect("registered format has capabilities");
+        let reported = reg
+            .capabilities(id)
+            .expect("registered format has capabilities");
         assert_eq!(reported.can_read, caps.can_read);
         assert_eq!(reported.can_write, caps.can_write);
         assert_eq!(reported.supports_aes256_write, caps.supports_aes256_write);
@@ -101,7 +107,10 @@ fn registry_lists_all_formats_in_display_order() {
         FormatId::TarGz,
         FormatId::Gz,
     ] {
-        assert!(reg.capabilities(id).unwrap().can_write, "{id:?} must be writable");
+        assert!(
+            reg.capabilities(id).unwrap().can_write,
+            "{id:?} must be writable"
+        );
     }
 
     // RAR is not implemented in this build: no factory, no capabilities.
@@ -145,15 +154,21 @@ fn create_probe_and_open_roundtrip_for_writable_formats() {
         writer
             .add(AddSource::new(&src), AddSpec::default())
             .unwrap_or_else(|e| panic!("add {format:?}: {e}"));
-        let summary = writer.finish().unwrap_or_else(|e| panic!("finish {format:?}: {e}"));
+        let summary = writer
+            .finish()
+            .unwrap_or_else(|e| panic!("finish {format:?}: {e}"));
         assert_eq!(summary.entries, 1, "{format:?}");
         assert_eq!(summary.bytes_in, payload.len() as u64, "{format:?}");
         fs::rename(&temp, &archive).unwrap();
 
-        let factory = reg.probe(&archive).unwrap_or_else(|e| panic!("probe {filename}: {e}"));
+        let factory = reg
+            .probe(&archive)
+            .unwrap_or_else(|e| panic!("probe {filename}: {e}"));
         assert_eq!(factory.id(), format, "{filename}");
 
-        let mut reader = reg.open(&archive, &open_ctx(None)).unwrap_or_else(|e| panic!("open {filename}: {e}"));
+        let mut reader = reg
+            .open(&archive, &open_ctx(None))
+            .unwrap_or_else(|e| panic!("open {filename}: {e}"));
         assert_eq!(reader.format(), format, "{filename}");
         assert_eq!(reader.len(), 1, "{filename}");
         assert!(!reader.is_empty(), "{filename}");
@@ -162,9 +177,15 @@ fn create_probe_and_open_roundtrip_for_writable_formats() {
             .collect::<Result<Vec<_>, _>>()
             .unwrap_or_else(|e| panic!("entries {filename}: {e}"));
         assert_eq!(entries.len(), 1, "{filename}");
-        assert!(matches!(entries[0].kind, EntryKind::File), "{filename}: {:?}", entries[0].kind);
+        assert!(
+            matches!(entries[0].kind, EntryKind::File),
+            "{filename}: {:?}",
+            entries[0].kind
+        );
         assert_eq!(entries[0].id, EntryId(0), "{filename}");
-        let mut stream = reader.open_entry(entries[0].id).unwrap_or_else(|e| panic!("open_entry {filename}: {e}"));
+        let mut stream = reader
+            .open_entry(entries[0].id)
+            .unwrap_or_else(|e| panic!("open_entry {filename}: {e}"));
         let mut out = Vec::new();
         stream.read_to_end(&mut out).unwrap();
         assert_eq!(out, payload, "{filename}");
@@ -196,7 +217,10 @@ fn read_only_formats_reject_creation_with_unsupported_feature() {
             "{format:?}: expected UnsupportedFeature, got {err:?}"
         );
         assert_eq!(err.code().as_str(), "E_UNSUPPORTED_FEATURE", "{format:?}");
-        assert!(!temp.exists(), "{format:?} must not leave a temp file behind");
+        assert!(
+            !temp.exists(),
+            "{format:?} must not leave a temp file behind"
+        );
         assert!(!archive.exists(), "{format:?}");
     }
 }
@@ -216,7 +240,9 @@ fn encrypted_zip_create_and_open_through_registry() {
         password: SecretBytes::from_password("registry-pass"),
     });
     let mut writer = reg.create(&archive, &spec, &create_ctx(&temp)).unwrap();
-    writer.add(AddSource::new(&src), AddSpec::default()).unwrap();
+    writer
+        .add(AddSource::new(&src), AddSpec::default())
+        .unwrap();
     let summary = writer.finish().unwrap();
     assert_eq!(summary.entries, 1);
     fs::rename(&temp, &archive).unwrap();
@@ -232,13 +258,19 @@ fn encrypted_zip_create_and_open_through_registry() {
         Err(e) => e,
     };
     assert!(
-        matches!(err, ArchiveError::PasswordRequired | ArchiveError::WrongPassword),
+        matches!(
+            err,
+            ArchiveError::PasswordRequired | ArchiveError::WrongPassword
+        ),
         "{err:?}"
     );
 
     // Correct password decrypts.
     let mut reader = reg
-        .open(&archive, &open_ctx(Some(SecretBytes::from_password("registry-pass"))))
+        .open(
+            &archive,
+            &open_ctx(Some(SecretBytes::from_password("registry-pass"))),
+        )
         .unwrap();
     let mut stream = reader.open_entry(EntryId(0)).unwrap();
     let mut out = Vec::new();
@@ -247,14 +279,22 @@ fn encrypted_zip_create_and_open_through_registry() {
 
     // Wrong password is rejected.
     let mut reader = reg
-        .open(&archive, &open_ctx(Some(SecretBytes::from_password("wrong-pass"))))
+        .open(
+            &archive,
+            &open_ctx(Some(SecretBytes::from_password("wrong-pass"))),
+        )
         .unwrap();
     let err = match reader.open_entry(EntryId(0)) {
         Ok(_) => panic!("opening an AES entry with a wrong password must fail"),
         Err(e) => e,
     };
     assert!(
-        matches!(err, ArchiveError::PasswordRequired | ArchiveError::WrongPassword | ArchiveError::CorruptArchive { .. }),
+        matches!(
+            err,
+            ArchiveError::PasswordRequired
+                | ArchiveError::WrongPassword
+                | ArchiveError::CorruptArchive { .. }
+        ),
         "{err:?}"
     );
 }
@@ -271,9 +311,15 @@ fn read_only_compressed_formats_open_through_registry() {
     let tar_temp = dir.path().join("inner.tar.partial");
     let tar_path = dir.path().join("inner.tar");
     let mut writer = reg
-        .create(&tar_path, &CreateSpec::new(FormatId::Tar), &create_ctx(&tar_temp))
+        .create(
+            &tar_path,
+            &CreateSpec::new(FormatId::Tar),
+            &create_ctx(&tar_temp),
+        )
         .unwrap();
-    writer.add(AddSource::new(&src), AddSpec::default()).unwrap();
+    writer
+        .add(AddSource::new(&src), AddSpec::default())
+        .unwrap();
     writer.finish().unwrap();
     fs::rename(&tar_temp, &tar_path).unwrap();
     let tar_bytes = fs::read(&tar_path).unwrap();
@@ -290,9 +336,14 @@ fn read_only_compressed_formats_open_through_registry() {
     ] {
         let archive = write_file(dir.path(), name, &bytes);
         assert_eq!(reg.probe(&archive).unwrap().id(), expected_format, "{name}");
-        let mut reader = reg.open(&archive, &open_ctx(None)).unwrap_or_else(|e| panic!("open {name}: {e}"));
+        let mut reader = reg
+            .open(&archive, &open_ctx(None))
+            .unwrap_or_else(|e| panic!("open {name}: {e}"));
         assert_eq!(reader.format(), expected_format, "{name}");
-        let entries: Vec<_> = reader.iter_entries().collect::<Result<Vec<_>, _>>().unwrap();
+        let entries: Vec<_> = reader
+            .iter_entries()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
         assert_eq!(entries.len(), 1, "{name}");
         assert!(matches!(entries[0].kind, EntryKind::File), "{name}");
         let mut stream = reader.open_entry(entries[0].id).unwrap();
@@ -312,9 +363,14 @@ fn read_only_compressed_formats_open_through_registry() {
     ] {
         let archive = write_file(dir.path(), name, &bytes);
         assert_eq!(reg.probe(&archive).unwrap().id(), expected_format, "{name}");
-        let mut reader = reg.open(&archive, &open_ctx(None)).unwrap_or_else(|e| panic!("open {name}: {e}"));
+        let mut reader = reg
+            .open(&archive, &open_ctx(None))
+            .unwrap_or_else(|e| panic!("open {name}: {e}"));
         assert_eq!(reader.format(), expected_format, "{name}");
-        let entries: Vec<_> = reader.iter_entries().collect::<Result<Vec<_>, _>>().unwrap();
+        let entries: Vec<_> = reader
+            .iter_entries()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
         assert_eq!(entries.len(), 1, "{name}");
         assert!(matches!(entries[0].kind, EntryKind::File), "{name}");
         let mut stream = reader.open_entry(entries[0].id).unwrap();
@@ -334,19 +390,55 @@ fn probe_prefers_magic_bytes_over_extension() {
     tar_header[257..262].copy_from_slice(b"ustar");
 
     let cases: Vec<(&str, Vec<u8>, FormatId)> = vec![
-        ("blob.bin", vec![0x50, 0x4B, 0x03, 0x04, 0, 0, 0, 0], FormatId::Zip),
-        ("blob.bin", vec![0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0, 4], FormatId::SevenZ),
-        ("blob.bin", vec![0x1F, 0x8B, 0x08, 0, 0, 0, 0, 0], FormatId::Gz),
+        (
+            "blob.bin",
+            vec![0x50, 0x4B, 0x03, 0x04, 0, 0, 0, 0],
+            FormatId::Zip,
+        ),
+        (
+            "blob.bin",
+            vec![0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0, 4],
+            FormatId::SevenZ,
+        ),
+        (
+            "blob.bin",
+            vec![0x1F, 0x8B, 0x08, 0, 0, 0, 0, 0],
+            FormatId::Gz,
+        ),
         ("blob.bin", b"BZh91AY&SY".to_vec(), FormatId::Bz2),
-        ("blob.bin", vec![0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00, 0, 0], FormatId::Xz),
-        ("blob.bin", vec![0x28, 0xB5, 0x2F, 0xFD, 0, 0, 0, 0], FormatId::Zstd),
+        (
+            "blob.bin",
+            vec![0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00, 0, 0],
+            FormatId::Xz,
+        ),
+        (
+            "blob.bin",
+            vec![0x28, 0xB5, 0x2F, 0xFD, 0, 0, 0, 0],
+            FormatId::Zstd,
+        ),
         ("blob.bin", tar_header.clone(), FormatId::Tar),
         // A misleading extension loses against real magic.
-        ("fake.zip", vec![0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0, 4], FormatId::SevenZ),
-        ("fake.tar", vec![0x50, 0x4B, 0x03, 0x04, 0, 0, 0, 0], FormatId::Zip),
+        (
+            "fake.zip",
+            vec![0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0, 4],
+            FormatId::SevenZ,
+        ),
+        (
+            "fake.tar",
+            vec![0x50, 0x4B, 0x03, 0x04, 0, 0, 0, 0],
+            FormatId::Zip,
+        ),
         // Compound names: the gzip magic plus `.tgz` belongs to tar.gz, not gz.
-        ("x.tgz", vec![0x1F, 0x8B, 0x08, 0, 0, 0, 0, 0], FormatId::TarGz),
-        ("x.tar.gz", vec![0x1F, 0x8B, 0x08, 0, 0, 0, 0, 0], FormatId::TarGz),
+        (
+            "x.tgz",
+            vec![0x1F, 0x8B, 0x08, 0, 0, 0, 0, 0],
+            FormatId::TarGz,
+        ),
+        (
+            "x.tar.gz",
+            vec![0x1F, 0x8B, 0x08, 0, 0, 0, 0, 0],
+            FormatId::TarGz,
+        ),
         ("x.gz", vec![0x1F, 0x8B, 0x08, 0, 0, 0, 0, 0], FormatId::Gz),
         // Unknown extension + gzip magic falls back to the single-stream reader.
         ("x.bin", vec![0x1F, 0x8B, 0x08, 0, 0, 0, 0, 0], FormatId::Gz),
@@ -354,7 +446,10 @@ fn probe_prefers_magic_bytes_over_extension() {
     ];
     for (index, (name, bytes, expected)) in cases.iter().enumerate() {
         let path = write_file(dir.path(), &format!("{index}_{name}"), bytes);
-        let got = reg.probe(&path).unwrap_or_else(|e| panic!("{name} #{index}: {e}")).id();
+        let got = reg
+            .probe(&path)
+            .unwrap_or_else(|e| panic!("{name} #{index}: {e}"))
+            .id();
         assert_eq!(got, *expected, "{name} #{index}");
     }
 }
@@ -382,7 +477,10 @@ fn probe_falls_back_to_extension() {
         ("fake.tzst", FormatId::TarZst),
     ] {
         let path = write_file(dir.path(), name, junk);
-        let got = reg.probe(&path).unwrap_or_else(|e| panic!("{name}: {e}")).id();
+        let got = reg
+            .probe(&path)
+            .unwrap_or_else(|e| panic!("{name}: {e}"))
+            .id();
         assert_eq!(got, expected, "{name}");
     }
 
@@ -406,10 +504,16 @@ fn probe_falls_back_to_extension() {
             Ok(f) => panic!("{name} unexpectedly probed as {:?}", f.id()),
             Err(e) => e,
         };
-        assert!(matches!(err, ArchiveError::UnsupportedFormat), "{name}: {err:?}");
+        assert!(
+            matches!(err, ArchiveError::UnsupportedFormat),
+            "{name}: {err:?}"
+        );
     }
     let empty = write_file(dir.path(), "empty.bin", b"");
-    assert!(matches!(reg.probe(&empty), Err(ArchiveError::UnsupportedFormat)));
+    assert!(matches!(
+        reg.probe(&empty),
+        Err(ArchiveError::UnsupportedFormat)
+    ));
     let empty_tar = write_file(dir.path(), "empty.tar", b"");
     assert_eq!(reg.probe(&empty_tar).unwrap().id(), FormatId::Tar);
 }
@@ -446,10 +550,16 @@ fn custom_registry_and_factory_lookup() {
     let mut tar_header = vec![0u8; 512];
     tar_header[257..262].copy_from_slice(b"ustar");
     let tar_path = write_file(dir.path(), "a.tar", &tar_header);
-    assert!(matches!(reg.probe(&tar_path), Err(ArchiveError::UnsupportedFormat)));
+    assert!(matches!(
+        reg.probe(&tar_path),
+        Err(ArchiveError::UnsupportedFormat)
+    ));
 
     // Default is an empty-by-default registry wired the same way as new().
     let empty = FormatRegistry::with_factories(Vec::new());
     assert!(empty.formats().is_empty());
-    assert!(matches!(empty.probe(&tar_path), Err(ArchiveError::UnsupportedFormat)));
+    assert!(matches!(
+        empty.probe(&tar_path),
+        Err(ArchiveError::UnsupportedFormat)
+    ));
 }

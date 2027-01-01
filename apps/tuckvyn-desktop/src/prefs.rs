@@ -131,15 +131,17 @@ impl Prefs {
                 map.insert(key.trim(), value.trim());
             }
         }
-        if let Some(value) = map.get("window_w").and_then(|v| v.parse::<f32>().ok()) {
-            if value.is_finite() && value > 0.0 {
-                prefs.window_w = value.clamp(MIN_WINDOW_W, MAX_WINDOW_W);
-            }
+        if let Some(value) = map.get("window_w").and_then(|v| v.parse::<f32>().ok())
+            && value.is_finite()
+            && value > 0.0
+        {
+            prefs.window_w = value.clamp(MIN_WINDOW_W, MAX_WINDOW_W);
         }
-        if let Some(value) = map.get("window_h").and_then(|v| v.parse::<f32>().ok()) {
-            if value.is_finite() && value > 0.0 {
-                prefs.window_h = value.clamp(MIN_WINDOW_H, MAX_WINDOW_H);
-            }
+        if let Some(value) = map.get("window_h").and_then(|v| v.parse::<f32>().ok())
+            && value.is_finite()
+            && value > 0.0
+        {
+            prefs.window_h = value.clamp(MIN_WINDOW_H, MAX_WINDOW_H);
         }
         if let Some(value) = map.get("maximized") {
             prefs.maximized = *value == "true" || *value == "1";
@@ -150,9 +152,21 @@ impl Prefs {
         if let Some(value) = map.get("locale").and_then(|v| LocaleChoice::from_name(v)) {
             prefs.locale = value;
         }
-        prefs.last_open_dir = map.get("last_open_dir").map(|v| unescape(v)).filter(|s| !s.is_empty()).map(PathBuf::from);
-        prefs.last_extract_dir = map.get("last_extract_dir").map(|v| unescape(v)).filter(|s| !s.is_empty()).map(PathBuf::from);
-        prefs.last_create_dir = map.get("last_create_dir").map(|v| unescape(v)).filter(|s| !s.is_empty()).map(PathBuf::from);
+        prefs.last_open_dir = map
+            .get("last_open_dir")
+            .map(|v| unescape(v))
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from);
+        prefs.last_extract_dir = map
+            .get("last_extract_dir")
+            .map(|v| unescape(v))
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from);
+        prefs.last_create_dir = map
+            .get("last_create_dir")
+            .map(|v| unescape(v))
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from);
         prefs
     }
 

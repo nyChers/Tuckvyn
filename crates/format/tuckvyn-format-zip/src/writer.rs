@@ -13,8 +13,8 @@ use tuckvyn_core::{
 
 use crate::dos::ts_to_dos;
 use crate::{
-    crc32, random_bytes, sanitize_name, source_mode, METHOD_AES, METHOD_DEFLATE, METHOD_STORE,
-    SIG_CENTRAL, SIG_EOCD, SIG_LOCAL, SIG_ZIP64_EOCD, SIG_ZIP64_LOCATOR,
+    METHOD_AES, METHOD_DEFLATE, METHOD_STORE, SIG_CENTRAL, SIG_EOCD, SIG_LOCAL, SIG_ZIP64_EOCD,
+    SIG_ZIP64_LOCATOR, crc32, random_bytes, sanitize_name, source_mode,
 };
 
 const FLAG_ENCRYPTED: u16 = 0x0001;
@@ -283,7 +283,8 @@ impl ZipWriter {
                 random_bytes(&mut salt)?;
                 let aes_ops = self.codec.aes();
                 let keys = aes_ops.winzip_kdf(*kind, password, &salt)?;
-                let mut ctr = aes_ops.winzip_ctr_encryptor(*kind, &keys.encryption_key[..key_len])?;
+                let mut ctr =
+                    aes_ops.winzip_ctr_encryptor(*kind, &keys.encryption_key[..key_len])?;
                 ctr.write_all(&compressed)?;
                 ctr.finish()?;
                 let mut cipher = Vec::new();
@@ -315,8 +316,8 @@ impl ZipWriter {
         }
 
         // ZIP64 local extra when a size field cannot hold the value.
-        let need_zip64_local = data.len() as u64 >= SENTINEL32 as u64
-            || payload.len() as u64 >= SENTINEL32 as u64;
+        let need_zip64_local =
+            data.len() as u64 >= SENTINEL32 as u64 || payload.len() as u64 >= SENTINEL32 as u64;
         if need_zip64_local {
             version_needed = version_needed.max(VERSION_ZIP64);
         }

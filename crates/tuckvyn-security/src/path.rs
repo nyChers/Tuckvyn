@@ -182,9 +182,7 @@ fn validate_component(comp: &str) -> Result<(), SecurityError> {
     for c in comp.chars() {
         match c {
             ':' => return Err(SecurityError::AlternateDataStream),
-            '<' | '>' | '"' | '|' | '?' | '*' => {
-                return Err(SecurityError::WindowsNameInvalid)
-            }
+            '<' | '>' | '"' | '|' | '?' | '*' => return Err(SecurityError::WindowsNameInvalid),
             c if c.is_control() => return Err(SecurityError::ControlChar),
             _ => {}
         }
@@ -209,9 +207,7 @@ pub fn is_reserved_device_name(stem: &str) -> bool {
                 .or_else(|| upper.strip_prefix("LPT"));
             match rest {
                 Some(r) => {
-                    r.len() == 1
-                        && r.as_bytes()[0].is_ascii_digit()
-                        && r.as_bytes()[0] != b'0'
+                    r.len() == 1 && r.as_bytes()[0].is_ascii_digit() && r.as_bytes()[0] != b'0'
                 }
                 None => false,
             }
@@ -262,7 +258,10 @@ mod tests {
     #[test]
     fn normalises_backslash_separators() {
         assert_eq!(ok("a\\b\\c.txt").as_str(), "a/b/c.txt");
-        assert_eq!(ok("a\\b\\c.txt").to_path_buf(), PathBuf::from("a").join("b").join("c.txt"));
+        assert_eq!(
+            ok("a\\b\\c.txt").to_path_buf(),
+            PathBuf::from("a").join("b").join("c.txt")
+        );
         rejected("a\\..\\b", SecurityError::PathTraversal);
         rejected("\\abs", SecurityError::AbsolutePath);
         rejected("\\\\server\\share", SecurityError::AbsolutePath);
@@ -316,14 +315,36 @@ mod tests {
     #[test]
     fn rejects_windows_reserved_and_bad_names() {
         for name in [
-            "CON", "con", "Con.txt", "PRN", "prn.log", "AUX", "aux.tar.gz", "NUL", "nul.txt",
-            "COM1", "com1.txt", "COM9.log", "LPT1", "lpt9.tar.gz", "CONIN$", "CONOUT$",
+            "CON",
+            "con",
+            "Con.txt",
+            "PRN",
+            "prn.log",
+            "AUX",
+            "aux.tar.gz",
+            "NUL",
+            "nul.txt",
+            "COM1",
+            "com1.txt",
+            "COM9.log",
+            "LPT1",
+            "lpt9.tar.gz",
+            "CONIN$",
+            "CONOUT$",
         ] {
             rejected(name, SecurityError::WindowsDeviceName);
         }
         for name in [
-            "trailing.", "trailing ", "dir/trailing.", "dir/trailing ",
-            "a<b", "a>b", "a|b", "a?b", "a*b", "a\"b",
+            "trailing.",
+            "trailing ",
+            "dir/trailing.",
+            "dir/trailing ",
+            "a<b",
+            "a>b",
+            "a|b",
+            "a?b",
+            "a*b",
+            "a\"b",
         ] {
             rejected(name, SecurityError::WindowsNameInvalid);
         }
@@ -354,6 +375,9 @@ mod tests {
             SafeRelPath::sanitize_with_depth("a/b", 1).unwrap_err(),
             SecurityError::TooDeep
         );
-        assert_eq!(SafeRelPath::sanitize_with_depth("a/b", 2).unwrap().depth(), 2);
+        assert_eq!(
+            SafeRelPath::sanitize_with_depth("a/b", 2).unwrap().depth(),
+            2
+        );
     }
 }

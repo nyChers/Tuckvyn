@@ -68,7 +68,11 @@ impl TempDir {
     }
 
     /// Write a file inside the temporary directory, creating parents.
-    pub fn write_file(&self, rel: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> io::Result<PathBuf> {
+    pub fn write_file(
+        &self,
+        rel: impl AsRef<Path>,
+        bytes: impl AsRef<[u8]>,
+    ) -> io::Result<PathBuf> {
         let target = self.child(rel);
         write_file(&target, bytes)?;
         Ok(target)
@@ -103,10 +107,10 @@ pub fn temp_dir(prefix: &str) -> io::Result<TempDir> {
 
 /// Write a file, creating parent directories as needed.
 pub fn write_file(path: &Path, bytes: impl AsRef<[u8]>) -> io::Result<()> {
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)?;
-        }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
     }
     fs::write(path, bytes)
 }
@@ -257,7 +261,10 @@ mod tests {
         assert_eq!(snapshot["nested/b.bin"], vec![0u8, 1, 2, 255]);
         assert!(snapshot["nested/empty"].is_empty());
         let entries = tree_entries(dir.path()).unwrap();
-        assert_eq!(entries, vec!["a.txt", "nested/", "nested/b.bin", "nested/empty"]);
+        assert_eq!(
+            entries,
+            vec!["a.txt", "nested/", "nested/b.bin", "nested/empty"]
+        );
     }
 
     #[test]
@@ -284,7 +291,10 @@ mod tests {
                 "unicode/\u{8bf4}\u{660e}.txt",
             ]
         );
-        assert_eq!(read_file(&root.join("hello.txt")).unwrap(), b"hello tuckvyn\n");
+        assert_eq!(
+            read_file(&root.join("hello.txt")).unwrap(),
+            b"hello tuckvyn\n"
+        );
         let numbers = read_file(&root.join("data").join("numbers.bin")).unwrap();
         assert_eq!(numbers.len(), 4096);
         assert_eq!(&numbers[..4], &[0u8, 1, 2, 3]);

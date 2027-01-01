@@ -227,14 +227,8 @@ impl ArchiveView {
             "条目 {}（文件 {}，目录 {}）",
             self.entry_count, self.file_count, self.dir_count
         )];
-        parts.push(format!(
-            "原始大小 {}",
-            format_size_opt(self.total_size)
-        ));
-        parts.push(format!(
-            "压缩后 {}",
-            format_size_opt(self.total_compressed)
-        ));
+        parts.push(format!("原始大小 {}", format_size_opt(self.total_size)));
+        parts.push(format!("压缩后 {}", format_size_opt(self.total_compressed)));
         if self.encrypted_count > 0 {
             parts.push(format!("加密条目 {}", self.encrypted_count));
         }
@@ -248,7 +242,10 @@ pub fn looks_like_archive(path: &Path) -> bool {
         ".zip", ".zipx", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".tbz", ".tbz2", ".xz",
         ".txz", ".zst", ".zstd", ".tzst",
     ];
-    let Some(name) = path.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()) else {
+    let Some(name) = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_ascii_lowercase())
+    else {
         return false;
     };
     SUFFIXES.iter().any(|suffix| name.ends_with(suffix))
@@ -323,11 +320,7 @@ pub fn codec_mode_label(name: &str) -> &'static str {
 
 /// Capability flag text used in the about dialog.
 pub fn flag_label(enabled: bool) -> &'static str {
-    if enabled {
-        "支持"
-    } else {
-        "不支持"
-    }
+    if enabled { "支持" } else { "不支持" }
 }
 
 /// Chinese hint for an archive error; the raw error and stable code are
@@ -411,7 +404,11 @@ pub fn create_result_text(summary: &WriteSummary, destination: &Path, elapsed_ms
 }
 
 /// Result text shown after "解压" completes.
-pub fn extract_result_text(outcome: &ExtractOutcome, destination: &Path, elapsed_ms: u64) -> String {
+pub fn extract_result_text(
+    outcome: &ExtractOutcome,
+    destination: &Path,
+    elapsed_ms: u64,
+) -> String {
     let mut lines = vec![format!(
         "已解压到 {}：写入 {} 个条目，共 {}，耗时 {}",
         display_path(destination),
@@ -449,7 +446,10 @@ pub fn test_result_text(report: &TestReport, elapsed_ms: u64) -> String {
             ));
         }
         if report.failures.len() > MAX_LINES {
-            lines.push(format!("… 另有 {} 项失败", report.failures.len() - MAX_LINES));
+            lines.push(format!(
+                "… 另有 {} 项失败",
+                report.failures.len() - MAX_LINES
+            ));
         }
     }
     append_warnings(&mut lines, &report.warnings);
@@ -473,7 +473,7 @@ fn append_warnings(lines: &mut Vec<String>, warnings: &[String]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tuckvyn_core::{ArchPath, Attributes, EntryId};
+    use tuckvyn_core::{ArchPath, EntryId};
 
     fn meta(name: &str, kind: EntryKind, size: Option<u64>) -> EntryMeta {
         let mut entry = EntryMeta::new(EntryId(1), ArchPath::from_utf8(name), kind);
@@ -538,7 +538,10 @@ mod tests {
         assert_eq!(method_label(Some("  ")), NONE);
         assert_eq!(method_label(Some(" Store ")), "Store");
         assert_eq!(encryption_label(None), NONE);
-        assert_eq!(encryption_label(Some(EncryptionKind::ZipCrypto)), "ZipCrypto");
+        assert_eq!(
+            encryption_label(Some(EncryptionKind::ZipCrypto)),
+            "ZipCrypto"
+        );
         assert_eq!(encryption_label(Some(EncryptionKind::Aes256)), "AES-256");
     }
 
@@ -578,9 +581,11 @@ mod tests {
         assert!(text.contains("1.0 KB / 4.0 KB"));
         assert!(text.contains("当前：a.txt"));
 
-        let mut unknown = Progress::default();
-        unknown.entries_done = 2;
-        unknown.bytes_done = 10;
+        let unknown = Progress {
+            entries_done: 2,
+            bytes_done: 10,
+            ..Progress::default()
+        };
         let text = progress_text(&unknown);
         assert!(text.contains("已处理 2 个条目"));
         assert!(text.contains("已处理 10 B"));
@@ -590,15 +595,7 @@ mod tests {
     #[test]
     fn archive_detection_by_extension() {
         for name in [
-            "a.zip",
-            "a.ZIP",
-            "a.tar.gz",
-            "a.tgz",
-            "a.7z",
-            "a.tar",
-            "a.tbz2",
-            "a.tzst",
-            "a.rar",
+            "a.zip", "a.ZIP", "a.tar.gz", "a.tgz", "a.7z", "a.tar", "a.tbz2", "a.tzst", "a.rar",
         ] {
             assert!(looks_like_archive(Path::new(name)), "{name}");
         }
@@ -616,7 +613,11 @@ mod tests {
         assert_eq!(suggested_file_name(FormatId::SevenZ), "archive.7z");
         assert_eq!(save_filter_extensions(FormatId::TarGz), &["tar.gz", "tgz"]);
         assert!(OPEN_ARCHIVE_EXTENSIONS.contains(&"zip"));
-        assert!(LEVEL_OPTIONS.iter().any(|(l, _)| *l == CompressionLevel::Normal));
+        assert!(
+            LEVEL_OPTIONS
+                .iter()
+                .any(|(l, _)| *l == CompressionLevel::Normal)
+        );
         assert_eq!(codec_mode_label("PureRust"), "纯 Rust 后端");
         assert_eq!(codec_mode_label("HighPerformance"), "高性能（原生后端）");
         assert_eq!(codec_mode_label("?"), "未知模式");

@@ -9,8 +9,8 @@ use tuckvyn_codec::{
 };
 use tuckvyn_core::{
     AddSource, AddSpec, ArchPath, ArchiveError, ArchiveReader, CountingTestSink, CreateSpec,
-    EncryptionKind, EncryptionSpec, EntryKind, EntryMeta, FormatId, Method,
-    MethodChoice, Probe, SecretBytes, WriteSummary,
+    EncryptionKind, EncryptionSpec, EntryKind, EntryMeta, FormatId, Method, MethodChoice, Probe,
+    SecretBytes, WriteSummary,
 };
 use tuckvyn_format_sevenz::SevenZFormat;
 
@@ -217,7 +217,9 @@ fn aes256_roundtrip_and_password_errors() {
     let meta = r.iter_entries().next().unwrap().unwrap();
     assert_eq!(meta.encrypted, Some(EncryptionKind::Aes256));
     let no_pw = (|| -> Result<(), String> {
-        let mut s = r.open_entry(meta.id).map_err(|e| archive_code(&e).to_string())?;
+        let mut s = r
+            .open_entry(meta.id)
+            .map_err(|e| archive_code(&e).to_string())?;
         let mut out = Vec::new();
         s.read_to_end(&mut out).map_err(|e| io_code(&e))?;
         Ok(())
@@ -233,9 +235,7 @@ fn aes256_roundtrip_and_password_errors() {
         Ok(mut r) => {
             let mut s = r.open_entry(meta.id).unwrap();
             let mut out = Vec::new();
-            s.read_to_end(&mut out)
-                .map(|_| ())
-                .map_err(|e| io_code(&e))
+            s.read_to_end(&mut out).map(|_| ()).map_err(|e| io_code(&e))
         }
         Err(e) => Err(archive_code(&e).to_string()),
     };
@@ -245,7 +245,9 @@ fn aes256_roundtrip_and_password_errors() {
     );
 
     // Correct password.
-    let mut r = SevenZFormat.open(&path, &open_ctx(Some("s3cret-pass"))).unwrap();
+    let mut r = SevenZFormat
+        .open(&path, &open_ctx(Some("s3cret-pass")))
+        .unwrap();
     {
         let mut s = r.open_entry(meta.id).unwrap();
         let mut out = Vec::new();
@@ -299,14 +301,17 @@ fn corrupt_payload_is_detected() {
     fs::write(&bad, &bytes).unwrap();
 
     let result = (|| -> Result<(), String> {
-        let mut r = SevenZFormat.open(&bad, &open_ctx(None))
+        let mut r = SevenZFormat
+            .open(&bad, &open_ctx(None))
             .map_err(|e| archive_code(&e).to_string())?;
         let meta = r
             .iter_entries()
             .next()
             .unwrap()
             .map_err(|e| archive_code(&e).to_string())?;
-        let mut s = r.open_entry(meta.id).map_err(|e| archive_code(&e).to_string())?;
+        let mut s = r
+            .open_entry(meta.id)
+            .map_err(|e| archive_code(&e).to_string())?;
         let mut out = Vec::new();
         s.read_to_end(&mut out).map_err(|e| io_code(&e))?;
         Ok(())
@@ -341,7 +346,10 @@ fn abort_removes_partial_file() {
 fn probe_and_unsupported_requests() {
     let factory = SevenZFormat;
     assert_eq!(
-        factory.probe(Path::new("x.bin"), &[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0, 4]),
+        factory.probe(
+            Path::new("x.bin"),
+            &[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0, 4]
+        ),
         Some(Probe::STRONG)
     );
     assert_eq!(
@@ -370,7 +378,10 @@ fn probe_and_unsupported_requests() {
         .create(&dir.path().join("u.7z"), &spec, &ctx)
         .err()
         .unwrap();
-    assert!(matches!(err, ArchiveError::UnsupportedFeature(_)), "{err:?}");
+    assert!(
+        matches!(err, ArchiveError::UnsupportedFeature(_)),
+        "{err:?}"
+    );
 
     let spec = CreateSpec::new(FormatId::SevenZ);
     let mut w = factory
@@ -378,12 +389,21 @@ fn probe_and_unsupported_requests() {
         .unwrap();
     let err = w
         .add(
-            AddSource { path: src.clone(), arcname: None },
-            AddSpec { method: Some(Method::Store), ..AddSpec::default() },
+            AddSource {
+                path: src.clone(),
+                arcname: None,
+            },
+            AddSpec {
+                method: Some(Method::Store),
+                ..AddSpec::default()
+            },
         )
         .err()
         .unwrap();
-    assert!(matches!(err, ArchiveError::UnsupportedFeature(_)), "{err:?}");
+    assert!(
+        matches!(err, ArchiveError::UnsupportedFeature(_)),
+        "{err:?}"
+    );
     w.abort();
 
     // Per-entry encryption on an unencrypted archive is refused.
@@ -392,7 +412,10 @@ fn probe_and_unsupported_requests() {
         .unwrap();
     let err = w
         .add(
-            AddSource { path: src, arcname: None },
+            AddSource {
+                path: src,
+                arcname: None,
+            },
             AddSpec {
                 encryption: Some(EncryptionSpec {
                     kind: EncryptionKind::Aes256,
@@ -403,6 +426,9 @@ fn probe_and_unsupported_requests() {
         )
         .err()
         .unwrap();
-    assert!(matches!(err, ArchiveError::UnsupportedFeature(_)), "{err:?}");
+    assert!(
+        matches!(err, ArchiveError::UnsupportedFeature(_)),
+        "{err:?}"
+    );
     w.abort();
 }

@@ -17,7 +17,7 @@ use tuckvyn_core::{
 };
 use tuckvyn_format_stream::{FrameKind, FrameReader};
 
-use crate::{decode_cp437, parse_octal_loose, TAR_CAPS, TARGZ_CAPS};
+use crate::{TAR_CAPS, TARGZ_CAPS, decode_cp437, parse_octal_loose};
 
 const BLOCK: usize = 512;
 const CHUNK: usize = 64 * 1024;
@@ -357,16 +357,14 @@ impl TarArchiveReader {
         let mut entry_pax = PaxOverrides::default();
         let mut global_pax = PaxOverrides::default();
 
-        loop {
-            let Some(block) = input.read_block()? else {
-                break;
-            };
+        while let Some(block) = input.read_block()? {
             if block.iter().all(|&b| b == 0) {
                 break;
             }
             // Checksum: the field itself is summed as spaces.
-            let stored = parse_octal_loose(&block[148..156])
-                .ok_or_else(|| ArchiveError::corrupt(format!("tar: bad checksum field at offset {offset}")))?;
+            let stored = parse_octal_loose(&block[148..156]).ok_or_else(|| {
+                ArchiveError::corrupt(format!("tar: bad checksum field at offset {offset}"))
+            })?;
             let mut unsigned = 0u64;
             let mut signed = 0i64;
             for (i, &b) in block.iter().enumerate() {
@@ -573,7 +571,10 @@ impl ArchiveReader for TarArchiveReader {
             let meta = self.entry(id)?;
             sink.on_entry_start(&meta);
             let result = (|| -> Result<(), ArchiveError> {
-                if matches!(meta.kind, EntryKind::Dir | EntryKind::Symlink { .. } | EntryKind::Hardlink { .. }) {
+                if matches!(
+                    meta.kind,
+                    EntryKind::Dir | EntryKind::Symlink { .. } | EntryKind::Hardlink { .. }
+                ) {
                     return Ok(());
                 }
                 let mut stream = self.open_entry(id)?;

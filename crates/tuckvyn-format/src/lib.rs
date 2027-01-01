@@ -15,9 +15,7 @@ use tuckvyn_core::{
 };
 use tuckvyn_format_sevenz::SevenZFormat;
 use tuckvyn_format_stream::{Bz2Format, GzFormat, XzFormat, ZstdFormat};
-use tuckvyn_format_tar::{
-    TarBz2Format, TarFormat, TarGzFormat, TarXzFormat, TarZstFormat,
-};
+use tuckvyn_format_tar::{TarBz2Format, TarFormat, TarGzFormat, TarXzFormat, TarZstFormat};
 use tuckvyn_format_zip::ZipFormat;
 
 /// Number of leading bytes handed to [FormatFactory::probe].
@@ -64,7 +62,7 @@ impl FormatRegistry {
             let Some(score) = factory.probe(path, &head) else {
                 continue;
             };
-            if best.map_or(true, |(current, _)| score > current) {
+            if best.is_none_or(|(current, _)| score > current) {
                 best = Some((score, factory));
             }
         }
@@ -91,9 +89,11 @@ impl FormatRegistry {
         spec: &CreateSpec,
         ctx: &CreateCtx,
     ) -> Result<Box<dyn ArchiveWriter>, ArchiveError> {
-        let factory = self.factory_for(spec.format).ok_or(ArchiveError::UnsupportedFeature(
-            "creating archives in this format",
-        ))?;
+        let factory = self
+            .factory_for(spec.format)
+            .ok_or(ArchiveError::UnsupportedFeature(
+                "creating archives in this format",
+            ))?;
         if !factory.capabilities().can_write {
             return Err(ArchiveError::UnsupportedFeature(
                 "creating archives in this format",
@@ -103,7 +103,8 @@ impl FormatRegistry {
     }
 
     pub fn capabilities(&self, format: FormatId) -> Option<FormatCapabilities> {
-        self.factory_for(format).map(|factory| factory.capabilities())
+        self.factory_for(format)
+            .map(|factory| factory.capabilities())
     }
 
     /// All formats with declared capabilities, in display order.

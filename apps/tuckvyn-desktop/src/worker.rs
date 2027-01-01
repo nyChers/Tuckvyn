@@ -86,14 +86,8 @@ pub enum JobOutcome {
 
 /// Events sent from a worker thread to the UI thread.
 pub enum JobEvent {
-    Progress {
-        id: u64,
-        progress: Progress,
-    },
-    Finished {
-        id: u64,
-        outcome: JobOutcome,
-    },
+    Progress { id: u64, progress: Progress },
+    Finished { id: u64, outcome: JobOutcome },
 }
 
 /// Callback used to wake the UI thread after a worker event is queued.
@@ -106,13 +100,7 @@ pub type Notify = Arc<dyn Fn() + Send + Sync>;
 ///
 /// If the OS refuses a thread, a `Failed` outcome is delivered immediately on
 /// the calling thread so the UI never stays stuck in "running".
-pub fn spawn_job(
-    id: u64,
-    kind: JobKind,
-    token: CancelToken,
-    tx: Sender<JobEvent>,
-    notify: Notify,
-) {
+pub fn spawn_job(id: u64, kind: JobKind, token: CancelToken, tx: Sender<JobEvent>, notify: Notify) {
     let thread_tx = tx.clone();
     let thread_notify = Arc::clone(&notify);
     let spawn_result = thread::Builder::new()
@@ -153,13 +141,7 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
     }
 }
 
-fn run_job(
-    id: u64,
-    kind: JobKind,
-    token: CancelToken,
-    tx: &Sender<JobEvent>,
-    notify: &Notify,
-) {
+fn run_job(id: u64, kind: JobKind, token: CancelToken, tx: &Sender<JobEvent>, notify: &Notify) {
     let started = Instant::now();
     let service = ArchiveService::new();
     let outcome = {
@@ -398,7 +380,10 @@ mod tests {
             no_notify(),
         );
         match wait_finished(&rx, 2) {
-            JobOutcome::Listed { archive: a, entries } => {
+            JobOutcome::Listed {
+                archive: a,
+                entries,
+            } => {
                 assert_eq!(a, archive);
                 assert!(entries.len() >= 2);
                 assert!(entries.iter().any(|e| e.path.display.ends_with("a.txt")));
@@ -427,7 +412,10 @@ mod tests {
                 assert_eq!(destination, dest);
                 assert!(outcome.entries_written >= 2);
                 let found = find_file(&dest, "a.txt").expect("extracted a.txt");
-                assert_eq!(std::fs::read(found).expect("read extracted"), b"hello tuckvyn");
+                assert_eq!(
+                    std::fs::read(found).expect("read extracted"),
+                    b"hello tuckvyn"
+                );
             }
             _ => panic!("expected Extracted for {format:?}"),
         }
@@ -445,7 +433,9 @@ mod tests {
             no_notify(),
         );
         match wait_finished(&rx, 4) {
-            JobOutcome::Tested { report, archive: a, .. } => {
+            JobOutcome::Tested {
+                report, archive: a, ..
+            } => {
                 assert_eq!(a, archive);
                 assert!(report.ok, "report failures: {:?}", report.failures);
                 assert!(report.entries_tested >= 2);

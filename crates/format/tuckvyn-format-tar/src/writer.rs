@@ -244,7 +244,11 @@ impl TarWriter {
                 )?;
                 TarOut::Gzip(pipe)
             }
-            _ => return Err(ArchiveError::UnsupportedFeature("creating this TAR variant")),
+            _ => {
+                return Err(ArchiveError::UnsupportedFeature(
+                    "creating this TAR variant",
+                ));
+            }
         };
         Ok(Self {
             arch_format,
@@ -295,7 +299,9 @@ impl ArchiveWriter for TarWriter {
             return Err(ArchiveError::internal("TAR writer is already closed"));
         }
         if spec.encryption.is_some() {
-            return Err(ArchiveError::UnsupportedFeature("per-entry encryption in TAR"));
+            return Err(ArchiveError::UnsupportedFeature(
+                "per-entry encryption in TAR",
+            ));
         }
         if let Some(m) = spec.method {
             let ok = match self.arch_format {
@@ -521,7 +527,10 @@ mod tests {
     fn pax_record_length_is_self_consistent() {
         for (k, v) in [
             ("path", "short"),
-            ("path", "a/very/long/path/that/goes/on/and/on/and/on/for/a/while/to/push/the/length/over/a/single/digit"),
+            (
+                "path",
+                "a/very/long/path/that/goes/on/and/on/and/on/for/a/while/to/push/the/length/over/a/single/digit",
+            ),
             ("mtime", "1700000000.123456789"),
         ] {
             let rec = pax_record(k, v);
@@ -542,7 +551,12 @@ mod tests {
         assert!(rest.len() <= 100);
         assert!(rest.ends_with(b"file.txt"));
         assert!(split_ustar(&"x".repeat(200).into_bytes()).is_none());
-        let deep = format!("{}/{}/{}/file.txt", "d".repeat(80), "e".repeat(40), "a".repeat(90));
+        let deep = format!(
+            "{}/{}/{}/file.txt",
+            "d".repeat(80),
+            "e".repeat(40),
+            "a".repeat(90)
+        );
         let (p, n) = split_ustar(deep.as_bytes()).unwrap();
         assert!(p.len() <= 155 && n.len() <= 100);
         assert!(n.ends_with(b"/file.txt"));
@@ -551,8 +565,17 @@ mod tests {
     #[test]
     fn pax_mtime_negative() {
         assert_eq!(pax_mtime_string(TimeStamp::new(5, 0)), "5");
-        assert_eq!(pax_mtime_string(TimeStamp::new(5, 500_000_000)), "5.500000000");
-        assert_eq!(pax_mtime_string(TimeStamp::new(-1, 500_000_000)), "-0.500000000");
-        assert_eq!(pax_mtime_string(TimeStamp::new(-2, 250_000_000)), "-1.750000000");
+        assert_eq!(
+            pax_mtime_string(TimeStamp::new(5, 500_000_000)),
+            "5.500000000"
+        );
+        assert_eq!(
+            pax_mtime_string(TimeStamp::new(-1, 500_000_000)),
+            "-0.500000000"
+        );
+        assert_eq!(
+            pax_mtime_string(TimeStamp::new(-2, 250_000_000)),
+            "-1.750000000"
+        );
     }
 }

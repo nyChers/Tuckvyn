@@ -438,14 +438,13 @@ impl ExtractSession {
             return Err(ArchiveError::Cancelled);
         }
 
-        if self.policy.preserve_mtime {
-            if let Some(ts) = meta.mtime {
-                if let Err(e) = file.set_modified(ts.to_system_time()) {
-                    self.stats.warnings.push(format!(
-                        "could not preserve modification time for '{safe_name}': {e}"
-                    ));
-                }
-            }
+        if self.policy.preserve_mtime
+            && let Some(ts) = meta.mtime
+            && let Err(e) = file.set_modified(ts.to_system_time())
+        {
+            self.stats.warnings.push(format!(
+                "could not preserve modification time for '{safe_name}': {e}"
+            ));
         }
         if let Err(e) = file.flush() {
             return Err(ArchiveError::Io(e));

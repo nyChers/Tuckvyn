@@ -62,7 +62,7 @@ mod deflate {
     }
 
     pub(super) fn encoder(level: DeflateLevel) -> Result<CodecEncoder, CodecError> {
-        let lvl = level.0.min(9) as u32;
+        let lvl = level.0.min(9);
         let enc = DeflateEncoder::new(Vec::new(), Compression::new(lvl));
         Ok(Box::new(tuckvyn_codec_common::stream::PushEncoder::new(
             FlateEncoder(enc),

@@ -384,7 +384,13 @@ mod tests {
         let a = unique_partial_path(&dir);
         let b = unique_partial_path(&dir);
         assert_ne!(a, b);
-        assert!(a.file_name().unwrap().to_str().unwrap().starts_with(PARTIAL_PREFIX));
+        assert!(
+            a.file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .starts_with(PARTIAL_PREFIX)
+        );
         let (_p, f) = create_partial_file(&dir).unwrap();
         drop(f);
         let (_p2, f2) = create_partial_file(&dir).unwrap();

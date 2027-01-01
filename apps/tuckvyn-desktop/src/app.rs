@@ -8,7 +8,7 @@
 //! the queued requests. The UI thread never blocks on archive work.
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{self, Receiver, Sender};
 
 use cpui::{
     Align, App, AppControl, Edges, FileDialog, FileDialogOutcome, Style, TableColumn, Ui, Waker,
@@ -26,9 +26,9 @@ use crate::prefs::{Prefs, ThemeMode};
 use crate::util::{
     ArchiveView, LEVEL_OPTIONS, OPEN_ARCHIVE_EXTENSIONS, codec_mode_label, create_result_text,
     default_extract_dest, describe_error, display_path, error_hint, extract_result_text,
-    file_name_of, flag_label, format_label, is_password_error,
-    looks_like_archive, progress_fraction, progress_text, save_filter_extensions,
-    secret_from_input, suggested_file_name, test_result_text,
+    file_name_of, flag_label, format_label, is_password_error, looks_like_archive,
+    progress_fraction, progress_text, save_filter_extensions, secret_from_input,
+    suggested_file_name, test_result_text,
 };
 use crate::worker::{JobEvent, JobKind, JobOutcome, Notify, spawn_job};
 
@@ -253,11 +253,8 @@ impl DesktopApp {
     /// Drain all worker messages that arrived since the last call.
     fn drain_events(&mut self) {
         let mut events = Vec::new();
-        loop {
-            match self.rx.try_recv() {
-                Ok(event) => events.push(event),
-                Err(TryRecvError::Empty) | Err(TryRecvError::Disconnected) => break,
-            }
+        while let Ok(event) = self.rx.try_recv() {
+            events.push(event);
         }
         for event in events {
             self.apply_event(event);
@@ -358,8 +355,7 @@ impl DesktopApp {
                 // so the user can retry without reading the technical report.
                 if !report.ok
                     && report.failures.iter().any(|failure| {
-                        failure.code == "E_WRONG_PASSWORD"
-                            || failure.code == "E_PASSWORD_REQUIRED"
+                        failure.code == "E_WRONG_PASSWORD" || failure.code == "E_PASSWORD_REQUIRED"
                     })
                 {
                     let hint = if report
@@ -478,11 +474,12 @@ impl DesktopApp {
     /// password field (empty means "no password") and is converted into a
     /// zeroizing [`SecretBytes`] immediately.
     fn start_list(&mut self, waker: &Waker, archive: PathBuf, password_input: Option<String>) {
-        let password = password_input
-            .as_deref()
-            .and_then(secret_from_input);
+        let password = password_input.as_deref().and_then(secret_from_input);
         if !archive.is_file() {
-            let message = format!("无法打开 {}：文件不存在或不是普通文件。", display_path(&archive));
+            let message = format!(
+                "无法打开 {}：文件不存在或不是普通文件。",
+                display_path(&archive)
+            );
             self.status = message.clone();
             self.last_result = message.clone();
             self.toast(message, ToastTone::Warning);
@@ -629,7 +626,11 @@ impl DesktopApp {
         // dialog open a single archive opens, anything else starts a new
         // archive from the dropped items.
         let create_open = ui.is_dialog_open(DLG_CREATE);
-        if !create_open && dropped.len() == 1 && dropped[0].is_file() && looks_like_archive(&dropped[0]) {
+        if !create_open
+            && dropped.len() == 1
+            && dropped[0].is_file()
+            && looks_like_archive(&dropped[0])
+        {
             if let Some(path) = dropped.into_iter().next() {
                 self.start_list(waker, path, None);
             }
@@ -695,9 +696,8 @@ impl DesktopApp {
                 }
                 if self.create_destination.trim().is_empty() {
                     let dir = self.prefs.create_dir();
-                    self.create_destination = display_path(
-                        &dir.join(suggested_file_name(self.create_format)),
-                    );
+                    self.create_destination =
+                        display_path(&dir.join(suggested_file_name(self.create_format)));
                 }
                 if !self
                     .formats
@@ -794,14 +794,15 @@ impl DesktopApp {
             Effect::StartCreate => self.start_create(ui, waker),
             Effect::StartTest => self.start_test(ui, waker),
             Effect::CancelJob => {
-                if let Some(job) = self.job.as_mut() {
-                    if job.can_cancel && !job.cancelling {
-                        job.token.cancel();
-                        job.cancelling = true;
-                        let title = job.title;
-                        self.status = format!("正在取消{title}…");
-                        self.progress_text = format!("正在取消{title}…");
-                    }
+                if let Some(job) = self.job.as_mut()
+                    && job.can_cancel
+                    && !job.cancelling
+                {
+                    job.token.cancel();
+                    job.cancelling = true;
+                    let title = job.title;
+                    self.status = format!("正在取消{title}…");
+                    self.progress_text = format!("正在取消{title}…");
                 }
             }
             Effect::SubmitPendingPassword => {
@@ -863,8 +864,9 @@ impl DesktopApp {
             match selected_id {
                 Some(id) => ExtractEntries::Only(vec![id]),
                 None => {
-                    self.dialog_error =
-                        Some("请先在条目表中选中要解压的行，或取消勾选“仅解压所选条目”。".to_string());
+                    self.dialog_error = Some(
+                        "请先在条目表中选中要解压的行，或取消勾选“仅解压所选条目”。".to_string(),
+                    );
                     return;
                 }
             }
@@ -916,18 +918,21 @@ impl DesktopApp {
             ));
             return;
         }
-        let mut request =
-            CreateRequest::new(self.create_sources.clone(), destination.clone(), self.create_format);
+        let mut request = CreateRequest::new(
+            self.create_sources.clone(),
+            destination.clone(),
+            self.create_format,
+        );
         request.level = self.create_level;
         request.password = secret_from_input(&self.create_pass);
         request.overwrite = self.create_overwrite;
         request.method = MethodChoice::Auto;
         self.create_pass.clear();
         self.dialog_error = None;
-        if let Some(parent) = destination.parent() {
-            if !parent.as_os_str().is_empty() {
-                self.prefs.last_create_dir = Some(parent.to_path_buf());
-            }
+        if let Some(parent) = destination.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            self.prefs.last_create_dir = Some(parent.to_path_buf());
         }
         self.persist_prefs();
         ui.close_dialog(DLG_CREATE);
@@ -978,7 +983,7 @@ impl App for DesktopApp {
         // Safety net: also pick up messages if a wake-up was coalesced with a
         // repaint that arrived before `update()`.
         self.drain_events();
-        let requests: Vec<UiRequest> = self.pending_ui.drain(..).collect();
+        let requests: Vec<UiRequest> = std::mem::take(&mut self.pending_ui);
         for request in requests {
             apply_ui_request(ui, request);
         }
@@ -1015,10 +1020,7 @@ impl App for DesktopApp {
                         (ThemeMode::Light, "主题：浅色"),
                         (ThemeMode::Dark, "主题：深色"),
                     ];
-                    if ui
-                        .select(&mut self.prefs.theme, &theme_options)
-                        .changed()
-                    {
+                    if ui.select(&mut self.prefs.theme, &theme_options).changed() {
                         ui.set_appearance(self.prefs.theme.to_appearance());
                         effects.push(Effect::PrefsChanged);
                     }
@@ -1055,13 +1057,9 @@ impl App for DesktopApp {
             // Archive summary or hint.
             match self.archive.as_ref() {
                 Some(view) => {
-                    ui.text(format!(
-                        "{} — {}",
-                        view.file_name,
-                        display_path(&view.path)
-                    ))
-                    .text_sm()
-                    .muted();
+                    ui.text(format!("{} — {}", view.file_name, display_path(&view.path)))
+                        .text_sm()
+                        .muted();
                     ui.text(view.summary()).text_sm().muted();
                 }
                 None => {
@@ -1093,7 +1091,7 @@ impl App for DesktopApp {
                             )
                             .children(|ui| {
                                 ui.text("这个压缩包中没有条目。").font_semibold();
-                                ui.text(format!("{}", view.file_name)).text_sm().muted();
+                                ui.text(view.file_name.to_string()).text_sm().muted();
                             });
                         } else {
                             let mut selected = self.selected;
@@ -1112,10 +1110,10 @@ impl App for DesktopApp {
                                     }
                                 });
                             self.selected = selected.filter(|i| *i < view.rows.len());
-                            if let Some(index) = self.selected {
-                                if let Some(entry) = view.rows.get(index) {
-                                    ui.text(entry.detail()).text_sm().muted();
-                                }
+                            if let Some(index) = self.selected
+                                && let Some(entry) = view.rows.get(index)
+                            {
+                                ui.text(entry.detail()).text_sm().muted();
                             }
                         }
                     } else {
@@ -1131,11 +1129,7 @@ impl App for DesktopApp {
                             ui.empty("尚未打开压缩包")
                                 .description("点击“打开…”选择压缩包，或把压缩包拖入窗口。")
                                 .children(|ui| {
-                                    if ui
-                                        .button("打开压缩包…")
-                                        .primary()
-                                        .disabled(busy)
-                                        .clicked()
+                                    if ui.button("打开压缩包…").primary().disabled(busy).clicked()
                                     {
                                         effects.push(Effect::OpenArchiveDialog);
                                     }
@@ -1304,7 +1298,8 @@ impl App for DesktopApp {
                     if ui.button("添加文件夹…").small().clicked() {
                         effects.push(Effect::AddCreateFolder);
                     }
-                    if !self.create_sources.is_empty() && ui.button("清空列表").small().clicked() {
+                    if !self.create_sources.is_empty() && ui.button("清空列表").small().clicked()
+                    {
                         effects.push(Effect::ClearCreateSources);
                     }
                 });
@@ -1468,7 +1463,8 @@ impl App for DesktopApp {
         // About dialog.
         let about = &self.about;
         let _ = ui.dialog(DLG_ABOUT).title("关于 Tuckvyn").children(|ui| {
-            ui.text(format!("{PRODUCT_NAME} 桌面版 {}", about.version)).font_semibold();
+            ui.text(format!("{PRODUCT_NAME} 桌面版 {}", about.version))
+                .font_semibold();
             ui.text(format!(
                 "codec_mode：{}（{}）",
                 about.codec_mode, about.codec_mode_hint
@@ -1478,18 +1474,23 @@ impl App for DesktopApp {
             ui.text("编解码能力").text_sm().font_semibold();
             ui.text(format!("支持：{}", about.supported)).text_sm();
             if !about.missing.is_empty() {
-                ui.text(format!("不支持：{}", about.missing)).text_sm().muted();
+                ui.text(format!("不支持：{}", about.missing))
+                    .text_sm()
+                    .muted();
             }
-            ui.text(format!("后端：{}", about.backends)).text_sm().muted();
+            ui.text(format!("后端：{}", about.backends))
+                .text_sm()
+                .muted();
             ui.text("格式能力").text_sm().font_semibold();
             for line in &about.formats {
                 ui.text(line).text_sm();
             }
-            ui.container(Style::row().w_fill().gap(8.0).justify_between()).children(|ui| {
-                if ui.button("关闭").primary().clicked() {
-                    effects.push(Effect::CloseDialog(DLG_ABOUT));
-                }
-            });
+            ui.container(Style::row().w_fill().gap(8.0).justify_between())
+                .children(|ui| {
+                    if ui.button("关闭").primary().clicked() {
+                        effects.push(Effect::CloseDialog(DLG_ABOUT));
+                    }
+                });
         });
 
         // A dismissed (Escape / scrim) form dialog clears its transient error
@@ -1556,10 +1557,10 @@ fn take_pick(ui: &Ui<'_>, key: &'static str) -> Option<Picked> {
 /// Append the format's first extension when the path has no extension.
 fn ensure_archive_extension(dest: &str, format: FormatId) -> String {
     let mut path = PathBuf::from(dest);
-    if path.extension().is_none() {
-        if let Some(ext) = save_filter_extensions(format).first() {
-            path.set_extension(ext);
-        }
+    if path.extension().is_none()
+        && let Some(ext) = save_filter_extensions(format).first()
+    {
+        path.set_extension(ext);
     }
     display_path(&path)
 }
@@ -1568,11 +1569,8 @@ fn ensure_archive_extension(dest: &str, format: FormatId) -> String {
 /// registry is created lazily and may be incomplete in a partial build; a
 /// panic there (e.g. an unimplemented registry stub) must not prevent the
 /// window from opening, so it degrades to "no formats".
-pub(crate) fn formats_or_fallback(
-    service: &ArchiveService,
-) -> Vec<(FormatId, FormatCapabilities)> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| service.formats()))
-        .unwrap_or_default()
+pub(crate) fn formats_or_fallback(service: &ArchiveService) -> Vec<(FormatId, FormatCapabilities)> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| service.formats())).unwrap_or_default()
 }
 
 /// Replace the extension when the current one is missing or looks like an
@@ -1594,10 +1592,10 @@ fn retarget_archive_extension(dest: &str, format: FormatId) -> String {
                 .iter()
                 .any(|known| known.eq_ignore_ascii_case(ext))
     });
-    if current.is_none() || is_archive_ext {
-        if let Some(ext) = save_filter_extensions(format).first() {
-            path.set_extension(ext);
-        }
+    if (current.is_none() || is_archive_ext)
+        && let Some(ext) = save_filter_extensions(format).first()
+    {
+        path.set_extension(ext);
     }
     display_path(&path)
 }
@@ -1734,7 +1732,10 @@ mod tests {
                 break;
             }
         }
-        assert!(app.progress.is_none(), "progress must be cleared after a job");
+        assert!(
+            app.progress.is_none(),
+            "progress must be cleared after a job"
+        );
     }
 
     fn find_file(root: &Path, name: &str) -> Option<PathBuf> {
@@ -1799,7 +1800,11 @@ mod tests {
             app.last_result
         );
         assert!(app.job.is_none());
-        assert!(app.status.contains("已新建压缩包"), "status: {}", app.status);
+        assert!(
+            app.status.contains("已新建压缩包"),
+            "status: {}",
+            app.status
+        );
         assert!(
             app.last_result.contains("已创建 out.zip"),
             "result: {}",
@@ -1942,10 +1947,12 @@ mod tests {
                 archive: archive.clone(),
             },
         );
-        let view = app
-            .archive
-            .as_ref()
-            .unwrap_or_else(|| panic!("encrypted list failed: {} / {}", app.status, app.last_result));
+        let view = app.archive.as_ref().unwrap_or_else(|| {
+            panic!(
+                "encrypted list failed: {} / {}",
+                app.status, app.last_result
+            )
+        });
         assert!(
             view.encrypted_count >= 1,
             "encrypted rows: {} ({})",
@@ -1955,14 +1962,18 @@ mod tests {
         assert!(
             view.rows.iter().any(|row| !row.encrypted.is_empty()),
             "encrypted column should mark the entry: {:?}",
-            view.rows.iter().map(|row| &row.encrypted).collect::<Vec<_>>()
+            view.rows
+                .iter()
+                .map(|row| &row.encrypted)
+                .collect::<Vec<_>>()
         );
         assert!(app.status.contains("已打开"), "status: {}", app.status);
         assert!(app.pending_password.is_none());
-        assert!(!app.pending_ui.iter().any(|request| matches!(
-            request,
-            UiRequest::OpenDialog(DLG_PASSWORD)
-        )));
+        assert!(
+            !app.pending_ui
+                .iter()
+                .any(|request| matches!(request, UiRequest::OpenDialog(DLG_PASSWORD)))
+        );
 
         // Extracting with a wrong password fails cleanly and re-opens the
         // extract form with a clear "wrong password" note.
@@ -2117,10 +2128,11 @@ mod tests {
             "last_result: {}",
             app.last_result
         );
-        assert!(app.pending_ui[prompt_dialog_before..].iter().any(|request| matches!(
-            request,
-            UiRequest::OpenDialog(DLG_PASSWORD)
-        )));
+        assert!(
+            app.pending_ui[prompt_dialog_before..]
+                .iter()
+                .any(|request| matches!(request, UiRequest::OpenDialog(DLG_PASSWORD)))
+        );
         // The typed password never reaches the result text or the status line.
         assert!(!app.last_result.contains(password));
         assert!(!app.status.contains(password));
@@ -2174,7 +2186,11 @@ mod tests {
         assert!(app.archive.is_none());
         assert!(app.job.is_none());
         assert!(app.status.contains("打开失败"), "status: {}", app.status);
-        assert!(app.last_result.contains("失败"), "result: {}", app.last_result);
+        assert!(
+            app.last_result.contains("失败"),
+            "result: {}",
+            app.last_result
+        );
         assert!(matches!(
             app.pending_ui.last(),
             Some(UiRequest::Toast {

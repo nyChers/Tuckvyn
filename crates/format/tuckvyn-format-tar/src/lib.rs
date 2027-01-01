@@ -120,7 +120,11 @@ const TARGZ_CAPS: FormatCapabilities = {
     c
 };
 
-fn open_tar(path: &Path, format: FormatId, ctx: &OpenCtx) -> Result<Box<dyn ArchiveReader>, ArchiveError> {
+fn open_tar(
+    path: &Path,
+    format: FormatId,
+    ctx: &OpenCtx,
+) -> Result<Box<dyn ArchiveReader>, ArchiveError> {
     let arc = Arc::clone(&ctx.codec);
     let hint = ctx.decode_hint.and_then(|h| h.name_encoding);
     Ok(Box::new(TarArchiveReader::open(path, format, arc, hint)?))
@@ -153,7 +157,12 @@ impl FormatFactory for TarFormat {
         open_tar(path, FormatId::Tar, ctx)
     }
 
-    fn create(&self, path: &Path, spec: &CreateSpec, ctx: &CreateCtx) -> Result<Box<dyn ArchiveWriter>, ArchiveError> {
+    fn create(
+        &self,
+        path: &Path,
+        spec: &CreateSpec,
+        ctx: &CreateCtx,
+    ) -> Result<Box<dyn ArchiveWriter>, ArchiveError> {
         let _ = path;
         Ok(Box::new(TarWriter::create(spec, ctx)?))
     }
@@ -180,7 +189,12 @@ impl FormatFactory for TarGzFormat {
         open_tar(path, FormatId::TarGz, ctx)
     }
 
-    fn create(&self, path: &Path, spec: &CreateSpec, ctx: &CreateCtx) -> Result<Box<dyn ArchiveWriter>, ArchiveError> {
+    fn create(
+        &self,
+        path: &Path,
+        spec: &CreateSpec,
+        ctx: &CreateCtx,
+    ) -> Result<Box<dyn ArchiveWriter>, ArchiveError> {
         let _ = path;
         Ok(Box::new(TarWriter::create(spec, ctx)?))
     }
@@ -207,8 +221,15 @@ impl FormatFactory for TarBz2Format {
         open_tar(path, FormatId::TarBz2, ctx)
     }
 
-    fn create(&self, _path: &Path, _spec: &CreateSpec, _ctx: &CreateCtx) -> Result<Box<dyn ArchiveWriter>, ArchiveError> {
-        Err(ArchiveError::UnsupportedFeature("creating tar.bz2 archives"))
+    fn create(
+        &self,
+        _path: &Path,
+        _spec: &CreateSpec,
+        _ctx: &CreateCtx,
+    ) -> Result<Box<dyn ArchiveWriter>, ArchiveError> {
+        Err(ArchiveError::UnsupportedFeature(
+            "creating tar.bz2 archives",
+        ))
     }
 
     fn capabilities(&self) -> FormatCapabilities {
@@ -226,14 +247,24 @@ impl FormatFactory for TarXzFormat {
     }
 
     fn probe(&self, path: &Path, head: &[u8]) -> Option<ProbeScore> {
-        probe_compound(path, head, &[0xfd, b'7', b'z', b'X', b'Z', 0x00], &[".tar.xz", ".txz"])
+        probe_compound(
+            path,
+            head,
+            &[0xfd, b'7', b'z', b'X', b'Z', 0x00],
+            &[".tar.xz", ".txz"],
+        )
     }
 
     fn open(&self, path: &Path, ctx: &OpenCtx) -> Result<Box<dyn ArchiveReader>, ArchiveError> {
         open_tar(path, FormatId::TarXz, ctx)
     }
 
-    fn create(&self, _path: &Path, _spec: &CreateSpec, _ctx: &CreateCtx) -> Result<Box<dyn ArchiveWriter>, ArchiveError> {
+    fn create(
+        &self,
+        _path: &Path,
+        _spec: &CreateSpec,
+        _ctx: &CreateCtx,
+    ) -> Result<Box<dyn ArchiveWriter>, ArchiveError> {
         Err(ArchiveError::UnsupportedFeature("creating tar.xz archives"))
     }
 
@@ -252,15 +283,27 @@ impl FormatFactory for TarZstFormat {
     }
 
     fn probe(&self, path: &Path, head: &[u8]) -> Option<ProbeScore> {
-        probe_compound(path, head, &[0x28, 0xb5, 0x2f, 0xfd], &[".tar.zst", ".tzst"])
+        probe_compound(
+            path,
+            head,
+            &[0x28, 0xb5, 0x2f, 0xfd],
+            &[".tar.zst", ".tzst"],
+        )
     }
 
     fn open(&self, path: &Path, ctx: &OpenCtx) -> Result<Box<dyn ArchiveReader>, ArchiveError> {
         open_tar(path, FormatId::TarZst, ctx)
     }
 
-    fn create(&self, _path: &Path, _spec: &CreateSpec, _ctx: &CreateCtx) -> Result<Box<dyn ArchiveWriter>, ArchiveError> {
-        Err(ArchiveError::UnsupportedFeature("creating tar.zst archives"))
+    fn create(
+        &self,
+        _path: &Path,
+        _spec: &CreateSpec,
+        _ctx: &CreateCtx,
+    ) -> Result<Box<dyn ArchiveWriter>, ArchiveError> {
+        Err(ArchiveError::UnsupportedFeature(
+            "creating tar.zst archives",
+        ))
     }
 
     fn capabilities(&self) -> FormatCapabilities {
@@ -277,7 +320,9 @@ fn parse_octal_loose(field: &[u8]) -> Option<u64> {
     let mut value: u64 = 0;
     let mut any = false;
     while i < field.len() && field[i] >= b'0' && field[i] <= b'7' {
-        value = value.checked_mul(8)?.checked_add((field[i] - b'0') as u64)?;
+        value = value
+            .checked_mul(8)?
+            .checked_add((field[i] - b'0') as u64)?;
         any = true;
         i += 1;
     }

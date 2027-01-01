@@ -14,9 +14,9 @@ use tuckvyn_core::{
 
 use crate::dos::dos_to_ts;
 use crate::{
-    crc32, decode_cp437, method_name, zip_capabilities, METHOD_AES, METHOD_BZIP2, METHOD_DEFLATE,
-    METHOD_DEFLATE64, METHOD_LZMA, METHOD_STORE, METHOD_ZSTD, SIG_CENTRAL, SIG_EOCD, SIG_LOCAL,
-    SIG_ZIP64_EOCD, SIG_ZIP64_LOCATOR,
+    METHOD_AES, METHOD_BZIP2, METHOD_DEFLATE, METHOD_DEFLATE64, METHOD_LZMA, METHOD_STORE,
+    METHOD_ZSTD, SIG_CENTRAL, SIG_EOCD, SIG_LOCAL, SIG_ZIP64_EOCD, SIG_ZIP64_LOCATOR, crc32,
+    decode_cp437, method_name, zip_capabilities,
 };
 
 const SENTINEL16: u16 = 0xFFFF;
@@ -100,7 +100,8 @@ impl ZipArchiveReader {
             }
             i -= 1;
         }
-        let p = eocd_pos.ok_or_else(|| ArchiveError::corrupt("end of central directory not found"))?;
+        let p =
+            eocd_pos.ok_or_else(|| ArchiveError::corrupt("end of central directory not found"))?;
         let eocd_offset = file_len - tail_len as u64 + p as u64;
         let disk = le16(&tail, p + 4);
         let cd_disk = le16(&tail, p + 6);
@@ -255,10 +256,12 @@ impl ZipArchiveReader {
                         }
                     }
                     0x7075 => {
-                        if body.len() >= 5 && body[0] == 1 && le32(body, 1) == crc32(&name) {
-                            if let Ok(s) = std::str::from_utf8(&body[5..]) {
-                                unicode_name = Some(s.to_string());
-                            }
+                        if body.len() >= 5
+                            && body[0] == 1
+                            && le32(body, 1) == crc32(&name)
+                            && let Ok(s) = std::str::from_utf8(&body[5..])
+                        {
+                            unicode_name = Some(s.to_string());
                         }
                     }
                     _ => {}
@@ -442,7 +445,11 @@ impl ZipArchiveReader {
                             ));
                         }
                     };
-                    let key_len = if kind == EncryptionKind::Aes128 { 16 } else { 32 };
+                    let key_len = if kind == EncryptionKind::Aes128 {
+                        16
+                    } else {
+                        32
+                    };
                     let salt_len = key_len / 2;
                     if payload.len() < salt_len + 2 + 10 {
                         return Err(ArchiveError::corrupt("WinZip AES entry is too short"));
@@ -464,7 +471,8 @@ impl ZipArchiveReader {
                             "WinZip AES authentication code mismatch",
                         ));
                     }
-                    let mut ctr = aes_ops.winzip_ctr_decryptor(kind, &keys.encryption_key[..key_len])?;
+                    let mut ctr =
+                        aes_ops.winzip_ctr_decryptor(kind, &keys.encryption_key[..key_len])?;
                     ctr.write_all(cipher)?;
                     ctr.finish()?;
                     let mut out = Vec::with_capacity(cipher.len());

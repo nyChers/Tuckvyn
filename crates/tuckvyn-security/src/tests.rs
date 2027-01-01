@@ -6,10 +6,12 @@
 use std::fs;
 use std::io::{self, Cursor, Read};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use tuckvyn_core::{ArchiveError, ArchPath, EntryId, EntryKind, EntryMeta, ErrorCode, SecurityError};
+use tuckvyn_core::{
+    ArchPath, ArchiveError, EntryId, EntryKind, EntryMeta, ErrorCode, SecurityError,
+};
 use tuckvyn_platform::PARTIAL_PREFIX;
 
 use crate::{
@@ -63,21 +65,6 @@ fn extract(
 ) -> Result<EntryStatus, ArchiveError> {
     let mut reader = Cursor::new(data.to_vec());
     session.extract_entry(meta, &mut reader, &|| false, &mut |_| {})
-}
-
-fn assert_no_partials(dir: &Path) {
-    if !dir.exists() {
-        return;
-    }
-    for entry in fs::read_dir(dir).unwrap() {
-        let entry = entry.unwrap();
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        assert!(
-            !name.starts_with(PARTIAL_PREFIX),
-            "staging artifact left behind: {name}"
-        );
-    }
 }
 
 fn assert_no_partials_recursive(dir: &Path) {
@@ -167,11 +154,16 @@ fn extracts_nested_file_and_reports_progress() {
     let meta = file_meta(1, "dir/sub/hello.txt", 5);
     let mut reader = Cursor::new(b"hello".to_vec());
     let status = session
-        .extract_entry(&meta, &mut reader, &|| false, &mut |p| snaps.push(p.clone()))
+        .extract_entry(&meta, &mut reader, &|| false, &mut |p| {
+            snaps.push(p.clone())
+        })
         .unwrap();
 
     assert_eq!(status, EntryStatus::Written(5));
-    assert_eq!(fs::read(dest.join("dir").join("sub").join("hello.txt")).unwrap(), b"hello");
+    assert_eq!(
+        fs::read(dest.join("dir").join("sub").join("hello.txt")).unwrap(),
+        b"hello"
+    );
     let stats = session.stats();
     assert_eq!(stats.entries_written, 1);
     assert_eq!(stats.entries_failed, 0);
@@ -181,7 +173,11 @@ fn extracts_nested_file_and_reports_progress() {
     assert!(stats.failures.is_empty());
 
     assert!(!snaps.is_empty());
-    assert!(snaps.iter().any(|p| p.current.as_deref() == Some("dir/sub/hello.txt")));
+    assert!(
+        snaps
+            .iter()
+            .any(|p| p.current.as_deref() == Some("dir/sub/hello.txt"))
+    );
     let last = snaps.last().unwrap();
     assert_eq!(last.entries_done, 1);
     assert_eq!(last.entries_total, Some(1));
@@ -195,8 +191,14 @@ fn backslash_names_become_nested_directories() {
     let dest = root.path().join("out");
     let mut session = ExtractSession::new(&dest, ExtractPolicy::default()).unwrap();
     let meta = file_meta(1, "a\\b\\c.txt", 3);
-    assert_eq!(extract(&mut session, &meta, b"abc").unwrap(), EntryStatus::Written(3));
-    assert_eq!(fs::read(dest.join("a").join("b").join("c.txt")).unwrap(), b"abc");
+    assert_eq!(
+        extract(&mut session, &meta, b"abc").unwrap(),
+        EntryStatus::Written(3)
+    );
+    assert_eq!(
+        fs::read(dest.join("a").join("b").join("c.txt")).unwrap(),
+        b"abc"
+    );
     assert_no_partials_recursive(&dest);
 }
 
@@ -224,7 +226,7 @@ fn traversal_absolute_and_windows_names_are_rejected_without_writes() {
         (".", "E_SECURITY_INVALID_NAME"),
         ("a//b.txt", "E_SECURITY_INVALID_NAME"),
     ];
-    for (i, (name, expected_code)) in names.iter().enumerate() {
+    for (i, (name, _expected_code)) in names.iter().enumerate() {
         let meta = file_meta(i as u64, name, 4);
         let status = extract(&mut session, &meta, b"evil").unwrap();
         assert_eq!(status, EntryStatus::Skipped, "name {name:?}");
@@ -240,7 +242,10 @@ fn traversal_absolute_and_windows_names_are_rejected_without_writes() {
     .enumerate()
     {
         let meta = file_meta(100 + i as u64, name, 4);
-        assert_eq!(extract(&mut session, &meta, b"evil").unwrap(), EntryStatus::Skipped);
+        assert_eq!(
+            extract(&mut session, &meta, b"evil").unwrap(),
+            EntryStatus::Skipped
+        );
         let _ = expected_code;
     }
 
@@ -258,11 +263,19 @@ fn traversal_absolute_and_windows_names_are_rejected_without_writes() {
         );
     }
     assert!(stats.warnings.iter().any(|w| w.contains("E_SECURITY_NUL")));
-    assert!(stats.warnings.iter().any(|w| w.contains("E_SECURITY_CONTROL_CHAR")));
+    assert!(
+        stats
+            .warnings
+            .iter()
+            .any(|w| w.contains("E_SECURITY_CONTROL_CHAR"))
+    );
     // Nothing was created anywhere (in particular no sibling escape).
     assert!(!root.path().join("evil.txt").exists());
     assert!(!root.path().join("out-evil").exists());
-    assert!(fs::read_dir(&dest).unwrap().next().is_none(), "destination must stay empty");
+    assert!(
+        fs::read_dir(&dest).unwrap().next().is_none(),
+        "destination must stay empty"
+    );
 }
 
 #[test]
@@ -271,19 +284,31 @@ fn links_and_special_entries_are_skipped_with_warning() {
     let dest = root.path().join("out");
     let mut session = ExtractSession::new(&dest, ExtractPolicy::default()).unwrap();
     let kinds = [
-        EntryKind::Symlink { target: ArchPath::from_utf8("/etc/passwd") },
-        EntryKind::Hardlink { target: ArchPath::from_utf8("../outside") },
+        EntryKind::Symlink {
+            target: ArchPath::from_utf8("/etc/passwd"),
+        },
+        EntryKind::Hardlink {
+            target: ArchPath::from_utf8("../outside"),
+        },
         EntryKind::Other,
     ];
     for (i, kind) in kinds.into_iter().enumerate() {
         let meta = link_meta(i as u64, &format!("entry{i}"), kind);
-        assert_eq!(extract(&mut session, &meta, b"payload").unwrap(), EntryStatus::Skipped);
+        assert_eq!(
+            extract(&mut session, &meta, b"payload").unwrap(),
+            EntryStatus::Skipped
+        );
     }
     let stats = session.stats();
     assert_eq!(stats.entries_skipped, 3);
     assert_eq!(stats.entries_written, 0);
     assert_eq!(stats.entries_failed, 0);
-    assert!(stats.warnings.iter().all(|w| w.contains("E_SECURITY_LINK_NOT_ALLOWED")));
+    assert!(
+        stats
+            .warnings
+            .iter()
+            .all(|w| w.contains("E_SECURITY_LINK_NOT_ALLOWED"))
+    );
     assert!(stats.warnings.iter().any(|w| w.contains("symbolic link")));
     assert!(stats.warnings.iter().any(|w| w.contains("hard link")));
     assert!(fs::read_dir(&dest).unwrap().next().is_none());
@@ -299,7 +324,10 @@ fn conflict_fail_keeps_existing_and_records_failure() {
     let mut session = ExtractSession::new(&dest, ExtractPolicy::default()).unwrap();
 
     let meta = file_meta(1, "file.txt", 3);
-    assert_eq!(extract(&mut session, &meta, b"new").unwrap(), EntryStatus::Failed);
+    assert_eq!(
+        extract(&mut session, &meta, b"new").unwrap(),
+        EntryStatus::Failed
+    );
     assert_eq!(fs::read(dest.join("file.txt")).unwrap(), b"old");
     let stats = session.stats();
     assert_eq!(stats.entries_failed, 1);
@@ -322,7 +350,10 @@ fn conflict_overwrite_atomically_replaces_file() {
     let mut session = ExtractSession::new(&dest, policy).unwrap();
 
     let meta = file_meta(1, "file.txt", 3);
-    assert_eq!(extract(&mut session, &meta, b"new").unwrap(), EntryStatus::Written(3));
+    assert_eq!(
+        extract(&mut session, &meta, b"new").unwrap(),
+        EntryStatus::Written(3)
+    );
     assert_eq!(fs::read(dest.join("file.txt")).unwrap(), b"new");
     assert_eq!(session.stats().entries_failed, 0);
     assert_eq!(session.stats().bytes_written, 3);
@@ -339,9 +370,15 @@ fn overwrite_never_replaces_a_directory() {
     let mut session = ExtractSession::new(&dest, policy).unwrap();
 
     let meta = file_meta(1, "target", 3);
-    assert_eq!(extract(&mut session, &meta, b"new").unwrap(), EntryStatus::Failed);
+    assert_eq!(
+        extract(&mut session, &meta, b"new").unwrap(),
+        EntryStatus::Failed
+    );
     assert!(dest.join("target").is_dir());
-    assert_eq!(fs::read(dest.join("target").join("keep.txt")).unwrap(), b"keep");
+    assert_eq!(
+        fs::read(dest.join("target").join("keep.txt")).unwrap(),
+        b"keep"
+    );
     assert_eq!(session.stats().failures[0].code, ErrorCode::CONFLICT);
     assert_no_partials_recursive(&dest);
 }
@@ -358,15 +395,24 @@ fn conflict_rename_picks_free_names_for_files_and_dirs() {
     let mut session = ExtractSession::new(&dest, policy).unwrap();
 
     let meta = file_meta(1, "report.txt", 3);
-    assert_eq!(extract(&mut session, &meta, b"new").unwrap(), EntryStatus::Written(3));
+    assert_eq!(
+        extract(&mut session, &meta, b"new").unwrap(),
+        EntryStatus::Written(3)
+    );
     assert_eq!(fs::read(dest.join("report.txt")).unwrap(), b"old");
     assert_eq!(fs::read(dest.join("report (2).txt")).unwrap(), b"new");
 
-    assert_eq!(extract(&mut session, &meta, b"new2").unwrap(), EntryStatus::Written(4));
+    assert_eq!(
+        extract(&mut session, &meta, b"new2").unwrap(),
+        EntryStatus::Written(4)
+    );
     assert_eq!(fs::read(dest.join("report (3).txt")).unwrap(), b"new2");
 
     let dir = dir_meta(2, "folder/");
-    assert_eq!(extract(&mut session, &dir, b"").unwrap(), EntryStatus::Written(0));
+    assert_eq!(
+        extract(&mut session, &dir, b"").unwrap(),
+        EntryStatus::Written(0)
+    );
     assert!(dest.join("folder").join("inside.txt").exists());
     assert!(dest.join("folder (2)").is_dir());
     assert!(!dest.join("folder (2)").join("inside.txt").exists());
@@ -383,7 +429,11 @@ fn read_failure_mid_stream_discards_staging_file() {
 
     let data = vec![b'x'; 200_000];
     let meta = file_meta(1, "bad.bin", data.len());
-    let mut reader = FailingReader { data, sent: 0, fail_at: 100_000 };
+    let mut reader = FailingReader {
+        data,
+        sent: 0,
+        fail_at: 100_000,
+    };
     let status = session
         .extract_entry(&meta, &mut reader, &|| false, &mut |_| {})
         .unwrap();
@@ -394,7 +444,12 @@ fn read_failure_mid_stream_discards_staging_file() {
     assert_eq!(stats.entries_written, 0);
     assert_eq!(stats.bytes_written, 0);
     assert_eq!(stats.failures[0].code, ErrorCode::CORRUPT_ARCHIVE);
-    assert!(stats.warnings.iter().any(|w| w.contains("E_CORRUPT_ARCHIVE")));
+    assert!(
+        stats
+            .warnings
+            .iter()
+            .any(|w| w.contains("E_CORRUPT_ARCHIVE"))
+    );
     assert_no_partials_recursive(&dest);
     assert!(fs::read_dir(&dest).unwrap().next().is_none());
 }
@@ -403,13 +458,18 @@ fn read_failure_mid_stream_discards_staging_file() {
 fn entry_byte_quota_aborts_and_leaves_nothing() {
     let root = TempRoot::new("quota-entry");
     let dest = root.path().join("out");
-    let mut policy = ExtractPolicy::default();
-    policy.max_entry_bytes = 8;
+    let policy = ExtractPolicy {
+        max_entry_bytes: 8,
+        ..ExtractPolicy::default()
+    };
     let mut session = ExtractSession::new(&dest, policy).unwrap();
 
     let meta = file_meta(1, "big.bin", 20);
     let err = extract(&mut session, &meta, &[b'a'; 20]).unwrap_err();
-    assert!(matches!(err, ArchiveError::Security(SecurityError::QuotaEntry)), "{err:?}");
+    assert!(
+        matches!(err, ArchiveError::Security(SecurityError::QuotaEntry)),
+        "{err:?}"
+    );
     assert_eq!(err.code(), ErrorCode("E_LIMIT_ENTRY_BYTES"));
     assert!(!dest.join("big.bin").exists());
     assert_no_partials_recursive(&dest);
@@ -417,7 +477,10 @@ fn entry_byte_quota_aborts_and_leaves_nothing() {
 
     // exactly at the limit is fine
     let meta = file_meta(2, "ok.bin", 8);
-    assert_eq!(extract(&mut session, &meta, &[b'b'; 8]).unwrap(), EntryStatus::Written(8));
+    assert_eq!(
+        extract(&mut session, &meta, &[b'b'; 8]).unwrap(),
+        EntryStatus::Written(8)
+    );
     assert_eq!(fs::read(dest.join("ok.bin")).unwrap().len(), 8);
 }
 
@@ -425,16 +488,24 @@ fn entry_byte_quota_aborts_and_leaves_nothing() {
 fn total_byte_quota_sums_committed_entries() {
     let root = TempRoot::new("quota-total");
     let dest = root.path().join("out");
-    let mut policy = ExtractPolicy::default();
-    policy.max_total_bytes = 10;
+    let policy = ExtractPolicy {
+        max_total_bytes: 10,
+        ..ExtractPolicy::default()
+    };
     let mut session = ExtractSession::new(&dest, policy).unwrap();
 
     let first = file_meta(1, "a.bin", 6);
-    assert_eq!(extract(&mut session, &first, &[b'a'; 6]).unwrap(), EntryStatus::Written(6));
+    assert_eq!(
+        extract(&mut session, &first, &[b'a'; 6]).unwrap(),
+        EntryStatus::Written(6)
+    );
 
     let second = file_meta(2, "b.bin", 6);
     let err = extract(&mut session, &second, &[b'b'; 6]).unwrap_err();
-    assert!(matches!(err, ArchiveError::Security(SecurityError::QuotaTotal)), "{err:?}");
+    assert!(
+        matches!(err, ArchiveError::Security(SecurityError::QuotaTotal)),
+        "{err:?}"
+    );
     assert_eq!(err.code(), ErrorCode("E_LIMIT_TOTAL_BYTES"));
 
     assert_eq!(fs::read(dest.join("a.bin")).unwrap(), vec![b'a'; 6]);
@@ -448,21 +519,32 @@ fn total_byte_quota_sums_committed_entries() {
 fn entry_count_quota_is_enforced_up_front_and_during_extraction() {
     let root = TempRoot::new("quota-entries");
     let dest = root.path().join("out");
-    let mut policy = ExtractPolicy::default();
-    policy.max_entries = 2;
+    let policy = ExtractPolicy {
+        max_entries: 2,
+        ..ExtractPolicy::default()
+    };
     let mut session = ExtractSession::new(&dest, policy).unwrap();
 
     let err = session.set_expected_entries(3).unwrap_err();
-    assert!(matches!(err, ArchiveError::Security(SecurityError::TooManyEntries)));
+    assert!(matches!(
+        err,
+        ArchiveError::Security(SecurityError::TooManyEntries)
+    ));
     session.set_expected_entries(2).unwrap();
 
     for i in 0..2u64 {
         let meta = file_meta(i, &format!("f{i}.txt"), 1);
-        assert_eq!(extract(&mut session, &meta, b"x").unwrap(), EntryStatus::Written(1));
+        assert_eq!(
+            extract(&mut session, &meta, b"x").unwrap(),
+            EntryStatus::Written(1)
+        );
     }
     let third = file_meta(3, "f3.txt", 1);
     let err = extract(&mut session, &third, b"x").unwrap_err();
-    assert!(matches!(err, ArchiveError::Security(SecurityError::TooManyEntries)), "{err:?}");
+    assert!(
+        matches!(err, ArchiveError::Security(SecurityError::TooManyEntries)),
+        "{err:?}"
+    );
     assert!(!dest.join("f3.txt").exists());
     assert_eq!(session.stats().entries_written, 2);
     assert_no_partials_recursive(&dest);
@@ -472,17 +554,31 @@ fn entry_count_quota_is_enforced_up_front_and_during_extraction() {
 fn max_depth_is_applied_from_policy() {
     let root = TempRoot::new("depth");
     let dest = root.path().join("out");
-    let mut policy = ExtractPolicy::default();
-    policy.max_depth = 2;
+    let policy = ExtractPolicy {
+        max_depth: 2,
+        ..ExtractPolicy::default()
+    };
     let mut session = ExtractSession::new(&dest, policy).unwrap();
 
     let too_deep = file_meta(1, "a/b/c.txt", 1);
-    assert_eq!(extract(&mut session, &too_deep, b"x").unwrap(), EntryStatus::Skipped);
-    assert!(session.stats().warnings.iter().any(|w| w.contains("E_SECURITY_TOO_DEEP")));
+    assert_eq!(
+        extract(&mut session, &too_deep, b"x").unwrap(),
+        EntryStatus::Skipped
+    );
+    assert!(
+        session
+            .stats()
+            .warnings
+            .iter()
+            .any(|w| w.contains("E_SECURITY_TOO_DEEP"))
+    );
     assert!(!dest.join("a").exists());
 
     let ok = file_meta(2, "a/b.txt", 1);
-    assert_eq!(extract(&mut session, &ok, b"x").unwrap(), EntryStatus::Written(1));
+    assert_eq!(
+        extract(&mut session, &ok, b"x").unwrap(),
+        EntryStatus::Written(1)
+    );
     assert!(dest.join("a").join("b.txt").exists());
 }
 
@@ -512,10 +608,18 @@ fn cancel_mid_stream_discards_staging_and_keeps_no_final_file() {
     let mut session = ExtractSession::new(&dest, ExtractPolicy::default()).unwrap();
     let flag = Arc::new(AtomicBool::new(false));
     let meta = file_meta(1, "big.bin", 100_000);
-    let mut reader = CancelAfterFirstRead { remaining: 100_000, flag: flag.clone() };
+    let mut reader = CancelAfterFirstRead {
+        remaining: 100_000,
+        flag: flag.clone(),
+    };
     let cancel_flag = flag.clone();
     let err = session
-        .extract_entry(&meta, &mut reader, &move || cancel_flag.load(Ordering::SeqCst), &mut |_| {})
+        .extract_entry(
+            &meta,
+            &mut reader,
+            &move || cancel_flag.load(Ordering::SeqCst),
+            &mut |_| {},
+        )
         .unwrap_err();
     assert!(matches!(err, ArchiveError::Cancelled), "{err:?}");
     assert!(!dest.join("big.bin").exists());
@@ -536,15 +640,38 @@ fn existing_symlink_at_target_is_never_followed_or_replaced() {
         // Windows without symlink privilege: nothing to test here.
         return;
     }
-    for conflict in [ConflictPolicy::Fail, ConflictPolicy::Overwrite, ConflictPolicy::Rename] {
+    for conflict in [
+        ConflictPolicy::Fail,
+        ConflictPolicy::Overwrite,
+        ConflictPolicy::Rename,
+    ] {
         let policy = ExtractPolicy::default().with_conflict(conflict);
         let mut session = ExtractSession::new(&dest, policy).unwrap();
         let meta = file_meta(1, "link.txt", 3);
-        assert_eq!(extract(&mut session, &meta, b"new").unwrap(), EntryStatus::Failed);
+        assert_eq!(
+            extract(&mut session, &meta, b"new").unwrap(),
+            EntryStatus::Failed
+        );
         let stats = session.stats();
-        assert!(stats.warnings.iter().any(|w| w.contains("E_SECURITY_LINK_IN_TARGET")), "{conflict:?}: {:?}", stats.warnings);
-        assert_eq!(fs::read(&outside).unwrap(), b"old", "policy {conflict:?} must not write through a link");
-        assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert!(
+            stats
+                .warnings
+                .iter()
+                .any(|w| w.contains("E_SECURITY_LINK_IN_TARGET")),
+            "{conflict:?}: {:?}",
+            stats.warnings
+        );
+        assert_eq!(
+            fs::read(&outside).unwrap(),
+            b"old",
+            "policy {conflict:?} must not write through a link"
+        );
+        assert!(
+            fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
         assert_no_partials_recursive(&dest);
     }
 }
@@ -562,9 +689,18 @@ fn symlinked_directory_component_is_refused() {
     }
     let mut session = ExtractSession::new(&dest, ExtractPolicy::default()).unwrap();
     let meta = file_meta(1, "linked/evil.txt", 4);
-    assert_eq!(extract(&mut session, &meta, b"evil").unwrap(), EntryStatus::Failed);
+    assert_eq!(
+        extract(&mut session, &meta, b"evil").unwrap(),
+        EntryStatus::Failed
+    );
     assert!(!outside_dir.join("evil.txt").exists());
-    assert!(session.stats().warnings.iter().any(|w| w.contains("E_SECURITY_LINK_IN_TARGET")));
+    assert!(
+        session
+            .stats()
+            .warnings
+            .iter()
+            .any(|w| w.contains("E_SECURITY_LINK_IN_TARGET"))
+    );
     assert_no_partials_recursive(&dest);
 }
 
@@ -575,15 +711,27 @@ fn directory_entries_create_and_merge() {
     let mut session = ExtractSession::new(&dest, ExtractPolicy::default()).unwrap();
 
     let meta = dir_meta(1, "a/b/");
-    assert_eq!(extract(&mut session, &meta, b"").unwrap(), EntryStatus::Written(0));
+    assert_eq!(
+        extract(&mut session, &meta, b"").unwrap(),
+        EntryStatus::Written(0)
+    );
     assert!(dest.join("a").join("b").is_dir());
     // Extracting the same directory again merges under Fail/Overwrite.
-    assert_eq!(extract(&mut session, &meta, b"").unwrap(), EntryStatus::Written(0));
+    assert_eq!(
+        extract(&mut session, &meta, b"").unwrap(),
+        EntryStatus::Written(0)
+    );
     assert!(dest.join("a").join("b").is_dir());
 
     let file = file_meta(2, "a/b/c.txt", 2);
-    assert_eq!(extract(&mut session, &file, b"hi").unwrap(), EntryStatus::Written(2));
-    assert_eq!(fs::read(dest.join("a").join("b").join("c.txt")).unwrap(), b"hi");
+    assert_eq!(
+        extract(&mut session, &file, b"hi").unwrap(),
+        EntryStatus::Written(2)
+    );
+    assert_eq!(
+        fs::read(dest.join("a").join("b").join("c.txt")).unwrap(),
+        b"hi"
+    );
     let stats = session.stats();
     assert_eq!(stats.entries_written, 3);
     assert_eq!(stats.entries_failed, 0);
@@ -602,7 +750,8 @@ fn directory_entry_onto_existing_file_follows_conflict_policy() {
         let dest = root.path().join("out");
         fs::create_dir_all(&dest).unwrap();
         fs::write(dest.join("sub"), b"file-content").unwrap();
-        let mut session = ExtractSession::new(&dest, ExtractPolicy::default().with_conflict(policy)).unwrap();
+        let mut session =
+            ExtractSession::new(&dest, ExtractPolicy::default().with_conflict(policy)).unwrap();
         let meta = dir_meta(1, "sub/");
         let status = extract(&mut session, &meta, b"").unwrap();
         assert_eq!(fs::read(dest.join("sub")).unwrap(), b"file-content");
@@ -623,11 +772,19 @@ fn file_under_a_path_component_that_is_a_file_fails() {
     let dest = root.path().join("out");
     fs::create_dir_all(&dest).unwrap();
     fs::write(dest.join("x"), b"keep").unwrap();
-    let mut session = ExtractSession::new(&dest, ExtractPolicy::default()).unwrap();
-    for policy in [ConflictPolicy::Fail, ConflictPolicy::Overwrite, ConflictPolicy::Rename] {
-        let mut session2 = ExtractSession::new(&dest, ExtractPolicy::default().with_conflict(policy)).unwrap();
+    let session = ExtractSession::new(&dest, ExtractPolicy::default()).unwrap();
+    for policy in [
+        ConflictPolicy::Fail,
+        ConflictPolicy::Overwrite,
+        ConflictPolicy::Rename,
+    ] {
+        let mut session2 =
+            ExtractSession::new(&dest, ExtractPolicy::default().with_conflict(policy)).unwrap();
         let meta = file_meta(1, "x/y.txt", 3);
-        assert_eq!(extract(&mut session2, &meta, b"new").unwrap(), EntryStatus::Failed);
+        assert_eq!(
+            extract(&mut session2, &meta, b"new").unwrap(),
+            EntryStatus::Failed
+        );
         assert_eq!(fs::read(dest.join("x")).unwrap(), b"keep");
     }
     // the first session was never used; keep it alive meaningfully
@@ -639,29 +796,35 @@ fn file_under_a_path_component_that_is_a_file_fails() {
 fn record_entry_error_counts_and_reports() {
     let root = TempRoot::new("open-fail");
     let dest = root.path().join("out");
-    let mut policy = ExtractPolicy::default();
-    policy.max_entries = 1;
+    let policy = ExtractPolicy {
+        max_entries: 1,
+        ..ExtractPolicy::default()
+    };
     let mut session = ExtractSession::new(&dest, policy).unwrap();
     let meta = file_meta(1, "encrypted.bin", 10);
     let mut snaps = Vec::new();
     session
-        .record_entry_error(
-            &meta,
-            &ArchiveError::corrupt("boom"),
-            &mut |p| snaps.push(p.clone()),
-        )
+        .record_entry_error(&meta, &ArchiveError::corrupt("boom"), &mut |p| {
+            snaps.push(p.clone())
+        })
         .unwrap();
     let stats: ExtractStats = session.stats().clone();
     assert_eq!(stats.entries_failed, 1);
     assert_eq!(stats.failures[0].code, ErrorCode::CORRUPT_ARCHIVE);
     assert!(stats.failures[0].message.contains("could not open entry"));
     assert_eq!(snaps.last().unwrap().entries_done, 1);
-    assert_eq!(snaps.last().unwrap().current.as_deref(), Some("encrypted.bin"));
+    assert_eq!(
+        snaps.last().unwrap().current.as_deref(),
+        Some("encrypted.bin")
+    );
 
     let err = session
         .record_entry_error(&meta, &ArchiveError::corrupt("again"), &mut |_| {})
         .unwrap_err();
-    assert!(matches!(err, ArchiveError::Security(SecurityError::TooManyEntries)));
+    assert!(matches!(
+        err,
+        ArchiveError::Security(SecurityError::TooManyEntries)
+    ));
     assert_no_partials_recursive(&dest);
 }
 

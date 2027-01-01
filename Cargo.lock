@@ -889,15 +889,20 @@ dependencies = [
 name = "tuckvyn-format-tar"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "tempfile",
  "tuckvyn-codec",
+ "tuckvyn-codec-suite",
  "tuckvyn-core",
+ "tuckvyn-format-stream",
 ]
 
 [[package]]
 name = "tuckvyn-format-zip"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "tempfile",
  "tuckvyn-codec",
+ "tuckvyn-codec-suite",
  "tuckvyn-core",
 ]
 

@@ -15,6 +15,7 @@ members = [
     "crates/format/tuckvyn-format-tar",
     "crates/format/tuckvyn-format-stream",
     "crates/format/tuckvyn-format-sevenz",
+    "crates/tuckvyn-plugin",
     "crates/tuckvyn-app",
     "crates/tuckvyn-cli",
     "crates/tuckvyn-testkit",
@@ -44,6 +45,7 @@ tuckvyn-format-zip = { path = "crates/format/tuckvyn-format-zip" }
 tuckvyn-format-tar = { path = "crates/format/tuckvyn-format-tar" }
 tuckvyn-format-stream = { path = "crates/format/tuckvyn-format-stream" }
 tuckvyn-format-sevenz = { path = "crates/format/tuckvyn-format-sevenz" }
+tuckvyn-plugin = { path = "crates/tuckvyn-plugin" }
 tuckvyn-app = { path = "crates/tuckvyn-app", default-features = false }
 
 thiserror = "2"

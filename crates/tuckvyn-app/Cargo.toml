@@ -24,3 +24,8 @@ tuckvyn-format-zip.workspace = true
 tuckvyn-format-tar.workspace = true
 tuckvyn-format-stream.workspace = true
 tuckvyn-format-sevenz.workspace = true
+tuckvyn-plugin.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+serde_json = "1"

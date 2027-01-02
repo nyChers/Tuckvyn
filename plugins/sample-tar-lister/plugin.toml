@@ -1,0 +1,10 @@
+id = "sample-tar-lister"
+name = "Sample TAR Lister"
+version = "0.1.0"
+abi = "1"
+kind = "archive"
+capabilities = { read = true, list = true, extract = true }
+entry = "sample-tar-lister"
+description = "Example external plugin: lists, reads and extracts TAR archives over the JSON Lines plugin protocol."
+homepage = "https://tuckvyn.invalid/plugins/sample-tar-lister"
+license = "MIT"

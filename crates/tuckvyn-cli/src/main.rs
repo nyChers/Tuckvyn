@@ -27,6 +27,10 @@ use tuckvyn_core::{
     Method, MethodChoice, SecretBytes,
 };
 
+mod plugins;
+
+use plugins::PluginsArgs;
+
 /// Environment variable read when neither `--password` nor `--password-stdin`
 /// is given.
 pub const PASSWORD_ENV: &str = "TUCKUYN_PASSWORD";
@@ -73,6 +77,8 @@ pub enum Command {
     Info(InfoArgs),
     /// List the archive formats supported by this build
     Formats(FormatsArgs),
+    /// Manage built-in and external plugins
+    Plugins(PluginsArgs),
     /// Print version information
     Version(VersionArgs),
 }
@@ -953,6 +959,7 @@ fn run(cli: Cli, env_password: Option<String>, input: &mut dyn BufRead) -> Resul
     match cli.command {
         Command::Version(args) => run_version(&args),
         Command::Formats(args) => run_formats(&args),
+        Command::Plugins(args) => plugins::run_plugins(&args),
         Command::Info(args) => run_info(args, env_password, input),
         Command::List(args) => run_list(args, env_password, input),
         Command::Browse(args) => run_browse(args, env_password, input),

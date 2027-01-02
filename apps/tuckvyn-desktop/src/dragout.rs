@@ -115,10 +115,12 @@ impl DragoutCache {
         }
     }
 
+    #[cfg(test)]
     pub fn quota_bytes(&self) -> u64 {
         self.quota_bytes
     }
 
+    #[cfg(test)]
     pub fn quota_mb(&self) -> u64 {
         self.quota_bytes / (1024 * 1024)
     }
@@ -136,6 +138,7 @@ impl DragoutCache {
     }
 
     /// Number of live tasks.
+    #[cfg(test)]
     pub fn task_count(&self) -> usize {
         self.tasks.len()
     }

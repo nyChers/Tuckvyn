@@ -90,6 +90,7 @@ pub fn themes() -> (Theme, Theme) {
 }
 
 /// Relative luminance of an sRGB color (WCAG 2.x), used by the contrast tests.
+#[cfg(test)]
 pub fn relative_luminance(color: cpui::Color) -> f32 {
     fn channel(value: f32) -> f32 {
         let value = value.clamp(0.0, 1.0);
@@ -103,6 +104,7 @@ pub fn relative_luminance(color: cpui::Color) -> f32 {
 }
 
 /// WCAG contrast ratio between two opaque colors (1.0 – 21.0).
+#[cfg(test)]
 pub fn contrast_ratio(a: cpui::Color, b: cpui::Color) -> f32 {
     let (la, lb) = (relative_luminance(a), relative_luminance(b));
     let (lighter, darker) = if la >= lb { (la, lb) } else { (lb, la) };

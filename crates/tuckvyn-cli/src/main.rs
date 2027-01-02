@@ -11,15 +11,16 @@
 
 use std::env;
 use std::fmt;
-use std::io::{self, BufRead};
+use std::fs;
+use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 use serde_json::{Value, json};
 use tuckvyn_app::{
-    ArchiveService, CancelToken, ConflictPolicy, CreateRequest, ExtractEntries, ExtractRequest,
-    Phase, Progress, codec_mode,
+    ArchiveEntry, ArchiveService, ArchiveSession, CancelToken, ConflictPolicy, CreateRequest,
+    ExtractEntries, ExtractRequest, Phase, Progress, browse_open_with_secret, codec_mode,
 };
 use tuckvyn_core::{
     ArchiveError, CompressionLevel, EntryId, EntryKind, EntryMeta, FormatCapabilities, FormatId,
@@ -60,6 +61,10 @@ pub enum Command {
     Create(CreateArgs),
     /// List the entries of an archive
     List(ListArgs),
+    /// Browse one directory inside an archive
+    Browse(BrowseArgs),
+    /// Write one archive entry to a file (or stdout with `-`)
+    Cat(CatArgs),
     /// Extract an archive safely into a directory
     Extract(ExtractArgs),
     /// Verify the integrity of an archive
@@ -126,6 +131,40 @@ pub struct ListArgs {
     /// Print the entries as JSON
     #[arg(long)]
     pub json: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct BrowseArgs {
+    /// Archive to browse
+    pub archive: PathBuf,
+    /// Directory to list, as an archive-internal path (`/` is the root)
+    #[arg(long, value_name = "PATH", default_value = "/")]
+    pub path: String,
+    #[command(flatten)]
+    pub password: PasswordArgs,
+    /// Print the listing as JSON
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct CatArgs {
+    /// Archive to read from
+    pub archive: PathBuf,
+    /// Entry to write, as an archive-internal path (`/` is the root)
+    pub path: String,
+    /// File to write (default: the entry's own file name in the current
+    /// directory); `-` writes the raw bytes to stdout
+    #[arg(short, long, value_name = "FILE")]
+    pub output: Option<PathBuf>,
+    /// Maximum number of bytes to read; larger entries fail with E_LIMIT_*
+    #[arg(long, value_name = "BYTES", default_value_t = 64 * 1024 * 1024)]
+    pub limit: u64,
+    /// Replace an existing output file (default: refuse with E_CONFLICT)
+    #[arg(long)]
+    pub overwrite: bool,
+    #[command(flatten)]
+    pub password: PasswordArgs,
 }
 
 #[derive(Args, Debug)]
@@ -457,6 +496,50 @@ fn print_entries(entries: &[EntryMeta], as_json: bool) {
     }
 }
 
+fn print_browse(dir: &str, session: &ArchiveSession, entries: &[ArchiveEntry], as_json: bool) {
+    if as_json {
+        let items: Vec<Value> = entries
+            .iter()
+            .map(|e| {
+                json!({
+                    "path": e.path,
+                    "is_dir": e.is_dir,
+                    "size": e.size,
+                    "packed_size": e.packed_size,
+                    "modified": e.modified,
+                    "encrypted": e.encrypted,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            json!({
+                "archive": session.archive().display().to_string(),
+                "format": session.format().name(),
+                "path": dir,
+                "entries": items,
+            })
+        );
+    } else {
+        println!("TYPE\tSIZE\tPACKED\tMODIFIED\tENCRYPTED\tNAME");
+        for e in entries {
+            println!(
+                "{}\t{}\t{}\t{}\t{}\t{}",
+                if e.is_dir { "dir" } else { "file" },
+                e.size.map(|v| v.to_string()).unwrap_or_else(|| "-".into()),
+                e.packed_size
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "-".into()),
+                e.modified
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "-".into()),
+                if e.encrypted { "yes" } else { "no" },
+                printable(&e.path),
+            );
+        }
+    }
+}
+
 fn format_caps_json(id: FormatId, caps: &FormatCapabilities) -> Value {
     let read_methods: Vec<&str> = caps.read_methods.iter().map(|m| m.name()).collect();
     let write_methods: Vec<&str> = caps.write_methods.iter().map(|m| m.name()).collect();
@@ -643,6 +726,87 @@ fn run_list(
     Ok(EXIT_OK)
 }
 
+fn run_browse(
+    args: BrowseArgs,
+    env_password: Option<String>,
+    input: &mut dyn BufRead,
+) -> Result<u8, CliFailure> {
+    let password = resolve_password(&args.password, env_password, input)?;
+    let session = browse_open_with_secret(&args.archive, password.as_ref())
+        .map_err(|e| CliFailure::from_archive(&e))?;
+    let entries = session
+        .try_list_dir(&args.path)
+        .map_err(|e| CliFailure::from_archive(&e))?;
+    print_browse(&args.path, &session, &entries, args.json);
+    Ok(EXIT_OK)
+}
+
+fn run_cat(
+    args: CatArgs,
+    env_password: Option<String>,
+    input: &mut dyn BufRead,
+) -> Result<u8, CliFailure> {
+    let password = resolve_password(&args.password, env_password, input)?;
+    let session = browse_open_with_secret(&args.archive, password.as_ref())
+        .map_err(|e| CliFailure::from_archive(&e))?;
+    let entry = session
+        .entry(&args.path)
+        .cloned()
+        .ok_or_else(|| CliFailure {
+            code: Some("E_IO".into()),
+            message: format!(
+                "no entry '{}' in {}",
+                printable(&args.path),
+                args.archive.display()
+            ),
+        })?;
+    if entry.is_dir {
+        return Err(CliFailure {
+            code: Some("E_IO".into()),
+            message: format!("'{}' is a directory, not a file", printable(&entry.path)),
+        });
+    }
+    let bytes = session
+        .read_entry(&args.path, args.limit)
+        .map_err(|e| CliFailure::from_archive(&e))?;
+
+    if args.output.as_deref() == Some(Path::new("-")) {
+        let mut stdout = io::stdout().lock();
+        stdout
+            .write_all(&bytes)
+            .map_err(|e| CliFailure::io("writing to stdout", e))?;
+        stdout
+            .flush()
+            .map_err(|e| CliFailure::io("flushing stdout", e))?;
+        return Ok(EXIT_OK);
+    }
+
+    let output = args
+        .output
+        .unwrap_or_else(|| PathBuf::from(entry.name().to_string()));
+    if output.exists() && !args.overwrite {
+        return Err(CliFailure {
+            code: Some("E_CONFLICT".into()),
+            message: format!(
+                "'{}' already exists (pass --overwrite to replace it)",
+                output.display()
+            ),
+        });
+    }
+    if let Some(parent) = output.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)
+            .map_err(|e| CliFailure::io("creating the output directory", e))?;
+    }
+    fs::write(&output, &bytes).map_err(|e| CliFailure::io("writing the output file", e))?;
+    println!(
+        "wrote {} bytes to {} (entry {})",
+        bytes.len(),
+        output.display(),
+        printable(&entry.path)
+    );
+    Ok(EXIT_OK)
+}
+
 fn run_create(
     args: CreateArgs,
     env_password: Option<String>,
@@ -791,6 +955,8 @@ fn run(cli: Cli, env_password: Option<String>, input: &mut dyn BufRead) -> Resul
         Command::Formats(args) => run_formats(&args),
         Command::Info(args) => run_info(args, env_password, input),
         Command::List(args) => run_list(args, env_password, input),
+        Command::Browse(args) => run_browse(args, env_password, input),
+        Command::Cat(args) => run_cat(args, env_password, input),
         Command::Create(args) => run_create(args, env_password, input),
         Command::Extract(args) => run_extract(args, env_password, input),
         Command::Test(args) => run_test(args, env_password, input),
@@ -816,6 +982,7 @@ mod tests {
     use super::*;
     use clap::error::ErrorKind;
     use std::io::Cursor;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     fn parse(argv: &[&str]) -> Cli {
         Cli::try_parse_from(argv).unwrap_or_else(|e| panic!("parse failed for {argv:?}: {e}"))
@@ -1184,5 +1351,213 @@ mod tests {
         assert!(text.contains("wrong password"), "{text}");
         let usage = CliFailure::usage("bad value");
         assert_eq!(usage.render(), "error: bad value");
+    }
+
+    // --- browse / cat ---------------------------------------------------
+
+    struct TempDir {
+        path: PathBuf,
+    }
+
+    impl TempDir {
+        fn new(tag: &str) -> Self {
+            static COUNTER: AtomicU64 = AtomicU64::new(0);
+            let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let path =
+                std::env::temp_dir().join(format!("tuckvyn-cli-{tag}-{}-{n}", std::process::id()));
+            fs::create_dir_all(&path).expect("create temp dir");
+            Self { path }
+        }
+
+        fn path(&self) -> &Path {
+            &self.path
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+
+    /// Build a ZIP from `(relative path, contents)` pairs. The source
+    /// directory is named `src`, so the entries land under `src/`.
+    fn build_zip(dir: &Path, entries: &[(&str, &[u8])]) -> PathBuf {
+        let source = dir.join("src");
+        for (rel, bytes) in entries {
+            let target = source.join(rel);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).expect("create source dirs");
+            }
+            fs::write(&target, bytes).expect("write source file");
+        }
+        let archive = dir.join("test.zip");
+        let service = ArchiveService::new();
+        let request = CreateRequest::new(vec![source], archive.clone(), FormatId::Zip);
+        let cancel = CancelToken::new();
+        service
+            .create_archive(&request, &cancel, &mut |_| {})
+            .expect("create zip");
+        archive
+    }
+
+    fn browse_cli(archive: &Path, path: &str, json: bool) -> Cli {
+        Cli {
+            command: Command::Browse(BrowseArgs {
+                archive: archive.to_path_buf(),
+                path: path.to_string(),
+                password: PasswordArgs::default(),
+                json,
+            }),
+        }
+    }
+
+    fn cat_cli(
+        archive: &Path,
+        path: &str,
+        output: Option<PathBuf>,
+        limit: u64,
+        overwrite: bool,
+    ) -> Cli {
+        Cli {
+            command: Command::Cat(CatArgs {
+                archive: archive.to_path_buf(),
+                path: path.to_string(),
+                output,
+                limit,
+                overwrite,
+                password: PasswordArgs::default(),
+            }),
+        }
+    }
+
+    #[test]
+    fn parses_browse_and_cat_options() {
+        let Command::Browse(args) =
+            parse(&["tuckvyn", "browse", "a.zip", "--path", "/docs", "--json"]).command
+        else {
+            panic!("not browse")
+        };
+        assert_eq!(args.archive, PathBuf::from("a.zip"));
+        assert_eq!(args.path, "/docs");
+        assert!(args.json);
+
+        let Command::Browse(args) = parse(&["tuckvyn", "browse", "a.zip"]).command else {
+            panic!("not browse")
+        };
+        assert_eq!(args.path, "/");
+        assert!(!args.json);
+
+        let Command::Cat(args) = parse(&[
+            "tuckvyn",
+            "cat",
+            "a.zip",
+            "docs/readme.md",
+            "-o",
+            "out.md",
+            "--limit",
+            "64",
+            "--overwrite",
+        ])
+        .command
+        else {
+            panic!("not cat")
+        };
+        assert_eq!(args.archive, PathBuf::from("a.zip"));
+        assert_eq!(args.path, "docs/readme.md");
+        assert_eq!(args.output, Some(PathBuf::from("out.md")));
+        assert_eq!(args.limit, 64);
+        assert!(args.overwrite);
+
+        let Command::Cat(args) = parse(&["tuckvyn", "cat", "a.zip", "x.txt"]).command else {
+            panic!("not cat")
+        };
+        assert_eq!(args.limit, 64 * 1024 * 1024);
+        assert_eq!(args.output, None);
+        assert!(!args.overwrite);
+    }
+
+    #[test]
+    fn browse_lists_roots_and_subdirectories() {
+        let dir = TempDir::new("browse");
+        let archive = build_zip(
+            dir.path(),
+            &[("top.txt", b"top"), ("docs/note.txt", b"note")],
+        );
+        let mut input = Cursor::new(Vec::<u8>::new());
+        assert_eq!(
+            run(browse_cli(&archive, "/", true), None, &mut input).unwrap(),
+            EXIT_OK
+        );
+        assert_eq!(
+            run(browse_cli(&archive, "src/docs", true), None, &mut input).unwrap(),
+            EXIT_OK
+        );
+        // The synthesized `src` directory and its children are browsable
+        // through an absolute internal path as well.
+        assert_eq!(
+            run(browse_cli(&archive, "/src", false), None, &mut input).unwrap(),
+            EXIT_OK
+        );
+    }
+
+    #[test]
+    fn browse_rejects_unknown_directories_and_corrupt_archives() {
+        let dir = TempDir::new("browse-errors");
+        let archive = build_zip(dir.path(), &[("top.txt", b"top")]);
+        let mut input = Cursor::new(Vec::<u8>::new());
+
+        let failure = run(browse_cli(&archive, "missing", false), None, &mut input).unwrap_err();
+        assert_eq!(failure.code.as_deref(), Some("E_IO"), "{failure}");
+
+        let corrupt = dir.path().join("corrupt.zip");
+        fs::write(&corrupt, b"this is not an archive").unwrap();
+        let failure = run(browse_cli(&corrupt, "/", false), None, &mut input).unwrap_err();
+        let code = failure.code.as_deref().unwrap_or_default();
+        assert!(code.starts_with("E_"), "{code}: {failure}");
+    }
+
+    #[test]
+    fn cat_writes_the_entry_and_respects_overwrite() {
+        let dir = TempDir::new("cat");
+        let archive = build_zip(dir.path(), &[("top.txt", b"top level")]);
+        let mut input = Cursor::new(Vec::<u8>::new());
+        let output = dir.path().join("top.txt");
+
+        let cli = cat_cli(&archive, "src/top.txt", Some(output.clone()), 1024, false);
+        assert_eq!(run(cli, None, &mut input).unwrap(), EXIT_OK);
+        assert_eq!(fs::read(&output).unwrap(), b"top level");
+
+        let cli = cat_cli(&archive, "src/top.txt", Some(output.clone()), 1024, false);
+        let failure = run(cli, None, &mut input).unwrap_err();
+        assert_eq!(failure.code.as_deref(), Some("E_CONFLICT"), "{failure}");
+
+        let cli = cat_cli(&archive, "src/top.txt", Some(output.clone()), 1024, true);
+        assert_eq!(run(cli, None, &mut input).unwrap(), EXIT_OK);
+        assert_eq!(fs::read(&output).unwrap(), b"top level");
+    }
+
+    #[test]
+    fn cat_enforces_the_byte_limit_and_entry_kind() {
+        let dir = TempDir::new("cat-limits");
+        let archive = build_zip(dir.path(), &[("big.bin", &[7u8; 2048])]);
+        let mut input = Cursor::new(Vec::<u8>::new());
+        let output = dir.path().join("big.bin");
+
+        let cli = cat_cli(&archive, "src/big.bin", Some(output.clone()), 16, true);
+        let failure = run(cli, None, &mut input).unwrap_err();
+        let code = failure.code.as_deref().unwrap_or_default();
+        assert!(code.starts_with("E_LIMIT"), "{code}: {failure}");
+        assert!(!output.exists(), "a limited read must not write the output");
+
+        let cli = cat_cli(&archive, "src", Some(output.clone()), 1024, true);
+        let failure = run(cli, None, &mut input).unwrap_err();
+        assert_eq!(failure.code.as_deref(), Some("E_IO"), "{failure}");
+        assert!(failure.message.contains("directory"), "{failure}");
+
+        let cli = cat_cli(&archive, "src/missing", Some(output), 1024, true);
+        let failure = run(cli, None, &mut input).unwrap_err();
+        assert_eq!(failure.code.as_deref(), Some("E_IO"), "{failure}");
+        assert!(failure.message.contains("no entry"), "{failure}");
     }
 }

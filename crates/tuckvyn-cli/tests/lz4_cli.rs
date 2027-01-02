@@ -152,9 +152,13 @@ fn list_browse_info_test_extract_and_cat_work_on_lz4_frames() {
             "test {archive} failed: {}",
             stderr(&out)
         );
-        let combined = stdout(&out) + &stderr(&out);
+        let combined = stdout(&out);
         assert!(
-            combined.contains(&format!("test: OK (1 entries, {} bytes)", payload.len())),
+            combined.contains("Result: OK"),
+            "test {archive}:\n{combined}"
+        );
+        assert!(
+            combined.contains(&format!("Bytes verified: {}", payload.len())),
             "test {archive}:\n{combined}"
         );
 

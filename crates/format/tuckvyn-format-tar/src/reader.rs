@@ -12,12 +12,13 @@ use std::sync::Arc;
 
 use tuckvyn_codec::CodecProvider;
 use tuckvyn_core::{
-    ArchPath, ArchiveError, ArchiveReader, EntryId, EntryKind, EntryMeta, EntryStream,
-    FormatCapabilities, FormatId, NameEncoding, NameEncodingSource, TestSink, TimeStamp,
+    ArchiveError, ArchiveReader, EntryId, EntryKind, EntryMeta, EntryStream, FormatCapabilities,
+    FormatId, NameEncoding, TestSink, TimeStamp,
 };
 use tuckvyn_format_stream::{FrameKind, FrameReader};
 
-use crate::{TAR_CAPS, TARGZ_CAPS, decode_cp437, parse_octal_loose};
+use crate::name::decode_path;
+use crate::{TAR_CAPS, TARGZ_CAPS, parse_octal_loose};
 
 const BLOCK: usize = 512;
 const CHUNK: usize = 64 * 1024;
@@ -285,31 +286,6 @@ fn trim_trailing_nuls(mut v: Vec<u8>) -> Vec<u8> {
         v.pop();
     }
     v
-}
-
-fn decode_path(raw: &[u8], hint: Option<NameEncoding>) -> ArchPath {
-    if hint == Some(NameEncoding::Cp437) {
-        return ArchPath::from_raw(
-            raw.to_vec(),
-            decode_cp437(raw),
-            NameEncoding::Cp437,
-            NameEncodingSource::Manual,
-        );
-    }
-    match std::str::from_utf8(raw) {
-        Ok(s) => ArchPath::from_raw(
-            raw.to_vec(),
-            s.to_string(),
-            NameEncoding::Utf8,
-            NameEncodingSource::ValidUtf8,
-        ),
-        Err(_) => ArchPath::from_raw(
-            raw.to_vec(),
-            decode_cp437(raw),
-            NameEncoding::Cp437,
-            NameEncodingSource::FallbackCp437,
-        ),
-    }
 }
 
 fn method_of(format: FormatId) -> &'static str {

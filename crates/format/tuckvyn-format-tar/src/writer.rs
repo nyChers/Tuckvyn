@@ -380,6 +380,7 @@ impl ArchiveWriter for TarWriter {
         let mut pax: Vec<u8> = Vec::new();
         let name_field: Vec<u8>;
         let prefix_field: Vec<u8>;
+        let mut pax_path = false;
         if name_bytes.len() <= 100 {
             name_field = name_bytes.clone();
             prefix_field = Vec::new();
@@ -389,17 +390,31 @@ impl ArchiveWriter for TarWriter {
         } else {
             let name_str = String::from_utf8_lossy(&name_bytes).into_owned();
             pax.extend_from_slice(&pax_record("path", &name_str));
+            pax_path = true;
             name_field = truncate_utf8(&name_bytes, 100);
             prefix_field = Vec::new();
         }
+        // TAR has no name-encoding field: a non-ASCII ustar `name` could only be
+        // decoded by guessing the producer's code page. Always pair it with a
+        // UTF-8 PAX `path` record so every reader gets the exact name back.
+        if !pax_path && !name_bytes.is_ascii() {
+            let name_str = String::from_utf8_lossy(&name_bytes).into_owned();
+            pax.extend_from_slice(&pax_record("path", &name_str));
+        }
 
+        let mut pax_link = false;
         let link_field: Vec<u8> = if link_bytes.len() <= 100 {
             link_bytes.clone()
         } else {
             let s = String::from_utf8_lossy(&link_bytes).into_owned();
             pax.extend_from_slice(&pax_record("linkpath", &s));
+            pax_link = true;
             truncate_utf8(&link_bytes, 100)
         };
+        if !pax_link && !link_bytes.is_ascii() {
+            let s = String::from_utf8_lossy(&link_bytes).into_owned();
+            pax.extend_from_slice(&pax_record("linkpath", &s));
+        }
 
         let use_pax_mtime =
             (explicit_mtime && mtime.nanos != 0) || mtime.secs < 0 || mtime.secs > MAX_MTIME;

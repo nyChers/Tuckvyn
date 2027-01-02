@@ -2971,6 +2971,8 @@ dependencies = [
  "tuckvyn-codec-hp",
  "tuckvyn-core",
  "tuckvyn-format-stream",
+ "tuckvyn-security",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

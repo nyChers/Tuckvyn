@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <title>Tuckvyn 应用图标</title>
+  <desc>T 形拉链：交错链齿组成字母 T 的横画，拉头与拉孔组成竖画，蓝底白标。</desc>
+  <defs>
+    <path id="squircle" d="M512 56C926.5 56 968 97.5 968 512C968 926.5 926.5 968 512 968C97.5 968 56 926.5 56 512C56 97.5 97.5 56 512 56Z"/>
+    <linearGradient id="tile" x1="140" y1="88" x2="892" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4F8EFF"/>
+      <stop offset="0.46" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#183AB2"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(322 224) rotate(54) scale(620 520)">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shade" x1="512" y1="498" x2="512" y2="968" gradientUnits="userSpaceOnUse">
+      <stop offset="0.38" stop-color="#0B1B4D" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0B1B4D" stop-opacity="0.34"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="512" y1="272" x2="512" y2="800" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.62" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#DCE8FF"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="140" y1="80" x2="884" y2="948" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.62"/>
+      <stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.05"/>
+    </linearGradient>
+    <filter id="tileShadow" x="-12%" y="-12%" width="124%" height="130%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#0F172A" flood-opacity="0.26"/>
+    </filter>
+    <filter id="markShadow" x="-16%" y="-16%" width="132%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#0F172A" flood-opacity="0.28"/>
+    </filter>
+    <clipPath id="barClip">
+      <rect x="176" y="272" width="672" height="156" rx="78"/>
+    </clipPath>
+  </defs>
+
+  <!-- 蓝底超椭圆（squircle） -->
+  <use href="#squircle" fill="url(#tile)" filter="url(#tileShadow)"/>
+  <use href="#squircle" fill="url(#glow)"/>
+  <use href="#squircle" fill="url(#shade)"/>
+  <use href="#squircle" fill="none" stroke="url(#rim)" stroke-width="3" transform="translate(512 512) scale(0.979) translate(-512 -512)"/>
+
+  <!-- 白色 T：交错拉链横画 + 拉头竖画 -->
+  <g filter="url(#markShadow)" fill="url(#mark)">
+    <rect x="176" y="272" width="672" height="62" rx="31"/>
+    <rect x="176" y="366" width="672" height="62" rx="31"/>
+    <g clip-path="url(#barClip)">
+      <!-- 上排链齿（自横画上排垂下，至中线） -->
+      <rect x="183" y="318" width="40" height="32" rx="10"/>
+      <rect x="273" y="318" width="40" height="32" rx="10"/>
+      <rect x="363" y="318" width="40" height="32" rx="10"/>
+      <rect x="453" y="318" width="40" height="32" rx="10"/>
+      <rect x="543" y="318" width="40" height="32" rx="10"/>
+      <rect x="633" y="318" width="40" height="32" rx="10"/>
+      <rect x="723" y="318" width="40" height="32" rx="10"/>
+      <rect x="813" y="318" width="40" height="32" rx="10"/>
+      <!-- 下排链齿（自横画下排升起，至中线，与上排交错咬合） -->
+      <rect x="228" y="350" width="40" height="32" rx="10"/>
+      <rect x="318" y="350" width="40" height="32" rx="10"/>
+      <rect x="408" y="350" width="40" height="32" rx="10"/>
+      <rect x="498" y="350" width="40" height="32" rx="10"/>
+      <rect x="588" y="350" width="40" height="32" rx="10"/>
+      <rect x="678" y="350" width="40" height="32" rx="10"/>
+      <rect x="768" y="350" width="40" height="32" rx="10"/>
+    </g>
+    <!-- 拉头（竖画），与横画下排相接 -->
+    <path d="M412 420H612V700A100 100 0 0 1 512 800A100 100 0 0 1 412 700Z"/>
+  </g>
+
+  <!-- 拉孔：露出底色与光泽 -->
+  <rect x="480" y="600" width="64" height="128" rx="32" fill="url(#tile)"/>
+  <rect x="480" y="600" width="64" height="128" rx="32" fill="url(#glow)"/>
+  <rect x="480" y="600" width="64" height="128" rx="32" fill="url(#shade)"/>
+</svg>

@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Tuckvyn 品牌图标（应用图标）**：蓝底白标「T = 交错拉链 + 拉头拉孔」；母版 `assets/branding/tuckvyn-icon.svg`，导出 9 档 PNG（16–1024）、7 帧 `tuckvyn.ico` 与 11 块 `tuckvyn.icns`（含 macOS 约 80.5 % 瓦片的留白版本），可由 `scripts/build-icons.py`（Pillow，可选 Edge/Chrome/Chromium 无头渲染 SVG）重建；规格见 [docs/design/brand-icon.md](docs/design/brand-icon.md)。
+- **桌面端图标集成**：窗口图标由内嵌 256 PNG 传入 `Options::icon`；侧栏品牌区改为 28 px 应用图标；Windows exe 图标与版本资源由 `build.rs` + `winresource 0.1.34` 嵌入（仅 `cfg(windows)` build-dependency，`Cargo.lock` 新增该包）；新增单测 `embedded_brand_icon_decodes_at_256`。
+
 ### Changed
 
 - **桌面界面重塑（UI 基线）**：应用外壳改为「左侧栏 + 页头 + 内容区」——固定 232 px 侧栏（品牌区、带图标的工作区导航、底部外观下拉与版本号）；页头只保留标题/副标题，仅压缩管理页在右侧放打开/解压/新建/测试/关于；内容区统一 20 px 内边距与 10 px 间距。主题令牌在 CPUI 默认主题上叠加 Slate 中性底色、强调色 `0x2563eb` 与 8 px 控件圆角。

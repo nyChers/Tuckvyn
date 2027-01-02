@@ -12,6 +12,12 @@ Tuckvyn 希望把“解压/压缩”这件小事做得足够可靠：默认就�
 - **原生体验**：遵循各平台的文件管理、拖放、右键、关联、无障碍与高 DPI 习惯。
 - **可复用核心**：编解码核心与 UI、CLI、具体格式解耦，既能服务本产品，也能被其他项目直接复用。
 
+## 品牌标识
+
+<p align="center"><img src="assets/branding/png/tuckvyn-128.png" width="112" alt="Tuckvyn 应用图标：蓝底白色 T 形拉链"></p>
+
+应用图标把首字母 **T** 与**拉链**合成一个符号：上下交错的链齿咬合出 T 的横画，拉头与拉孔构成竖画；蓝底渐变与界面强调色 `#2563EB` 同族。母版 SVG、9 档 PNG、Windows `.ico`、macOS `.icns` 与生成脚本 `scripts/build-icons.py` 位于 `assets/branding/`，完整规格见 [品牌图标规范](docs/design/brand-icon.md)。
+
 ## 当前状态
 
 - 已完成两轮产品与市场研究、PRD/MVP、总体架构、安全与格式策略、技术选型、双模式设计、功能规划、AI 交付计划与多轮评审；第二轮设计评审 P0/P1/P2 全部关闭。

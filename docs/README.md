@@ -38,6 +38,8 @@
 | [09-codec-core-reuse.md](./design/09-codec-core-reuse.md) | **编解码核心复用分层**：`tuckvyn-codec`（API）/`-common`（共享纯 Rust）/`-rust`/`-hp`（provider）/`-suite`（唯一模式装配）/`-conformance`（dev-only）六 crate、依赖方向、feature 归属、外部复用示例、发布与验收 | v2.1（2027-01-02 新增） |
 | [REVISION.md](./design/REVISION.md) | 各轮修订与对评审员/分析员意见的逐条回应 | v2.1（§1–§9.7 + §10） |
 | [README.md](./design/README.md) | 设计索引、一页结论、当前未决问题 Q1–Q9 | v2.1 |
+| [ui-guidelines.md](./design/ui-guidelines.md) | **桌面 UI 风格指南**（v0.3 Unreleased）：原则、设计令牌、侧栏外壳、三页与对话框约定、验证与截图 | v0.3 UI 重塑 |
+| [brand-icon.md](./design/brand-icon.md) | **品牌图标规范**（v0.3 Unreleased）：T 形拉链理念、几何与色彩、PNG/ICO/ICNS 资产、使用规范、桌面端集成与再生成 | v0.3 图标 |
 
 ## 独立竞品分析（docs/analysis-a、docs/analysis-b）
 

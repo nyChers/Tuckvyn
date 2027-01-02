@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use cpui::{
-    Align, App, AppControl, Edges, FileDialog, FileDialogOutcome, IconName, Style, TableColumn, Ui,
-    Waker, Window,
+    Align, App, AppControl, Bitmap, Edges, FileDialog, FileDialogOutcome, IconName, Style,
+    TableColumn, Ui, Waker, Window,
 };
 use tuckvyn_app::{
     ArchiveService, CancelToken, ConflictPolicy, CreateRequest, ExtractEntries, ExtractRequest,
@@ -182,6 +182,7 @@ impl Page {
 /// Application state of the single main window.
 pub struct DesktopApp {
     prefs: Prefs,
+    brand_icon: Bitmap,
     tx: Sender<JobEvent>,
     rx: Receiver<JobEvent>,
     formats: Vec<(FormatId, FormatCapabilities)>,
@@ -245,6 +246,7 @@ impl DesktopApp {
 
         Self {
             prefs,
+            brand_icon: crate::brand_bitmap(),
             tx,
             rx,
             formats,
@@ -1033,6 +1035,7 @@ impl DesktopApp {
     /// Fixed navigation rail shown beside every page: brand, page navigation,
     /// and appearance preferences anchored at the foot of the rail.
     fn ui_sidebar(&mut self, ui: &mut Ui<'_>, effects: &mut Vec<Effect>) {
+        let brand_icon = self.brand_icon.clone();
         let theme = ui.theme();
         ui.container(
             Style::column()
@@ -1045,9 +1048,7 @@ impl DesktopApp {
         .children(|ui| {
             ui.container(Style::row().w_fill().gap(10.0).items_center().pb(10.0))
                 .children(|ui| {
-                    ui.icon(IconName::FileArchive)
-                        .size(24.0)
-                        .text_color(theme.accent);
+                    ui.image(&brand_icon).size(28, 28).alt("Tuckvyn 图标");
                     ui.container(Style::column().gap(2.0).min_w(0.0))
                         .children(|ui| {
                             ui.heading("Tuckvyn");

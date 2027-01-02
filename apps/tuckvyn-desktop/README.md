@@ -31,7 +31,7 @@ cargo run -p tuckvyn-desktop --locked
 
 界面采用「左侧栏 + 页头 + 内容区」外壳（实现见 `app.rs::ui_sidebar`、`ui_page_header`）：
 
-- 左侧栏 232 px：品牌区（`FileArchive` 图标 + Tuckvyn + “压缩管理器”）、工作区导航
+- 左侧栏 232 px：品牌区（28 px 应用图标 + Tuckvyn + “压缩管理器”）、工作区导航
   （压缩管理 / 归档浏览 / 插件，各带图标）、底部外观下拉与版本号；
 - 右侧页头：标题 + 弱化副标题，仅“压缩管理”页右侧放操作按钮；主题下拉不再占用内容区；
 - 内容区统一 padding 20、gap 10；空态、错误行、预览与“最近结果”都使用主题 surface 卡片；
@@ -40,6 +40,12 @@ cargo run -p tuckvyn-desktop --locked
 完整原则、令牌与各页面约定见 [docs/design/ui-guidelines.md](../../docs/design/ui-guidelines.md)。
 - 跟随系统时由 CPUI 监听系统外观变化（Windows 读注册表 `AppsUseLightTheme` 并接收
   `system_appearance_changed` 事件）自动切换，无需重启。
+
+## 应用图标
+
+- 窗口图标：`main.rs` 用 `include_bytes!` 嵌入 `assets/branding/png/tuckvyn-256.png`，经 `Bitmap::from_png` 解码后传给 `Options::icon`；侧栏品牌区使用同一张位图（解码一次保存在 `DesktopApp.brand_icon`），以 28 px 图像控件绘制。
+- Windows 可执行文件图标与版本资源由 `build.rs`（`winresource 0.1.34`，仅 `cfg(windows)` build-dependency）嵌入 `assets/branding/tuckvyn.ico`；非 Windows 构建的 `build.rs` 为空操作，窗口图标仍来自 PNG。
+- 图标母版 SVG、PNG 阶梯、ICO / ICNS、生成脚本 `scripts/build-icons.py` 与完整规范见 [品牌图标规范](../../docs/design/brand-icon.md)。
 
 ## 高 DPI 与字体回退（F-13）
 
@@ -91,6 +97,7 @@ CPUI 的 `DragOut::files` 只接受真实文件系统路径，因此 v0.3 采用
 - 拖出缓存：配额钳制/默认值、单任务超配额拒绝、LRU 淘汰、`discard`/`clear`/`sweep` 清理目录、
   `Drop` 清理、命名冲突 `name (2).ext` 与非法路径段清洗、真实 zip 选中后暂存出可读文件路径、
   目录递归展开、加密 zip 先解锁再暂存且拖拽中不再弹密码框、取消与过期结果忽略；
+- 品牌图标：嵌入的 256 px PNG 可解码为 256 × 256（`embedded_brand_icon_decodes_at_256`）；
 - 无头渲染冒烟（`Offscreen` + `cpui::Context` 渲染压缩管理空态/已打开、归档浏览、文本预览、
   插件页、浅色主题与新建对话框，并写出 `target/desktop-smoke/*.png` 供人工查看）。
 

@@ -22,7 +22,7 @@
 
 | 令牌 | 值 | 说明 |
 | --- | --- | --- |
-| `ACCENT` | `0x2563eb` | 单一强调色，用于 primary、选中侧栏项、品牌图标 |
+| `ACCENT` | `0x2563eb` | 单一强调色，用于 primary、选中侧栏项等 |
 | `BASE_COLOR` | `BaseColor::Slate` | 中性底色，替换 CPUI 默认的 Zinc |
 | `CONTROL_RADIUS` | `8.0` | 控件圆角（CPUI 派生 sm/lg） |
 | 界面字体 | `Segoe UI` + CJK 回退 | 见 `view::font_set` |
@@ -31,11 +31,13 @@
 
 `Theme::with_base_color / with_accent / with_radius` 只替换令牌，对比度测试（正文、次要文字、
 危险/成功/警告色，浅色与深色）要求均 ≥ 4.5:1。
+应用图标属于品牌资产（`assets/branding/`，蓝底白 T 拉链），不随主题重着色，见
+[品牌图标规范](brand-icon.md)。
 
 ## 外壳布局
 
 - 左侧栏（232 px，`theme.muted` 背景，`p 16`）：
-  - 品牌行：`FileArchive` 图标（24 px，`theme.accent`）+ “Tuckvyn” + 弱化副标题“压缩管理器”；
+  - 品牌行：应用图标 `ui.image(&brand_icon).size(28, 28).alt("Tuckvyn 图标")`（内嵌 256 PNG）+ “Tuckvyn” + 弱化副标题“压缩管理器”；
   - `ui.sidebar_label("工作区")` + 三个 `ui.sidebar_item`（带图标）：压缩管理、归档浏览、插件；
   - `ui.spacer()` 之后的底部区域：`ui.sidebar_label("外观")` + 主题下拉
     （跟随系统 / 浅色 / 深色）+ 版本号。
@@ -68,3 +70,4 @@
   `manager-open-light.png`（浅色主题）、`browse-root.png`、`browse-preview.png`、`plugins.png`、
   `dialog-create.png`，并校验 PNG 签名与非空内容；改动布局后先看这些截图再提交。
 - 主题令牌测试：`view::tests::brand_tokens_are_applied_to_both_themes` 与既有的对比度测试。
+- 品牌图标：`embedded_brand_icon_decodes_at_256` 校验内嵌 PNG 可解码为 256 × 256；`brand-icon.md` 记录了 ICO / ICNS 的结构校验与未验证项。

@@ -152,10 +152,37 @@ fn load_preview(
 ) -> Result<PreviewPayload, String> {
     match preview_kind(path) {
         PreviewKind::Text => {
-            let limit = (TEXT_PREVIEW_LIMIT as u64).saturating_add(1);
-            let bytes = lock(session)
-                .read_entry(path, limit)
-                .map_err(|error| describe_error(&error))?;
+            let hard_cap_mb = api::MAX_READ_ENTRY_BYTES / (1024 * 1024);
+            if size.is_some_and(|size| size > api::MAX_READ_ENTRY_BYTES) {
+                return Err(format!(
+                    "文本文件过大（超过 {hard_cap_mb} MB），请先提取到本地后查看。"
+                ));
+            }
+            // The backend rejects an entry whose declared size is above the
+            // read budget instead of returning a partial read, so ask for the
+            // whole entry when the size is known (bounded by the backend's
+            // hard cap) and let `decode_text_preview` cut the text down to
+            // its 256 KB preview limit.
+            let probe_limit = (TEXT_PREVIEW_LIMIT as u64).saturating_add(1);
+            let limit = match size {
+                Some(size) => size.min(api::MAX_READ_ENTRY_BYTES),
+                None => probe_limit,
+            };
+            let guard = lock(session);
+            let bytes = match guard.read_entry(path, limit) {
+                Ok(bytes) => bytes,
+                // An entry without a declared size may still be longer than
+                // the probe; retry once at the backend's hard read cap.
+                Err(ArchiveError::LimitExceeded(_)) if size.is_none() => guard
+                    .read_entry(path, api::MAX_READ_ENTRY_BYTES)
+                    .map_err(|error| match error {
+                        ArchiveError::LimitExceeded(_) => format!(
+                            "文本文件过大（超过 {hard_cap_mb} MB），请先提取到本地后查看。"
+                        ),
+                        other => describe_error(&other),
+                    })?,
+                Err(error) => return Err(describe_error(&error)),
+            };
             Ok(PreviewPayload::Text(decode_text_preview(&bytes)))
         }
         PreviewKind::Image => {
@@ -167,7 +194,13 @@ fn load_preview(
             }
             let bytes = lock(session)
                 .read_entry(path, IMAGE_PREVIEW_LIMIT.saturating_add(1))
-                .map_err(|error| describe_error(&error))?;
+                .map_err(|error| match error {
+                    ArchiveError::LimitExceeded(_) => format!(
+                        "图片过大（超过 {} MB），请先提取到本地后查看。",
+                        IMAGE_PREVIEW_LIMIT / (1024 * 1024)
+                    ),
+                    other => describe_error(&other),
+                })?;
             if bytes.len() as u64 > IMAGE_PREVIEW_LIMIT {
                 return Err(format!(
                     "图片过大（超过 {} MB），请先提取到本地后查看。",

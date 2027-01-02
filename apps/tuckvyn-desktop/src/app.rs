@@ -2466,46 +2466,24 @@ mod tests {
         let root_png = out_dir.join("browse-root.png");
         snapshot_to_png(&root_png, target.snapshot());
 
-        // 2. Preview a text entry. With the real archive API the ZIP lists a
-        //    `docs/` directory with `readme.txt`; the placeholder adapter in
-        //    `api.rs` exposes the file itself as one entry, so in that mode the
-        //    preview is exercised on a plain text file instead.
-        let real_listing = app
-            .browse_page
-            .listed_entries()
-            .iter()
-            .any(|entry| entry.is_dir && entry.path.contains("docs"));
-        if real_listing {
-            app.browse_page.request_list("docs");
-            pump_until(&mut ctx, &mut target, &mut app, |app| {
-                !app.browse_page.is_loading()
-                    && app
-                        .browse_page
-                        .listed_entries()
-                        .iter()
-                        .any(|entry| entry.path.ends_with("readme.txt"))
-            });
-            app.browse_page.request_preview("docs/readme.txt");
-        } else {
-            let text_archive = dir.join("preview.txt");
-            std::fs::write(
-                &text_archive,
-                "Tuckvyn 归档浏览冒烟测试\n第二行：预览文本内容\nthird line: preview\n",
-            )
-            .expect("write preview text");
-            app.browse_page.open_internal(text_archive);
-            pump_until(&mut ctx, &mut target, &mut app, |app| {
-                !app.browse_page.is_loading() && !app.browse_page.listed_entries().is_empty()
-            });
-            app.browse_page.request_preview("preview.txt");
-        }
+        // 2. Enter docs/ and preview the text entry through the real API.
+        app.browse_page.request_list("docs");
+        pump_until(&mut ctx, &mut target, &mut app, |app| {
+            !app.browse_page.is_loading()
+                && app
+                    .browse_page
+                    .listed_entries()
+                    .iter()
+                    .any(|entry| entry.path.ends_with("readme.txt"))
+        });
+        app.browse_page.request_preview("docs/readme.txt");
         pump_until(&mut ctx, &mut target, &mut app, |app| {
             !app.browse_page.is_preview_loading()
         });
         let preview_png = out_dir.join("browse-preview.png");
         snapshot_to_png(&preview_png, target.snapshot());
 
-        // 3. Plugin page: refresh and wait for the list (placeholder backend).
+        // 3. Plugin page: refresh and wait for the real plugin list.
         app.page = Page::Plugins;
         app.plugins_page.refresh();
         pump_until(&mut ctx, &mut target, &mut app, |app| {

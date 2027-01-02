@@ -97,7 +97,7 @@ pub fn apply_toggle(list: &mut [PluginInfo], id: &str, enabled: bool) -> bool {
 
 /// Format a plugin error for the page's error bar.
 pub fn error_text(error: &crate::api::PluginError) -> String {
-    error.to_string()
+    format!("{}（{}）", error, error.code())
 }
 
 // ---------------------------------------------------------------------------

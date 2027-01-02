@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use cpui::{Align, Edges, FileDialog, FileDialogOutcome, Style, TableColumn, Ui, Waker};
 use tuckvyn_app::CancelToken;
 
+#[cfg(test)]
 use crate::api;
 use crate::browse::{
     BrowserNav, ExtractState, ExtractStatus, PasswordAction, PasswordPrompt, SortKey, TextPreview,
@@ -600,11 +601,6 @@ impl BrowsePage {
                         }
                     }
                 });
-            if api::PLACEHOLDER {
-                ui.text("浏览页当前使用本地占位实现（等待 tuckvyn_app 浏览 API 合入后切换）。")
-                    .text_sm()
-                    .muted();
-            }
             if self.opening {
                 ui.container(Style::row().w_fill().gap(8.0).items_center())
                     .children(|ui| {
@@ -1023,7 +1019,9 @@ fn progress_detail(state: &ExtractState) -> Option<String> {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+    use tuckvyn_app::{ArchiveService, CreateRequest, Progress};
     use tuckvyn_core::ArchiveError;
+    use tuckvyn_core::{CompressionLevel, FormatId, MethodChoice};
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -1036,6 +1034,32 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    fn make_zip(dir: &Path, name: &str) -> PathBuf {
+        let src = dir.join("zip-src");
+        std::fs::create_dir_all(src.join("docs")).unwrap();
+        std::fs::write(
+            src.join("docs").join("readme.txt"),
+            b"hello from real archive\n",
+        )
+        .unwrap();
+        std::fs::write(src.join("notes.txt"), b"notes\n").unwrap();
+        let archive = dir.join(name);
+        let service = ArchiveService::new();
+        let token = CancelToken::new();
+        let mut request = CreateRequest::new(
+            vec![src.join("docs"), src.join("notes.txt")],
+            &archive,
+            FormatId::Zip,
+        );
+        request.method = MethodChoice::Auto;
+        request.level = CompressionLevel::Fast;
+        let mut progress = |_snapshot: &Progress| {};
+        service
+            .create_archive(&request, &token, &mut progress)
+            .expect("create zip fixture");
+        archive
     }
 
     fn wait_until(page: &mut BrowsePage, timeout: Duration, mut done: impl FnMut(&BrowsePage) -> bool) -> bool {
@@ -1055,8 +1079,7 @@ mod tests {
     #[test]
     fn open_lists_previews_and_extracts_through_workers() {
         let dir = temp_dir("flow");
-        let archive = dir.join("sample.txt");
-        std::fs::write(&archive, b"hello from placeholder archive\n").unwrap();
+        let archive = make_zip(&dir, "sample.zip");
         let base = dir.join("out-base");
         let mut page = BrowsePage::new();
         page.open_internal(archive.clone());
@@ -1064,28 +1087,44 @@ mod tests {
         assert!(wait_until(&mut page, Duration::from_secs(5), |page| {
             page.session.is_some() && page.pending_list.is_none() && !page.nav.entries.is_empty()
         }));
-        assert_eq!(page.archive_name, "sample.txt");
+        assert_eq!(page.archive_name, "sample.zip");
         assert_eq!(page.format_text, "ZIP");
         assert!(page.opening == false);
         assert!(!page.password.visible);
         assert_eq!(page.nav.current_dir, "");
-        assert_eq!(page.nav.entries.len(), 1);
-        assert_eq!(page.nav.entries[0].path, "sample.txt");
-        assert!(page.status.contains("1 项"));
+        assert_eq!(page.nav.entries.len(), 2);
+        assert_eq!(page.nav.entries[0].path, "docs");
+        assert!(page.nav.entries[0].is_dir);
+        assert_eq!(page.nav.entries[1].path, "notes.txt");
+        assert!(page.status.contains("2 项"));
+
+        // Enter docs/ on the worker thread.
+        page.request_list("docs");
+        assert!(wait_until(&mut page, Duration::from_secs(5), |page| {
+            page.pending_list.is_none()
+                && page
+                    .nav
+                    .entries
+                    .iter()
+                    .any(|entry| entry.path == "docs/readme.txt")
+        }));
+        assert_eq!(page.nav.current_dir, "docs");
 
         // Preview the text entry.
-        page.request_preview("sample.txt");
+        page.request_preview("docs/readme.txt");
         assert!(matches!(page.preview, PreviewState::Loading { .. }));
         assert!(wait_until(&mut page, Duration::from_secs(5), |page| {
             matches!(page.preview, PreviewState::Text { .. })
         }));
         if let PreviewState::Text { preview, .. } = &page.preview {
-            assert_eq!(preview.text, "hello from placeholder archive\n");
+            assert_eq!(preview.text, "hello from real archive\n");
             assert!(!preview.truncated);
         }
 
         // Selecting a directory is not extractable; selecting the file is.
-        page.nav.selected = Some("sample.txt".to_string());
+        page.nav.selected = Some("docs".to_string());
+        assert!(page.nav.selected_file().is_none());
+        page.nav.selected = Some("docs/readme.txt".to_string());
         assert!(page.nav.selected_file().is_some());
 
         // Extract all through the worker thread.
@@ -1098,15 +1137,69 @@ mod tests {
         }));
         let state = page.extract.as_ref().unwrap();
         assert!(
-            matches!(&state.status, ExtractStatus::Done(summary) if summary.entries_written == 1),
+            matches!(&state.status, ExtractStatus::Done(summary) if summary.entries_written == 3),
             "unexpected status: {:?}",
             state.status
         );
         let dest = default_extract_dest(&archive, &base);
-        assert!(dest.join("sample.txt").is_file());
-        assert!(page.last_result.contains("写入 1 个条目"));
+        assert!(dest.join("docs").join("readme.txt").is_file());
+        assert!(dest.join("notes.txt").is_file());
+        assert!(page.last_result.contains("写入 3 个条目"));
         assert!(page.error.is_none());
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn large_text_preview_is_truncated_to_256kb() {
+        let dir = temp_dir("large-text");
+        let src = dir.join("zip-src");
+        std::fs::create_dir_all(&src).unwrap();
+        let big = src.join("big.txt");
+        std::fs::write(&big, vec![b'a'; 300 * 1024]).unwrap();
+        let archive = dir.join("big.zip");
+        let service = ArchiveService::new();
+        let token = CancelToken::new();
+        let mut request = CreateRequest::new(vec![big], &archive, FormatId::Zip);
+        request.method = MethodChoice::Auto;
+        request.level = CompressionLevel::Fast;
+        let mut progress = |_snapshot: &Progress| {};
+        service
+            .create_archive(&request, &token, &mut progress)
+            .expect("create zip fixture");
+
+        let mut page = BrowsePage::new();
+        page.open_internal(archive);
+        assert!(wait_until(&mut page, Duration::from_secs(5), |page| {
+            page.session.is_some() && page.pending_list.is_none() && !page.nav.entries.is_empty()
+        }));
+        let entry = page
+            .nav
+            .entries
+            .iter()
+            .find(|entry| entry.path == "big.txt")
+            .expect("big.txt is listed");
+        assert_eq!(entry.size, Some(300 * 1024));
+
+        // The real backend rejects a read budget smaller than the entry, so
+        // the worker must request the whole entry and truncate afterwards.
+        page.request_preview("big.txt");
+        assert!(wait_until(&mut page, Duration::from_secs(5), |page| {
+            matches!(
+                page.preview,
+                PreviewState::Text { .. } | PreviewState::Error { .. }
+            )
+        }));
+        match &page.preview {
+            PreviewState::Text { preview, .. } => {
+                assert!(preview.truncated);
+                assert_eq!(preview.shown_bytes, crate::browse::TEXT_PREVIEW_LIMIT);
+                assert_eq!(preview.text.len(), crate::browse::TEXT_PREVIEW_LIMIT);
+                assert!(preview.text.bytes().all(|byte| byte == b'a'));
+            }
+            PreviewState::Error { message, .. } => panic!("preview failed: {message}"),
+            _ => unreachable!(),
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1165,8 +1258,7 @@ mod tests {
     #[test]
     fn stale_open_results_are_ignored() {
         let dir = temp_dir("stale");
-        let archive = dir.join("a.txt");
-        std::fs::write(&archive, b"x").unwrap();
+        let archive = make_zip(&dir, "stale.zip");
         let mut page = BrowsePage::new();
         page.session_id = 7;
         page.apply_open(OpenResult {

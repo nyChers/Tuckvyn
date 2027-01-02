@@ -227,12 +227,6 @@ impl PluginsPage {
                     .text_sm()
                     .muted();
             });
-            if crate::api::PLACEHOLDER {
-                ui.text("插件页当前使用本地占位实现（等待 tuckvyn_app 插件 API 合入后切换）。")
-                    .text_sm()
-                    .muted();
-            }
-
             if let Some(error) = self.error.clone() {
                 ui.container(
                     Style::row()
@@ -363,7 +357,17 @@ mod tests {
         }));
         let list = page.plugins.as_ref().unwrap();
         assert!(!list.is_empty());
-        assert!(list.iter().all(|plugin| plugin.source == "builtin"));
+        let builtin_zip = list
+            .iter()
+            .find(|plugin| plugin.id == "builtin.zip")
+            .expect("builtin.zip is listed");
+        assert_eq!(builtin_zip.source, "builtin");
+        assert!(builtin_zip.abi_ok && builtin_zip.enabled);
+        // Built-ins sort ahead of external plugins.
+        let first_external = list.iter().position(|plugin| plugin.source != "builtin");
+        if let Some(index) = first_external {
+            assert!(list[..index].iter().all(|plugin| plugin.source == "builtin"));
+        }
         assert!(page.error.is_none());
         assert!(page.status.starts_with("共 "));
     }

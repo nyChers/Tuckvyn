@@ -8,6 +8,7 @@
 //! (LZMA/LZMA2/COPY, BZIP2, PPMd, BCJ/DELTA filters, AES-256).
 
 mod error;
+mod password;
 mod reader;
 mod writer;
 

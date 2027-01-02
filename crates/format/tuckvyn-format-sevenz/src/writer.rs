@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use sevenz_rust2::encoder_options::{AesEncoderOptions, Lzma2Options};
 use sevenz_rust2::{
     ArchiveEntry, ArchiveWriter as SzArchiveWriter, EncoderConfiguration, EncoderMethod, NtTime,
-    Password, SourceReader,
+    SourceReader,
 };
 use tuckvyn_codec::CreateCtx;
 use tuckvyn_core::{
@@ -14,6 +14,7 @@ use tuckvyn_core::{
 };
 
 use crate::error::map_error;
+use crate::password::from_secret_bytes;
 
 pub(crate) struct SevenZWriter {
     inner: Option<SzArchiveWriter<File>>,
@@ -92,7 +93,7 @@ impl SevenZWriter {
                     "7z encryption requires a non-empty password",
                 )));
             }
-            aes = Some(AesEncoderOptions::new(Password::from_raw(enc.password.expose())).into());
+            aes = Some(AesEncoderOptions::new(from_secret_bytes(enc.password.expose())).into());
         }
         match method {
             Method::Store => {

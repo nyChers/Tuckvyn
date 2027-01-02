@@ -6,11 +6,11 @@
 //! byte-exact 90 % prefixes of their plain counterparts, and the expected
 //! behaviour table is complete.
 //!
-//! The `#[ignore]` test replays the manifest against the Tuckvyn CLI. Known
-//! product defects recorded in the manifest (7z AES-256 wrong-password and
-//! Bandizip TAR Unicode name skipping) are asserted as the *documented* current
-//! behaviour, so fixing a defect on purpose requires refreshing the fixtures
-//! and this manifest via `scripts/interop-external.ps1 -UpdateFixtures`.
+//! The `#[ignore]` test replays the manifest against the Tuckvyn CLI. After
+//! task-34 (7z AES-256 password encoding) and task-35 (Bandizip TAR GBK names)
+//! every fixture is expected to list/extract/test cleanly with its password;
+//! refreshing the archives and manifest is done via
+//! `scripts/interop-external.ps1 -UpdateFixtures`.
 //!
 //! Run the replayed matrix with:
 //!   pwsh scripts/interop-external.ps1 -RunRustTest
@@ -23,23 +23,26 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::{run_cli, CliOutput};
+use common::{CliOutput, run_cli};
 use serde_json::Value;
 
 const MAX_FIXTURE_BYTES: u64 = 2 * 1024 * 1024;
 const EXPECTED_PLAIN: usize = 18;
-const EXPECTED_ENCRYPTED: usize = 8;
+const EXPECTED_ENCRYPTED: usize = 14;
 const EXPECTED_TRUNCATED: usize = 12;
 
 fn fixtures_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures").join("external")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures")
+        .join("external")
 }
 
 fn load_manifest() -> Value {
     let path = fixtures_dir().join("manifest.json");
-    let text = fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
-    serde_json::from_str(&text).unwrap_or_else(|e| panic!("manifest {} is not JSON: {e}", path.display()))
+    let text =
+        fs::read_to_string(&path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+    serde_json::from_str(&text)
+        .unwrap_or_else(|e| panic!("manifest {} is not JSON: {e}", path.display()))
 }
 
 fn str_field<'a>(v: &'a Value, key: &str) -> &'a str {
@@ -74,17 +77,20 @@ fn hex_of(bytes: &[u8]) -> String {
 /// Pure-Rust SHA-256 so the fixture test needs no extra dependency.
 fn sha256_hex(data: &[u8]) -> String {
     const K: [u32; 64] = [
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
     ];
     let mut h: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
     ];
     let mut msg = data.to_vec();
     let bit_len = (data.len() as u64).wrapping_mul(8);
@@ -96,7 +102,12 @@ fn sha256_hex(data: &[u8]) -> String {
     for chunk in msg.chunks_exact(64) {
         let mut w = [0u32; 64];
         for i in 0..16 {
-            w[i] = u32::from_be_bytes([chunk[4 * i], chunk[4 * i + 1], chunk[4 * i + 2], chunk[4 * i + 3]]);
+            w[i] = u32::from_be_bytes([
+                chunk[4 * i],
+                chunk[4 * i + 1],
+                chunk[4 * i + 2],
+                chunk[4 * i + 3],
+            ]);
         }
         for i in 16..64 {
             let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
@@ -160,7 +171,8 @@ fn is_safe_rel(path: &str) -> bool {
     if path.contains(':') {
         return false;
     }
-    path.split(['/', '\\']).all(|seg| !seg.is_empty() && seg != "." && seg != "..")
+    path.split(['/', '\\'])
+        .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
 }
 
 fn collect_tree(root: &Path) -> (BTreeMap<String, Vec<u8>>, BTreeSet<String>) {
@@ -188,7 +200,10 @@ fn collect_tree(root: &Path) -> (BTreeMap<String, Vec<u8>>, BTreeSet<String>) {
             } else if meta.is_file() {
                 files.insert(rel, fs::read(&path).expect("read extracted file"));
             } else {
-                panic!("unexpected non-regular entry in extracted tree: {}", path.display());
+                panic!(
+                    "unexpected non-regular entry in extracted tree: {}",
+                    path.display()
+                );
             }
         }
     }
@@ -207,15 +222,24 @@ fn check_plain_list(
         return;
     };
     if code != 0 {
-        errors.push(format!("[{id}] list expected exit 0, got {code}: {}", out.describe()));
+        errors.push(format!(
+            "[{id}] list expected exit 0, got {code}: {}",
+            out.describe()
+        ));
         return;
     }
     let Some(json) = parse_json(&out.stdout) else {
-        errors.push(format!("[{id}] list: stdout has no JSON object: {}", out.describe()));
+        errors.push(format!(
+            "[{id}] list: stdout has no JSON object: {}",
+            out.describe()
+        ));
         return;
     };
     let Some(entries) = json.get("entries").and_then(Value::as_array) else {
-        errors.push(format!("[{id}] list: JSON has no entries array: {}", out.describe()));
+        errors.push(format!(
+            "[{id}] list: JSON has no entries array: {}",
+            out.describe()
+        ));
         return;
     };
     let mut expected_names: BTreeSet<String> = BTreeSet::new();
@@ -264,7 +288,9 @@ fn check_plain_list(
             ));
         }
     } else {
-        errors.push(format!("[{id}] manifest has unknown list_names={list_names:?}"));
+        errors.push(format!(
+            "[{id}] manifest has unknown list_names={list_names:?}"
+        ));
     }
 }
 
@@ -295,7 +321,11 @@ fn combined(out: &CliOutput) -> String {
 fn assert_no_panic(id: &str, out: &CliOutput, errors: &mut Vec<String>) {
     let c = combined(out);
     if c.contains("panicked at") || out.status == Some(101) {
-        errors.push(format!("[{id}] panic detected (exit={:?}): {}", out.status, out.describe()));
+        errors.push(format!(
+            "[{id}] panic detected (exit={:?}): {}",
+            out.status,
+            out.describe()
+        ));
     }
 }
 
@@ -322,7 +352,11 @@ fn check_extract_tree(
         return;
     }
     let (actual_files, actual_dirs) = collect_tree(dir);
-    let expected_files = a.get("expected_files").and_then(Value::as_array).cloned().unwrap_or_default();
+    let expected_files = a
+        .get("expected_files")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     let expected_dirs: BTreeSet<String> = a
         .get("expected_dirs")
         .and_then(Value::as_array)
@@ -447,7 +481,11 @@ fn check_archive(a: &Value, default_password: &str, errors: &mut Vec<String>) {
         "pass" => {
             let json = parse_json(&test_out.stdout);
             if test_out.status != Some(0)
-                || json.as_ref().and_then(|j| j.get("ok")).and_then(Value::as_bool) != Some(true)
+                || json
+                    .as_ref()
+                    .and_then(|j| j.get("ok"))
+                    .and_then(Value::as_bool)
+                    != Some(true)
             {
                 errors.push(format!(
                     "[{id}] test expected exit 0 + ok=true, got: {}",
@@ -512,11 +550,18 @@ fn check_archive(a: &Value, default_password: &str, errors: &mut Vec<String>) {
                 .and_then(|j| j.get("warnings"))
                 .and_then(Value::as_array)
                 .map(|w| {
-                    w.iter()
-                        .any(|x| x.as_str().unwrap_or("").contains("E_SECURITY_WINDOWS_NAME_INVALID"))
+                    w.iter().any(|x| {
+                        x.as_str()
+                            .unwrap_or("")
+                            .contains("E_SECURITY_WINDOWS_NAME_INVALID")
+                    })
                 })
                 .unwrap_or(false);
-            if code != 3 || skipped < 1 || !has_warning || !text.contains("E_SECURITY_WINDOWS_NAME_INVALID") {
+            if code != 3
+                || skipped < 1
+                || !has_warning
+                || !text.contains("E_SECURITY_WINDOWS_NAME_INVALID")
+            {
                 errors.push(format!(
                     "[{id}] extract expected documented known-name-skip (exit 3, entries_skipped>=1, E_SECURITY_WINDOWS_NAME_INVALID), got: {}",
                     extract_out.describe()
@@ -564,12 +609,44 @@ fn check_archive(a: &Value, default_password: &str, errors: &mut Vec<String>) {
 #[test]
 fn external_fixture_manifest_is_consistent() {
     let manifest = load_manifest();
-    assert_eq!(manifest.get("schema").and_then(Value::as_u64), Some(1), "manifest schema");
+    assert_eq!(
+        manifest.get("schema").and_then(Value::as_u64),
+        Some(1),
+        "manifest schema"
+    );
     let default_password = str_field(&manifest, "password");
     assert_eq!(default_password, "secret123", "fixture password");
+    let passwords = manifest.get("passwords").expect("passwords object");
+    assert_eq!(
+        str_field(passwords, "default"),
+        default_password,
+        "default password mirror"
+    );
+    let unicode_password = str_field(passwords, "unicode");
+    let alt_password = str_field(passwords, "alt");
+    assert!(!unicode_password.is_empty(), "unicode password must be set");
+    assert_ne!(
+        unicode_password, default_password,
+        "unicode password must differ from default"
+    );
+    assert!(!alt_password.is_empty(), "alt password must be set");
+    assert_ne!(
+        alt_password, default_password,
+        "alt password must differ from default"
+    );
+    assert_ne!(
+        alt_password, unicode_password,
+        "alt password must differ from unicode"
+    );
     let source = manifest.get("source").expect("source object");
-    let source_files = source.get("files").and_then(Value::as_array).expect("source files");
-    let source_dirs = source.get("dirs").and_then(Value::as_array).expect("source dirs");
+    let source_files = source
+        .get("files")
+        .and_then(Value::as_array)
+        .expect("source files");
+    let source_dirs = source
+        .get("dirs")
+        .and_then(Value::as_array)
+        .expect("source dirs");
     assert_eq!(source_files.len(), 6, "compact source has 6 files");
     assert_eq!(source_dirs.len(), 4, "compact source has 4 directories");
     for f in source_files {
@@ -577,7 +654,10 @@ fn external_fixture_manifest_is_consistent() {
         assert!(is_safe_rel(p), "unsafe source path {p:?}");
         let fnv = str_field(f, "fnv1a64");
         assert_eq!(fnv.len(), 16, "fnv1a64 hex length for {p}");
-        assert!(fnv.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+        assert!(
+            fnv.chars()
+                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        );
         let sha = str_field(f, "sha256");
         assert_eq!(sha.len(), 64, "sha256 length for {p}");
     }
@@ -587,11 +667,15 @@ fn external_fixture_manifest_is_consistent() {
     assert!(source_paths.contains("empty.txt"));
     assert!(source_paths.contains("nested/a/b/deep.txt"));
     assert!(source_paths.contains("unicode-你好-世界-日本語-Ελληνικά.txt"));
-    let source_dir_names: BTreeSet<&str> = source_dirs.iter().map(|d| d.as_str().unwrap()).collect();
+    let source_dir_names: BTreeSet<&str> =
+        source_dirs.iter().map(|d| d.as_str().unwrap()).collect();
     assert!(source_dir_names.contains("empty-dir"));
     assert!(source_dir_names.contains("nested/a/b"));
 
-    let archives = manifest.get("archives").and_then(Value::as_array).expect("archives array");
+    let archives = manifest
+        .get("archives")
+        .and_then(Value::as_array)
+        .expect("archives array");
     assert_eq!(
         archives.len(),
         EXPECTED_PLAIN + EXPECTED_ENCRYPTED + EXPECTED_TRUNCATED,
@@ -633,15 +717,23 @@ fn external_fixture_manifest_is_consistent() {
                     | "7z AES-256"
                     | "7z-lzma2 AES-256"
                     | "7z-lzma2 AES-256 + header"
+                    | "7z AES-256 (Unicode)"
+                    | "7z-lzma2 AES-256 (Unicode)"
+                    | "7z-lzma2 AES-256 + header (Unicode)"
+                    | "7z AES-256 (Store)"
                     | "ZIP AES-256"
                     | "ZIP ZipCrypto"
             ),
             "{id}: format {format:?}"
         );
-        assert!(matches!(kind, "plain" | "encrypted" | "truncated"), "{id}: kind {kind:?}");
+        assert!(
+            matches!(kind, "plain" | "encrypted" | "truncated"),
+            "{id}: kind {kind:?}"
+        );
         *kind_counts.entry(kind.to_string()).or_default() += 1;
         let full = fixtures_dir().join(rel);
-        let bytes = fs::read(&full).unwrap_or_else(|e| panic!("{id}: cannot read {}: {e}", full.display()));
+        let bytes =
+            fs::read(&full).unwrap_or_else(|e| panic!("{id}: cannot read {}: {e}", full.display()));
         assert!(
             (bytes.len() as u64) < MAX_FIXTURE_BYTES,
             "{id}: fixture is {} bytes (>= 2 MiB)",
@@ -656,24 +748,47 @@ fn external_fixture_manifest_is_consistent() {
             str_field(a, "sha256").eq_ignore_ascii_case(&sha256_hex(&bytes)),
             "{id}: sha256 mismatch"
         );
-        let spec = a.get("tuckvyn").unwrap_or_else(|| panic!("{id}: missing tuckvyn spec"));
+        let spec = a
+            .get("tuckvyn")
+            .unwrap_or_else(|| panic!("{id}: missing tuckvyn spec"));
         let list = str_field(spec, "list");
         let extract = str_field(spec, "extract");
         let test = str_field(spec, "test");
         let list_ok = ["pass", "wrong-password", "reject-corrupt", "tolerant"];
-        let op_ok = ["pass", "wrong-password", "known-name-skip", "reject-corrupt"];
+        let op_ok = [
+            "pass",
+            "wrong-password",
+            "known-name-skip",
+            "reject-corrupt",
+        ];
         assert!(list_ok.contains(&list), "{id}: bad list spec {list:?}");
-        assert!(op_ok.contains(&extract), "{id}: bad extract spec {extract:?}");
+        assert!(
+            op_ok.contains(&extract),
+            "{id}: bad extract spec {extract:?}"
+        );
         assert!(op_ok.contains(&test), "{id}: bad test spec {test:?}");
-        let expected_files = a.get("expected_files").and_then(Value::as_array).expect("expected_files");
-        let expected_dirs = a.get("expected_dirs").and_then(Value::as_array).expect("expected_dirs");
+        let expected_files = a
+            .get("expected_files")
+            .and_then(Value::as_array)
+            .expect("expected_files");
+        let expected_dirs = a
+            .get("expected_dirs")
+            .and_then(Value::as_array)
+            .expect("expected_dirs");
         for f in expected_files {
             let p = str_field(f, "path");
             assert!(is_safe_rel(p), "{id}: unsafe expected file {p:?}");
-            assert!(f.get("size").and_then(Value::as_u64).is_some(), "{id}: size for {p}");
+            assert!(
+                f.get("size").and_then(Value::as_u64).is_some(),
+                "{id}: size for {p}"
+            );
             let fnv = str_field(f, "fnv1a64");
             assert_eq!(fnv.len(), 16, "{id}: fnv1a64 length for {p}");
-            assert_eq!(str_field(f, "sha256").len(), 64, "{id}: sha256 length for {p}");
+            assert_eq!(
+                str_field(f, "sha256").len(),
+                64,
+                "{id}: sha256 length for {p}"
+            );
         }
         for d in expected_dirs {
             let p = d.as_str().unwrap_or_else(|| panic!("{id}: non-string dir"));
@@ -682,81 +797,143 @@ fn external_fixture_manifest_is_consistent() {
         match kind {
             "plain" => {
                 *plain_counts.entry(producer.to_string()).or_default() += 1;
-                assert_eq!(a.get("password").and_then(Value::as_str), None, "{id}: plain has password");
+                assert_eq!(
+                    a.get("password").and_then(Value::as_str),
+                    None,
+                    "{id}: plain has password"
+                );
                 assert_eq!(a.get("truncated_percent").and_then(Value::as_u64), Some(0));
                 assert!(!expected_files.is_empty(), "{id}: plain expected files");
                 let ext = archive_ext(format);
-                assert!(rel.ends_with(ext), "{id}: plain path {rel} does not end with {ext}");
+                assert!(
+                    rel.ends_with(ext),
+                    "{id}: plain path {rel} does not end with {ext}"
+                );
                 assert_eq!(list, "pass", "{id}: plain list spec");
                 assert_eq!(test, "pass", "{id}: plain test spec");
                 if producer == "bandizip" && (format == "tar" || format == "tar-gz") {
-                    assert_eq!(opt_str(spec, "list_names"), Some("content-only"), "{id}: known-name list");
+                    assert_eq!(
+                        opt_str(spec, "list_names"),
+                        Some("content-only"),
+                        "{id}: known-name list"
+                    );
                     assert_eq!(extract, "known-name-skip", "{id}: known-name extract");
                 } else {
-                    assert_eq!(opt_str(spec, "list_names"), Some("exact"), "{id}: list_names");
+                    assert_eq!(
+                        opt_str(spec, "list_names"),
+                        Some("exact"),
+                        "{id}: list_names"
+                    );
                     assert_eq!(extract, "pass", "{id}: plain extract spec");
                 }
             }
             "encrypted" => {
                 encrypted_producers.insert(producer.to_string());
                 encrypted_formats.insert(format.to_string());
+                // Task-34: 7z AES-256 now round-trips with 7-Zip/Bandizip, including
+                // Unicode passphrases and stored (uncompressed) entries. Each entry
+                // declares the passphrase its producer/consumer must use.
+                let expected_password = if format.ends_with("(Unicode)") {
+                    unicode_password
+                } else if format.ends_with("(Store)") {
+                    alt_password
+                } else {
+                    default_password
+                };
                 assert_eq!(
                     a.get("password").and_then(Value::as_str),
-                    Some(default_password),
+                    Some(expected_password),
                     "{id}: encrypted password"
                 );
                 assert_eq!(a.get("truncated_percent").and_then(Value::as_u64), Some(0));
                 assert!(!expected_files.is_empty(), "{id}: encrypted expected files");
-                assert_eq!(rel.split('/').next(), Some("encrypted"), "{id}: encrypted path");
+                assert_eq!(
+                    rel.split('/').next(),
+                    Some("encrypted"),
+                    "{id}: encrypted path"
+                );
                 let expected_ext = match format {
-                    "7z AES-256" | "7z-lzma2 AES-256" | "7z-lzma2 AES-256 + header" => ".7z",
+                    "7z AES-256"
+                    | "7z-lzma2 AES-256"
+                    | "7z-lzma2 AES-256 + header"
+                    | "7z AES-256 (Unicode)"
+                    | "7z-lzma2 AES-256 (Unicode)"
+                    | "7z-lzma2 AES-256 + header (Unicode)"
+                    | "7z AES-256 (Store)" => ".7z",
                     "ZIP AES-256" | "ZIP ZipCrypto" => ".zip",
                     other => panic!("{id}: unknown encrypted format {other}"),
                 };
                 assert!(rel.ends_with(expected_ext), "{id}: encrypted extension");
-                // Exactly the documented 7z AES-256 defects fail; everything
-                // else (ZIP AES-256 / ZipCrypto) passes.
                 if format.contains("7z") && format.contains("AES") {
-                    if producer == "tuckvyn" {
-                        assert_eq!(list, "pass", "{id}: own 7z AES list");
-                        assert_eq!(extract, "pass", "{id}: own 7z AES extract");
-                        assert_eq!(test, "pass", "{id}: own 7z AES test");
+                    let expected_method = if format.contains("Store") {
+                        "store"
                     } else {
-                        assert_eq!(extract, "wrong-password", "{id}: foreign 7z AES extract defect");
-                        assert_eq!(test, "wrong-password", "{id}: foreign 7z AES test defect");
-                        if producer == "7zip" && format.contains("header") == false {
-                            assert_eq!(list, "pass", "{id}: visible-header 7z AES list");
-                        } else {
-                            assert_eq!(list, "wrong-password", "{id}: encrypted-header 7z AES list defect");
-                        }
-                    }
+                        "lzma2"
+                    };
+                    assert_eq!(
+                        opt_str(a, "method"),
+                        Some(expected_method),
+                        "{id}: 7z AES method"
+                    );
                 } else {
-                    assert_eq!(list, "pass", "{id}: zip encryption list");
-                    assert_eq!(extract, "pass", "{id}: zip encryption extract");
-                    assert_eq!(test, "pass", "{id}: zip encryption test");
-                    assert_eq!(opt_str(spec, "list_names"), Some("exact"), "{id}: list_names");
+                    assert_eq!(
+                        a.get("method").and_then(Value::as_str),
+                        None,
+                        "{id}: non-7z AES method"
+                    );
                 }
+                // After task-34 every encrypted fixture (7z AES-256, ZIP AES-256,
+                // ZIP ZipCrypto, ASCII/Unicode/Store, visible/encrypted header) must
+                // list, extract and test cleanly with its declared password.
+                assert_eq!(list, "pass", "{id}: encrypted list");
+                assert_eq!(extract, "pass", "{id}: encrypted extract");
+                assert_eq!(test, "pass", "{id}: encrypted test");
+                assert_eq!(
+                    opt_str(spec, "list_names"),
+                    Some("exact"),
+                    "{id}: list_names"
+                );
             }
             "truncated" => {
-                assert_eq!(a.get("password").and_then(Value::as_str), None, "{id}: truncated password");
+                assert_eq!(
+                    a.get("password").and_then(Value::as_str),
+                    None,
+                    "{id}: truncated password"
+                );
                 assert_eq!(a.get("truncated_percent").and_then(Value::as_u64), Some(10));
                 assert!(expected_files.is_empty(), "{id}: truncated expected files");
                 assert!(expected_dirs.is_empty(), "{id}: truncated expected dirs");
                 assert_eq!(extract, "reject-corrupt", "{id}: truncated extract");
                 assert_eq!(test, "reject-corrupt", "{id}: truncated test");
-                assert_eq!(rel.split('/').next(), Some("truncated"), "{id}: truncated path");
-                let plain_rel = format!("plain/{producer}/{producer}-{format}{}", archive_ext(format));
+                assert_eq!(
+                    rel.split('/').next(),
+                    Some("truncated"),
+                    "{id}: truncated path"
+                );
+                let plain_rel = format!(
+                    "plain/{producer}/{producer}-{format}{}",
+                    archive_ext(format)
+                );
                 by_path
                     .get(&plain_rel)
                     .unwrap_or_else(|| panic!("{id}: missing plain counterpart {plain_rel}"));
-                let plain_bytes = fs::read(fixtures_dir().join(&plain_rel)).expect("read plain counterpart");
+                let plain_bytes =
+                    fs::read(fixtures_dir().join(&plain_rel)).expect("read plain counterpart");
                 let keep = ((plain_bytes.len() as f64) * 0.9).floor() as usize;
-                assert_eq!(bytes.len(), keep, "{id}: truncated length is not floor(90%)");
+                assert_eq!(
+                    bytes.len(),
+                    keep,
+                    "{id}: truncated length is not floor(90%)"
+                );
                 assert!(
                     bytes.as_slice() == &plain_bytes[..keep],
                     "{id}: truncated bytes are not a 90% prefix"
                 );
-                let expect_list = if format == "tar" || format == "gz" { "tolerant" } else { "reject-corrupt" };
+                let expect_list = if format == "tar" || format == "gz" {
+                    "tolerant"
+                } else {
+                    "reject-corrupt"
+                };
                 assert_eq!(list, expect_list, "{id}: truncated list spec");
             }
             _ => unreachable!(),
@@ -766,15 +943,36 @@ fn external_fixture_manifest_is_consistent() {
     assert_eq!(kind_counts.get("encrypted"), Some(&EXPECTED_ENCRYPTED));
     assert_eq!(kind_counts.get("truncated"), Some(&EXPECTED_TRUNCATED));
     for producer in ["bandizip", "7zip", "tuckvyn"] {
-        assert_eq!(plain_counts.get(producer), Some(&6), "plain fixtures for {producer}");
+        assert_eq!(
+            plain_counts.get(producer),
+            Some(&6),
+            "plain fixtures for {producer}"
+        );
     }
     assert_eq!(encrypted_producers.len(), 3, "encrypted producers");
     for producer in ["bandizip", "7zip", "tuckvyn"] {
-        assert!(encrypted_producers.contains(producer), "encrypted fixtures for {producer}");
+        assert!(
+            encrypted_producers.contains(producer),
+            "encrypted fixtures for {producer}"
+        );
     }
-    for format in ["7z AES-256", "ZIP AES-256", "ZIP ZipCrypto"] {
-        assert!(encrypted_formats.contains(format), "encrypted fixture format {format}");
+    for format in [
+        "7z AES-256",
+        "7z-lzma2 AES-256",
+        "7z-lzma2 AES-256 + header",
+        "7z AES-256 (Unicode)",
+        "7z-lzma2 AES-256 (Unicode)",
+        "7z-lzma2 AES-256 + header (Unicode)",
+        "7z AES-256 (Store)",
+        "ZIP AES-256",
+        "ZIP ZipCrypto",
+    ] {
+        assert!(
+            encrypted_formats.contains(format),
+            "encrypted fixture format {format}"
+        );
     }
+    assert_eq!(encrypted_formats.len(), 9, "distinct encrypted formats");
 }
 
 // ---------------------------------------------------------------------------
@@ -786,7 +984,10 @@ fn external_fixture_manifest_is_consistent() {
 fn external_fixture_matrix_matches_documented_behaviour() {
     let manifest = load_manifest();
     let default_password = str_field(&manifest, "password").to_string();
-    let archives = manifest.get("archives").and_then(Value::as_array).expect("archives");
+    let archives = manifest
+        .get("archives")
+        .and_then(Value::as_array)
+        .expect("archives");
     let mut errors = Vec::new();
     for a in archives {
         let id = str_field(a, "id").to_string();

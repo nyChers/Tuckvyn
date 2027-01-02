@@ -238,9 +238,9 @@ impl ArchiveView {
 
 /// Does the file name look like something an archive reader should try?
 pub fn looks_like_archive(path: &Path) -> bool {
-    const SUFFIXES: [&str; 15] = [
+    const SUFFIXES: [&str; 16] = [
         ".zip", ".zipx", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".tbz", ".tbz2", ".xz",
-        ".txz", ".zst", ".zstd", ".tzst",
+        ".txz", ".zst", ".zstd", ".tzst", ".lz4",
     ];
     let Some(name) = path
         .file_name()
@@ -266,6 +266,7 @@ pub fn format_label(format: FormatId) -> &'static str {
         FormatId::TarBz2 => "TAR.BZ2",
         FormatId::TarXz => "TAR.XZ",
         FormatId::TarZst => "TAR.ZST",
+        FormatId::Lz4 => "LZ4（单文件）",
     }
 }
 
@@ -293,7 +294,7 @@ pub fn save_filter_extensions(format: FormatId) -> &'static [&'static str] {
 /// Extensions accepted by the open-archive dialog filter.
 pub const OPEN_ARCHIVE_EXTENSIONS: &[&str] = &[
     "zip", "zipx", "7z", "tar", "gz", "tgz", "bz2", "tbz", "tbz2", "xz", "txz", "zst", "zstd",
-    "tzst", "rar",
+    "tzst", "lz4", "rar",
 ];
 
 /// Convert the masked password field into a request secret.
@@ -596,6 +597,7 @@ mod tests {
     fn archive_detection_by_extension() {
         for name in [
             "a.zip", "a.ZIP", "a.tar.gz", "a.tgz", "a.7z", "a.tar", "a.tbz2", "a.tzst", "a.rar",
+            "a.lz4", "a.LZ4",
         ] {
             assert!(looks_like_archive(Path::new(name)), "{name}");
         }
@@ -608,11 +610,13 @@ mod tests {
     fn format_helpers() {
         assert_eq!(format_label(FormatId::Zip), "ZIP");
         assert_eq!(format_label(FormatId::TarGz), "TAR.GZ");
+        assert_eq!(format_label(FormatId::Lz4), "LZ4（单文件）");
         assert_eq!(suggested_file_name(FormatId::Zip), "archive.zip");
         assert_eq!(suggested_file_name(FormatId::TarGz), "archive.tar.gz");
         assert_eq!(suggested_file_name(FormatId::SevenZ), "archive.7z");
         assert_eq!(save_filter_extensions(FormatId::TarGz), &["tar.gz", "tgz"]);
         assert!(OPEN_ARCHIVE_EXTENSIONS.contains(&"zip"));
+        assert!(OPEN_ARCHIVE_EXTENSIONS.contains(&"lz4"));
         assert!(
             LEVEL_OPTIONS
                 .iter()

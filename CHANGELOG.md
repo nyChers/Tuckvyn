@@ -24,11 +24,11 @@ v0.3 beta：体验基线——智能解压、名称编码检测与手动覆盖�
 
 ### Verified
 
-- 双变体 `cargo test --workspace --locked`（rust 加 `--no-default-features --features mode-rust --target-dir target/rust-variant`）：验收基线（dev b33c647）各 **519 passed / 0 failed / 1 ignored**；修复 D-v03-1 后 Lead 在合并结果上复跑，结果见本节末注。
+- 双变体 `cargo test --workspace --locked`（rust 加 `--no-default-features --features mode-rust --target-dir target/rust-variant`）：验收基线（dev b33c647）各 **519 passed / 0 failed / 1 ignored**；修复 D-v03-1 后 Lead 在合并结果（dev 34b2129）上复跑，各 78 targets、**522 passed / 0 failed / 1 ignored**。
 - `scripts/interop-acceptance.ps1 -Mode all`：hp 与 rust 各 **68 passed / 0 failed / 1 ignored / 9 skip-reasons**、CLI 冒烟 32/32、overall PASS（dev b33c647）。
 - 新增功能端到端脚本（`target/v03/e2e/run-e2e.ps1`）：双变体各 **80/80 PASS**；LZ4 外部读取冒烟各 **51 PASS / 0 FAIL / 1 SKIP**。
-- 外部互操作矩阵（185 行，7-Zip 26.07 + Bandizip 7.36 + lz4 1.10.0 + bsdtar）：验收时 **183 PASS / 2 FAIL**（D-v03-1）；修复后复跑见 §7 注。
-- `cargo clippy --workspace --locked --all-targets`：双变体 exit 0；`cargo fmt --all -- --check` 在纯净检出 exit 0；D-v03-4（命令层 `--encoding` 非法值以 `E_USAGE`/exit 1 退出，clap 解析错误 exit 2）与 D-v03-5（`create -o` 不自动创建父目录，报 `E_IO`）登记为行为约定。
+- 外部互操作矩阵（185 行，7-Zip 26.07 + Bandizip 7.36 + lz4 1.10.0 + bsdtar）：验收时 **183 PASS / 2 FAIL**（D-v03-1）；修复后 Lead 复跑 hp 与 rust 各 **185 PASS / 0 FAIL / 0 SKIP**，两变体 CLI 自报 `0.3.0-beta.1`。
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`：双变体 exit 0；`cargo fmt --all -- --check` exit 0；D-v03-4（命令层 `--encoding` 非法值以 `E_USAGE`/exit 1 退出，clap 解析错误 exit 2）与 D-v03-5（`create -o` 不自动创建父目录，报 `E_IO`）登记为行为约定。
 
 ### Known limitations
 

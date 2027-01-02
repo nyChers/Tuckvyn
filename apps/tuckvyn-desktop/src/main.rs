@@ -3,7 +3,13 @@
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod api;
 mod app;
+mod browse;
+mod browse_page;
+mod browse_worker;
+mod plugins;
+mod plugins_page;
 mod prefs;
 mod util;
 mod worker;

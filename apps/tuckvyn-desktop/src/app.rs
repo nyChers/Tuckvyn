@@ -22,6 +22,8 @@ use tuckvyn_core::{
     ArchiveError, CompressionLevel, FormatCapabilities, FormatId, Method, MethodChoice,
 };
 
+use crate::browse_page::BrowsePage;
+use crate::plugins_page::PluginsPage;
 use crate::prefs::{Prefs, ThemeMode};
 use crate::util::{
     ArchiveView, LEVEL_OPTIONS, OPEN_ARCHIVE_EXTENSIONS, codec_mode_label, create_result_text,
@@ -141,6 +143,26 @@ struct AboutInfo {
     formats: Vec<String>,
 }
 
+/// Top-level page shown in the main window.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Page {
+    Manager,
+    Browse,
+    Plugins,
+}
+
+impl Page {
+    const ALL: [Page; 3] = [Page::Manager, Page::Browse, Page::Plugins];
+
+    fn label(self) -> &'static str {
+        match self {
+            Page::Manager => "压缩管理",
+            Page::Browse => "归档浏览",
+            Page::Plugins => "插件",
+        }
+    }
+}
+
 /// Application state of the single main window.
 pub struct DesktopApp {
     prefs: Prefs,
@@ -148,6 +170,9 @@ pub struct DesktopApp {
     rx: Receiver<JobEvent>,
     formats: Vec<(FormatId, FormatCapabilities)>,
     about: AboutInfo,
+    page: Page,
+    browse_page: BrowsePage,
+    plugins_page: PluginsPage,
 
     // Runtime state
     archive: Option<ArchiveView>,
@@ -204,6 +229,9 @@ impl DesktopApp {
             rx,
             formats,
             about,
+            page: Page::Manager,
+            browse_page: BrowsePage::new(),
+            plugins_page: PluginsPage::new(),
             archive: None,
             selected: None,
             job: None,
@@ -618,6 +646,14 @@ impl DesktopApp {
         if dropped.is_empty() {
             return;
         }
+        if self.page == Page::Browse {
+            // The browse page takes any dropped path and reports unreadable
+            // archives through its own error bar.
+            if let Some(path) = dropped.into_iter().next() {
+                self.browse_page.open(path, waker);
+            }
+            return;
+        }
         if self.busy() {
             self.busy_toast();
             return;
@@ -974,6 +1010,8 @@ impl App for DesktopApp {
         // Runs when a Waker wakes the app (the worker calls it after every
         // message), so this is where background results become UI state.
         self.drain_events();
+        self.browse_page.drain();
+        self.plugins_page.drain();
         if app.windows().is_empty() {
             app.quit();
         }
@@ -983,6 +1021,8 @@ impl App for DesktopApp {
         // Safety net: also pick up messages if a wake-up was coalesced with a
         // repaint that arrived before `update()`.
         self.drain_events();
+        self.browse_page.drain();
+        self.plugins_page.drain();
         let requests: Vec<UiRequest> = std::mem::take(&mut self.pending_ui);
         for request in requests {
             apply_ui_request(ui, request);
@@ -1026,6 +1066,25 @@ impl App for DesktopApp {
                     }
                 });
 
+            // Page tabs.
+            ui.container(Style::row().w_fill().gap(8.0).items_center())
+                .children(|ui| {
+                    for page in Page::ALL {
+                        let active = self.page == page;
+                        let button = ui.button(page.label());
+                        let button = if active { button.primary() } else { button };
+                        if button.clicked() && !active {
+                            self.page = page;
+                        }
+                    }
+                });
+
+            if self.page == Page::Browse {
+                self.browse_page.ui(ui, &self.prefs.extract_dir());
+            } else if self.page == Page::Plugins {
+                self.plugins_page.ui(ui);
+            } else {
+            // ---------- manager page ----------
             // Toolbar.
             ui.container(Style::row().w_fill().gap(8.0).items_center())
                 .children(|ui| {
@@ -1177,7 +1236,11 @@ impl App for DesktopApp {
 
             // Status line.
             ui.text(&self.status).text_sm().muted();
+            }
         });
+
+        // Page-specific dialogs (browse password prompt).
+        self.browse_page.dialogs(ui, &self.prefs.extract_dir());
 
         // ---------- dialogs ----------
         // Each dialog closure runs only while the dialog is open (or fading).
@@ -2249,5 +2312,225 @@ mod tests {
         // startup must not panic the window open path.
         let service = ArchiveService::new();
         let _formats = formats_or_fallback(&service);
+    }
+
+    // ---------- headless rendering smoke test ----------
+
+    /// Minimal PNG writer (8-bit RGB, stored deflate blocks): the desktop shell
+    /// has no image encoder dependency, so the smoke test writes its own PNG.
+    fn write_png(path: &Path, width: usize, height: usize, rgb: &[u8]) {
+        fn crc32(data: &[u8]) -> u32 {
+            let mut crc = 0xffff_ffffu32;
+            for &byte in data {
+                crc ^= byte as u32;
+                for _ in 0..8 {
+                    crc = if crc & 1 != 0 {
+                        (crc >> 1) ^ 0xedb8_8320
+                    } else {
+                        crc >> 1
+                    };
+                }
+            }
+            !crc
+        }
+        fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+            out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            let start = out.len();
+            out.extend_from_slice(kind);
+            out.extend_from_slice(data);
+            let crc = crc32(&out[start..]);
+            out.extend_from_slice(&crc.to_be_bytes());
+        }
+        assert_eq!(rgb.len(), width * height * 3, "RGB buffer size mismatch");
+        let mut out = Vec::new();
+        out.extend_from_slice(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]);
+        let mut ihdr = Vec::new();
+        ihdr.extend_from_slice(&(width as u32).to_be_bytes());
+        ihdr.extend_from_slice(&(height as u32).to_be_bytes());
+        ihdr.extend_from_slice(&[8, 2, 0, 0, 0]); // 8-bit, truecolour RGB
+        chunk(&mut out, b"IHDR", &ihdr);
+        // Raw scanlines: filter byte 0 followed by RGB triplets.
+        let mut raw = Vec::with_capacity(height * (1 + width * 3));
+        for y in 0..height {
+            raw.push(0);
+            raw.extend_from_slice(&rgb[y * width * 3..(y + 1) * width * 3]);
+        }
+        // zlib stream with stored (uncompressed) deflate blocks.
+        let mut z = Vec::with_capacity(raw.len() + raw.len() / 65535 * 5 + 16);
+        z.extend_from_slice(&[0x78, 0x01]);
+        let mut offset = 0;
+        while offset < raw.len() {
+            let len = (raw.len() - offset).min(65535);
+            let last = offset + len == raw.len();
+            z.push(if last { 1 } else { 0 });
+            z.extend_from_slice(&(len as u16).to_le_bytes());
+            z.extend_from_slice(&(!(len as u16)).to_le_bytes());
+            z.extend_from_slice(&raw[offset..offset + len]);
+            offset += len;
+        }
+        let (mut a, mut b) = (1u32, 0u32);
+        for &byte in &raw {
+            a = (a + byte as u32) % 65521;
+            b = (b + a) % 65521;
+        }
+        z.extend_from_slice(&((b << 16) | a).to_be_bytes());
+        chunk(&mut out, b"IDAT", &z);
+        chunk(&mut out, b"IEND", &[]);
+        std::fs::write(path, out).expect("write smoke screenshot");
+    }
+
+    /// Convert a CPUI snapshot (0xAARRGGBB pixels) into an RGB PNG file.
+    fn snapshot_to_png(path: &Path, snapshot: &cpui::Snapshot) {
+        let (width, height) = (snapshot.width as usize, snapshot.height as usize);
+        let mut rgb = Vec::with_capacity(width * height * 3);
+        for &pixel in &snapshot.pixels {
+            rgb.push(((pixel >> 16) & 0xff) as u8);
+            rgb.push(((pixel >> 8) & 0xff) as u8);
+            rgb.push((pixel & 0xff) as u8);
+        }
+        write_png(path, width, height, &rgb);
+    }
+
+    /// Pump real CPUI frames until `ready` holds (or the frame budget runs out).
+    fn pump_until(
+        ctx: &mut cpui::Context,
+        target: &mut cpui::Offscreen,
+        app: &mut DesktopApp,
+        mut ready: impl FnMut(&DesktopApp) -> bool,
+    ) {
+        for _ in 0..300 {
+            ctx.frame(target, app);
+            if ready(app) {
+                // A couple of extra frames so the settled state is painted.
+                for _ in 0..3 {
+                    ctx.frame(target, app);
+                }
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("headless UI did not reach the expected state within the frame budget");
+    }
+
+    /// Renders the real browse and plugin pages without a window and writes
+    /// PNG screenshots under `target/desktop-smoke/` for visual inspection.
+    #[test]
+    fn headless_smoke_renders_browse_and_plugins_pages() {
+        let dir = temp_dir("smoke");
+        let src = dir.join("src");
+        std::fs::create_dir_all(src.join("docs")).expect("create smoke source tree");
+        std::fs::write(
+            src.join("docs").join("readme.txt"),
+            "Tuckvyn 归档浏览冒烟测试\n第二行：预览文本内容\nthird line: preview\n",
+        )
+        .expect("write readme");
+        std::fs::write(src.join("hello.txt"), "hello tuckvyn\n").expect("write hello");
+        std::fs::write(src.join("notes.txt"), "notes for the smoke archive\n").expect("write notes");
+        let archive = dir.join("smoke.zip");
+
+        // Build a real ZIP through the application service.
+        let service = ArchiveService::new();
+        let token = CancelToken::new();
+        let mut request = CreateRequest::new(
+            vec![src.join("docs"), src.join("hello.txt"), src.join("notes.txt")],
+            &archive,
+            FormatId::Zip,
+        );
+        request.method = MethodChoice::Auto;
+        request.level = CompressionLevel::Fast;
+        let mut progress = |_snapshot: &Progress| {};
+        service
+            .create_archive(&request, &token, &mut progress)
+            .expect("create smoke archive");
+        assert!(archive.is_file());
+
+        let out_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("target")
+            .join("desktop-smoke");
+        std::fs::create_dir_all(&out_dir).expect("create smoke output directory");
+
+        let mut ctx = cpui::Context::new(cpui::Theme::dark());
+        let mut target =
+            cpui::Offscreen::new(1280.0, 800.0, 1.0).expect("offscreen target with system fonts");
+
+        let mut app = DesktopApp::new();
+        app.page = Page::Browse;
+
+        // 1. Browse page: open the archive and wait for the root listing.
+        app.browse_page.open_internal(archive.clone());
+        pump_until(&mut ctx, &mut target, &mut app, |app| {
+            !app.browse_page.is_loading() && !app.browse_page.listed_entries().is_empty()
+        });
+        let root_png = out_dir.join("browse-root.png");
+        snapshot_to_png(&root_png, target.snapshot());
+
+        // 2. Preview a text entry. With the real archive API the ZIP lists a
+        //    `docs/` directory with `readme.txt`; the placeholder adapter in
+        //    `api.rs` exposes the file itself as one entry, so in that mode the
+        //    preview is exercised on a plain text file instead.
+        let real_listing = app
+            .browse_page
+            .listed_entries()
+            .iter()
+            .any(|entry| entry.is_dir && entry.path.contains("docs"));
+        if real_listing {
+            app.browse_page.request_list("docs");
+            pump_until(&mut ctx, &mut target, &mut app, |app| {
+                !app.browse_page.is_loading()
+                    && app
+                        .browse_page
+                        .listed_entries()
+                        .iter()
+                        .any(|entry| entry.path.ends_with("readme.txt"))
+            });
+            app.browse_page.request_preview("docs/readme.txt");
+        } else {
+            let text_archive = dir.join("preview.txt");
+            std::fs::write(
+                &text_archive,
+                "Tuckvyn 归档浏览冒烟测试\n第二行：预览文本内容\nthird line: preview\n",
+            )
+            .expect("write preview text");
+            app.browse_page.open_internal(text_archive);
+            pump_until(&mut ctx, &mut target, &mut app, |app| {
+                !app.browse_page.is_loading() && !app.browse_page.listed_entries().is_empty()
+            });
+            app.browse_page.request_preview("preview.txt");
+        }
+        pump_until(&mut ctx, &mut target, &mut app, |app| {
+            !app.browse_page.is_preview_loading()
+        });
+        let preview_png = out_dir.join("browse-preview.png");
+        snapshot_to_png(&preview_png, target.snapshot());
+
+        // 3. Plugin page: refresh and wait for the list (placeholder backend).
+        app.page = Page::Plugins;
+        app.plugins_page.refresh();
+        pump_until(&mut ctx, &mut target, &mut app, |app| {
+            !app.plugins_page.is_loading() && app.plugins_page.listed().is_some()
+        });
+        let plugins_png = out_dir.join("plugins.png");
+        snapshot_to_png(&plugins_png, target.snapshot());
+
+        // 4. Sanity-check the written PNGs: signature, non-trivial size, and
+        //    more than one distinct colour (a blank frame would fail).
+        for png in [&root_png, &preview_png, &plugins_png] {
+            let bytes = std::fs::read(png).expect("read smoke screenshot");
+            assert_eq!(&bytes[..8], &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]);
+            assert!(bytes.len() > 50_000, "screenshot too small: {} bytes", bytes.len());
+        }
+        let snapshot = target.snapshot();
+        let distinct: std::collections::HashSet<u32> = snapshot.pixels.iter().copied().collect();
+        assert!(distinct.len() > 8, "rendered frame looks blank: {} colours", distinct.len());
+        println!(
+            "smoke screenshots: {} | {} | {}",
+            root_png.display(),
+            preview_png.display(),
+            plugins_png.display()
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

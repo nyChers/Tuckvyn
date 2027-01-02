@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 
 use cpui::{Align, Edges, FileDialog, FileDialogOutcome, Style, TableColumn, Ui, Waker};
 use tuckvyn_app::CancelToken;
+use tuckvyn_core::{EncodingSummary, NameEncoding};
 
 #[cfg(test)]
 use crate::api;
@@ -36,6 +37,47 @@ use crate::worker::Notify;
 const DLG_BROWSE_PASSWORD: &str = "tuckvyn.browse.password";
 /// File-dialog key for "打开归档…" on the browse page.
 const FD_BROWSE_OPEN: &str = "tuckvyn.fd.browse.open";
+/// Manual name-encoding choices offered by the browser header (`auto` keeps
+/// automatic detection). Switching only recomputes display names; the archive
+/// bytes are never touched.
+const ENCODING_OPTIONS: [(&str, &str); 8] = [
+    ("auto", "自动检测"),
+    ("utf-8", "UTF-8"),
+    ("cp437", "CP437"),
+    ("gbk", "GBK"),
+    ("gb18030", "GB18030"),
+    ("big5", "Big5"),
+    ("shift_jis", "Shift_JIS"),
+    ("euc-kr", "EUC-KR"),
+];
+
+/// Human-readable encoding line: `编码: <name>（<source>）`.
+fn encoding_text(summary: Option<EncodingSummary>) -> String {
+    let Some(summary) = summary else {
+        return "编码: 未知".to_string();
+    };
+    let source = match summary.source.label() {
+        "flag" => "标志".to_string(),
+        "utf8" => "UTF-8".to_string(),
+        "automatic" => match summary.confidence() {
+            Some(confidence) => format!("自动 {confidence}%"),
+            None => "自动".to_string(),
+        },
+        "manual" => "手动".to_string(),
+        "fallback" => "默认".to_string(),
+        other => other.to_string(),
+    };
+    format!("编码: {}（{}）", summary.encoding.name(), source)
+}
+
+/// Label of one [`ENCODING_OPTIONS`] choice.
+fn encoding_choice_label(choice: &str) -> &'static str {
+    ENCODING_OPTIONS
+        .iter()
+        .find(|(value, _)| *value == choice)
+        .map(|(_, label)| *label)
+        .unwrap_or("自动检测")
+}
 
 /// What the preview area currently shows.
 enum PreviewState {
@@ -69,6 +111,7 @@ enum Action {
     Preview(String),
     ClearPreview,
     Sort(SortKey),
+    Encoding(&'static str),
     Extract { whole: bool },
     CancelExtract,
     SubmitPassword,
@@ -90,6 +133,10 @@ pub struct BrowsePage {
     archive_path: Option<PathBuf>,
     archive_name: String,
     format_text: String,
+    /// Archive-level name encoding summary shown in the header.
+    encoding_text: String,
+    /// Encoding select value (`auto` or a `NameEncoding::from_label` label).
+    encoding_choice: &'static str,
     entry_count: usize,
     opening: bool,
     pending_open_path: Option<PathBuf>,
@@ -132,6 +179,8 @@ impl BrowsePage {
             archive_path: None,
             archive_name: String::new(),
             format_text: String::new(),
+            encoding_text: String::new(),
+            encoding_choice: "auto",
             entry_count: 0,
             opening: false,
             pending_open_path: None,
@@ -182,6 +231,8 @@ impl BrowsePage {
         self.archive_path = Some(path.clone());
         self.archive_name = file_name_of(&path);
         self.format_text.clear();
+        self.encoding_text.clear();
+        self.encoding_choice = "auto";
         self.entry_count = 0;
         self.nav = BrowserNav::new();
         self.preview = PreviewState::None;
@@ -195,7 +246,7 @@ impl BrowsePage {
         self.status = format!("正在打开 {}…", self.archive_name);
         let (tx, rx) = mpsc::channel();
         self.open_rx = Some(rx);
-        spawn_open(self.session_id, path, None, tx, self.notify());
+        spawn_open(self.session_id, path, None, None, tx, self.notify());
     }
 
     /// True while an open or directory listing request is still in flight.
@@ -246,6 +297,7 @@ impl BrowsePage {
                 self.archive_name = file_name_of(&result.path);
                 self.archive_path = Some(result.path);
                 self.format_text = format_label(session.format()).to_string();
+                self.encoding_text = encoding_text(session.encoding());
                 self.entry_count = session.entries().len();
                 self.session = Some(Arc::new(Mutex::new(session)));
                 self.nav = BrowserNav::new();
@@ -284,7 +336,15 @@ impl BrowsePage {
         self.status = "正在验证密码…".to_string();
         let (tx, rx) = mpsc::channel();
         self.open_rx = Some(rx);
-        spawn_open(self.session_id, path, Some(password), tx, self.notify());
+        let name_encoding = self.pending_encoding();
+        spawn_open(
+            self.session_id,
+            path,
+            Some(password),
+            name_encoding,
+            tx,
+            self.notify(),
+        );
     }
 
     fn cancel_password(&mut self) {
@@ -295,6 +355,60 @@ impl BrowsePage {
         self.session_id = self.session_id.wrapping_add(1).max(1);
         self.open_rx = None;
         self.status = "已取消输入密码。".to_string();
+    }
+
+    /// Manual encoding currently selected in the header (`None` = automatic).
+    fn pending_encoding(&self) -> Option<NameEncoding> {
+        if self.encoding_choice == "auto" {
+            None
+        } else {
+            NameEncoding::from_label(self.encoding_choice)
+        }
+    }
+
+    /// Reopen the current archive with another name encoding. Only the
+    /// display names change; the archive bytes are never modified. Encrypted
+    /// archives prompt for a password again, keeping the chosen encoding.
+    fn reopen_with_encoding(&mut self, choice: &'static str) {
+        let Some(path) = self.archive_path.clone() else {
+            return;
+        };
+        let name_encoding = if choice == "auto" {
+            None
+        } else {
+            match NameEncoding::from_label(choice) {
+                Some(encoding) => Some(encoding),
+                None => return,
+            }
+        };
+        self.encoding_choice = choice;
+        self.session_id = self.session_id.wrapping_add(1).max(1);
+        if let Some(token) = self.extract_cancel.take() {
+            token.cancel();
+        }
+        self.extract_rx = None;
+        self.list_rx = None;
+        self.preview_rx = None;
+        self.pending_list = None;
+        self.pending_preview = None;
+        self.preview = PreviewState::None;
+        self.extract = None;
+        self.opening = true;
+        self.pending_open_path = Some(path.clone());
+        self.password.open(self.archive_name.clone());
+        self.password.visible = false;
+        self.error = None;
+        self.status = format!("正在以 {} 重新读取归档…", encoding_choice_label(choice));
+        let (tx, rx) = mpsc::channel();
+        self.open_rx = Some(rx);
+        spawn_open(
+            self.session_id,
+            path,
+            None,
+            name_encoding,
+            tx,
+            self.notify(),
+        );
     }
 
     pub(crate) fn request_list(&mut self, dir: &str) {
@@ -527,6 +641,11 @@ impl BrowsePage {
                 self.sort_key = key;
                 self.nav.resort(key);
             }
+            Action::Encoding(choice) => {
+                if choice != self.encoding_choice {
+                    self.reopen_with_encoding(choice);
+                }
+            }
             Action::Extract { whole } => self.start_extract(whole, base_dir),
             Action::CancelExtract => self.cancel_extract(),
             Action::SubmitPassword => match self.password.submit() {
@@ -647,13 +766,25 @@ impl BrowsePage {
                     });
                 }
             } else {
-                // Info line.
-                ui.text(format!(
-                    "{} · {} · {} 个条目",
-                    self.archive_name, self.format_text, self.entry_count
-                ))
-                .text_sm()
-                .muted();
+                // Info line with the name encoding and a manual override.
+                ui.container(Style::row().w_fill().gap(8.0).items_center())
+                    .children(|ui| {
+                        ui.text(format!(
+                            "{} · {} · {} 个条目 · {}",
+                            self.archive_name,
+                            self.format_text,
+                            self.entry_count,
+                            self.encoding_text
+                        ))
+                        .text_sm()
+                        .muted();
+                        ui.spacer();
+                        ui.text("编码").text_sm().muted();
+                        let mut encoding_choice = self.encoding_choice;
+                        if ui.select(&mut encoding_choice, &ENCODING_OPTIONS).changed() {
+                            actions.push(Action::Encoding(encoding_choice));
+                        }
+                    });
 
                 // Breadcrumb + up + sort.
                 let crumbs = self.nav.breadcrumbs();
@@ -1269,9 +1400,134 @@ mod tests {
         page.apply_open(OpenResult {
             session_id: 6,
             path: archive.clone(),
-            result: api::browse_open(&archive, None),
+            result: api::browse_open_with_encoding(&archive, None, None),
         });
         assert!(page.session.is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn encoding_fixture(relative: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/encoding")
+            .join(relative)
+    }
+
+    fn wait_listed(page: &mut BrowsePage, expected: &str) -> bool {
+        wait_until(page, Duration::from_secs(10), |page| {
+            page.session.is_some()
+                && !page.opening
+                && page.pending_list.is_none()
+                && page
+                    .listed_entries()
+                    .iter()
+                    .any(|entry| entry.path == expected)
+        })
+    }
+
+    #[test]
+    fn encoding_text_names_the_encoding_and_its_source() {
+        use tuckvyn_core::NameEncodingSource;
+
+        assert_eq!(encoding_text(None), "编码: 未知");
+        assert_eq!(
+            encoding_text(Some(EncodingSummary::new(
+                NameEncoding::Utf8,
+                NameEncodingSource::FlagUtf8
+            ))),
+            "编码: UTF-8（标志）"
+        );
+        assert_eq!(
+            encoding_text(Some(EncodingSummary::new(
+                NameEncoding::Utf8,
+                NameEncodingSource::ValidUtf8
+            ))),
+            "编码: UTF-8（UTF-8）"
+        );
+        assert_eq!(
+            encoding_text(Some(EncodingSummary::new(
+                NameEncoding::Gbk,
+                NameEncodingSource::Auto { confidence: 95 }
+            ))),
+            "编码: GBK（自动 95%）"
+        );
+        assert_eq!(
+            encoding_text(Some(EncodingSummary::new(
+                NameEncoding::Gbk,
+                NameEncodingSource::Manual
+            ))),
+            "编码: GBK（手动）"
+        );
+        assert_eq!(
+            encoding_text(Some(EncodingSummary::new(
+                NameEncoding::Cp437,
+                NameEncodingSource::FallbackCp437
+            ))),
+            "编码: CP437（默认）"
+        );
+
+        assert_eq!(encoding_choice_label("auto"), "自动检测");
+        assert_eq!(encoding_choice_label("gbk"), "GBK");
+        assert_eq!(encoding_choice_label("gb18030"), "GB18030");
+        assert_eq!(encoding_choice_label("shift_jis"), "Shift_JIS");
+        assert_eq!(encoding_choice_label("missing"), "自动检测");
+        for (value, label) in ENCODING_OPTIONS {
+            if value == "auto" {
+                continue;
+            }
+            let parsed = NameEncoding::from_label(value)
+                .unwrap_or_else(|| panic!("encoding option {value} must parse ({label})"));
+            assert_eq!(parsed.name(), label);
+        }
+    }
+
+    #[test]
+    fn automatic_detection_is_shown_and_can_be_overridden_in_the_browse_page() {
+        let archive = encoding_fixture("zip/gbk_hard.zip");
+        let original_bytes = std::fs::read(&archive).expect("read fixture bytes");
+        let mut page = BrowsePage::new();
+        page.open_internal(archive.clone());
+
+        // A short legacy name cannot be detected with confidence; the
+        // CP437 fallback is shown and its mis-decoded name is visible.
+        assert!(wait_listed(&mut page, "╓╨.txt"));
+        assert_eq!(page.encoding_choice, "auto");
+        assert_eq!(page.encoding_text, "编码: CP437（默认）");
+        assert!(page.error.is_none());
+        assert_eq!(page.archive_name, "gbk_hard.zip");
+
+        // Manual override: only the display name changes.
+        page.apply_action(Action::Encoding("gbk"), Path::new(""));
+        assert_eq!(page.encoding_choice, "gbk");
+        assert!(page.opening);
+        assert!(page.status.contains("GBK"));
+        assert!(wait_listed(&mut page, "中.txt"));
+        assert_eq!(page.encoding_text, "编码: GBK（手动）");
+
+        // Switching back to automatic restores the detected fallback.
+        page.apply_action(Action::Encoding("auto"), Path::new(""));
+        assert_eq!(page.encoding_choice, "auto");
+        assert!(wait_listed(&mut page, "╓╨.txt"));
+        assert_eq!(page.encoding_text, "编码: CP437（默认）");
+
+        // Choosing the already active encoding does not reopen the archive.
+        let session_before = page.session_id;
+        page.apply_action(Action::Encoding("auto"), Path::new(""));
+        assert_eq!(page.session_id, session_before);
+
+        assert_eq!(
+            std::fs::read(&archive).expect("read fixture bytes again"),
+            original_bytes,
+            "encoding switches must never modify the archive"
+        );
+    }
+
+    #[test]
+    fn automatic_detection_reports_confidence_for_mixed_archives() {
+        let archive = encoding_fixture("zip/gbk_mixed.zip");
+        let mut page = BrowsePage::new();
+        page.open_internal(archive);
+        assert!(wait_listed(&mut page, "项目报告-2026年第一季度.docx"));
+        assert_eq!(page.encoding_text, "编码: GBK（自动 95%）");
+        assert_eq!(page.encoding_choice, "auto");
     }
 }

@@ -21,8 +21,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use tuckvyn_core::{
-    ArchPath, ArchiveError, ArchiveReader, EntryId, EntryKind, EntryMeta, FormatId, SecretBytes,
-    SecurityError,
+    ArchPath, ArchiveError, ArchiveReader, EncodingSummary, EntryId, EntryKind, EntryMeta,
+    FormatId, NameEncoding, SecretBytes, SecurityError,
 };
 use tuckvyn_security::{
     DEFAULT_MAX_DEPTH, EntryStatus, ExtractPolicy, ExtractProgress, ExtractSession, ExtractStats,
@@ -109,6 +109,10 @@ pub struct ArchiveSession {
     archive: PathBuf,
     format: FormatId,
     password: Option<SecretBytes>,
+    /// Manual name-encoding override the session was opened with.
+    name_encoding: Option<NameEncoding>,
+    /// Archive-level name-encoding summary of the decoded entries.
+    encoding: Option<EncodingSummary>,
     registry: Arc<FormatRegistry>,
     reader: Mutex<Box<dyn ArchiveReader>>,
     nodes: Vec<VfsNode>,
@@ -146,10 +150,26 @@ pub fn browse_open_with_secret(
     archive: &Path,
     password: Option<&SecretBytes>,
 ) -> tuckvyn_core::Result<ArchiveSession> {
+    browse_open_with_secret_and_encoding(archive, password, None)
+}
+
+/// [browse_open_with_secret] with an optional manual name-encoding override
+/// for entries that carry no encoding flag (`None` = automatic detection).
+pub fn browse_open_with_secret_and_encoding(
+    archive: &Path,
+    password: Option<&SecretBytes>,
+    name_encoding: Option<NameEncoding>,
+) -> tuckvyn_core::Result<ArchiveSession> {
     let registry = Arc::new(FormatRegistry::new());
     let codec = crate::service::codec_provider();
     let password = password.cloned();
-    let mut reader = engine::open_reader(&registry, archive, password.as_ref(), codec)?;
+    let mut reader = engine::open_reader_with_encoding(
+        &registry,
+        archive,
+        password.as_ref(),
+        codec,
+        name_encoding,
+    )?;
     let format = reader.format();
 
     let mut raws = Vec::new();
@@ -162,6 +182,7 @@ pub fn browse_open_with_secret(
         registry,
         format,
         password,
+        name_encoding,
         reader,
         raws,
     );
@@ -175,9 +196,11 @@ impl ArchiveSession {
         registry: Arc<FormatRegistry>,
         format: FormatId,
         password: Option<SecretBytes>,
+        name_encoding: Option<NameEncoding>,
         reader: Box<dyn ArchiveReader>,
         raws: Vec<EntryMeta>,
     ) -> Self {
+        let encoding = EncodingSummary::from_paths(raws.iter().map(|m| &m.path));
         let nodes = build_nodes(raws);
         let entries = nodes.iter().map(|n| n.entry.clone()).collect();
 
@@ -209,6 +232,8 @@ impl ArchiveSession {
             archive,
             format,
             password,
+            name_encoding,
+            encoding,
             registry,
             reader: Mutex::new(reader),
             nodes,
@@ -226,6 +251,17 @@ impl ArchiveSession {
     /// Detected archive format.
     pub fn format(&self) -> FormatId {
         self.format
+    }
+
+    /// Archive-level name-encoding summary of the decoded entries, or `None`
+    /// for an empty archive.
+    pub fn encoding(&self) -> Option<EncodingSummary> {
+        self.encoding
+    }
+
+    /// Manual name-encoding override the session was opened with, if any.
+    pub fn name_encoding(&self) -> Option<NameEncoding> {
+        self.name_encoding
     }
 
     /// True when at least one entry is encrypted.
@@ -413,7 +449,13 @@ impl ArchiveSession {
             conflict: ConflictPolicy::Fail,
             password: self.password.clone(),
         };
-        let outcome = engine::extract_archive(&self.registry, &request, cancel, progress)?;
+        let outcome = engine::extract_archive_with_encoding(
+            &self.registry,
+            &request,
+            self.name_encoding,
+            cancel,
+            progress,
+        )?;
         Ok(ExtractSummary {
             entries_written: outcome.entries_written,
             entries_failed: outcome.entries_failed,

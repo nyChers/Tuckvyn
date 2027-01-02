@@ -14,7 +14,7 @@ use std::thread;
 
 use cpui::Bitmap;
 use tuckvyn_app::{CancelToken, Phase, Progress};
-use tuckvyn_core::ArchiveError;
+use tuckvyn_core::{ArchiveError, NameEncoding};
 
 use crate::api::{self, ArchiveEntry, ArchiveSession, ExtractSummary};
 use crate::browse::{
@@ -49,16 +49,18 @@ pub struct OpenResult {
     pub result: Result<ArchiveSession, ArchiveError>,
 }
 
-/// Open `path` (optionally with a password) on a worker thread.
+/// Open `path` (optionally with a password and a manual name-encoding
+/// override) on a worker thread.
 pub fn spawn_open(
     session_id: u64,
     path: PathBuf,
     password: Option<String>,
+    name_encoding: Option<NameEncoding>,
     tx: Sender<OpenResult>,
     notify: Notify,
 ) {
     spawn("tuckvyn-browse-open", move || {
-        let result = api::browse_open(&path, password.as_deref());
+        let result = api::browse_open_with_encoding(&path, password.as_deref(), name_encoding);
         let _ = tx.send(OpenResult {
             session_id,
             path,

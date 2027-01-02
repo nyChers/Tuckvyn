@@ -15,7 +15,7 @@
 use std::path::Path;
 
 use tuckvyn_app::{CancelToken, Progress};
-use tuckvyn_core::{ArchiveError, FormatId};
+use tuckvyn_core::{ArchiveError, EncodingSummary, FormatId, NameEncoding, SecretBytes};
 
 pub use tuckvyn_app::{ArchiveEntry, ExtractProgress, ExtractSummary, MAX_READ_ENTRY_BYTES};
 pub use tuckvyn_app::{PluginError, PluginInfo, plugins, set_plugin_enabled};
@@ -40,6 +40,12 @@ impl ArchiveSession {
     /// Every entry in the archive (all directory levels).
     pub fn entries(&self) -> &[ArchiveEntry] {
         self.inner.entries()
+    }
+
+    /// Archive-level name encoding summary (encoding + source), when the
+    /// archive has entries.
+    pub fn encoding(&self) -> Option<EncodingSummary> {
+        self.inner.encoding()
     }
 
     /// List the direct children of `dir` (the root is `""`). Unknown or
@@ -83,11 +89,19 @@ impl ArchiveSession {
     }
 }
 
-/// Open an archive for browsing through the real `tuckvyn_app` browse API.
-/// `password` is only required for encrypted archives; a wrong password is
-/// reported as `ArchiveError::WrongPassword` at open time.
-pub fn browse_open(archive: &Path, password: Option<&str>) -> Result<ArchiveSession, ArchiveError> {
-    tuckvyn_app::browse_open(archive, password).map(|inner| ArchiveSession { inner })
+/// Open an archive for browsing with an optional manual name-encoding
+/// override (`None` keeps automatic detection). Only display names change;
+/// the archive itself is never modified.
+pub fn browse_open_with_encoding(
+    archive: &Path,
+    password: Option<&str>,
+    name_encoding: Option<NameEncoding>,
+) -> Result<ArchiveSession, ArchiveError> {
+    let password = password
+        .filter(|p| !p.is_empty())
+        .map(SecretBytes::from_password);
+    tuckvyn_app::browse_open_with_secret_and_encoding(archive, password.as_ref(), name_encoding)
+        .map(|inner| ArchiveSession { inner })
 }
 
 #[cfg(test)]
@@ -136,7 +150,7 @@ mod tests {
     fn browse_open_lists_reads_and_extracts_a_real_zip() {
         let dir = temp_dir("browse");
         let archive = make_zip(&dir, "sample.zip");
-        let session = browse_open(&archive, None).unwrap();
+        let session = browse_open_with_encoding(&archive, None, None).unwrap();
         assert_eq!(session.format(), FormatId::Zip);
         // docs (directory), docs/readme.txt and notes.txt.
         assert_eq!(session.entries().len(), 3);
@@ -180,7 +194,7 @@ mod tests {
         assert!(single_dest.join("notes.txt").is_file());
         assert!(seen >= 1);
 
-        assert!(browse_open(&dir.join("nope.zip"), None).is_err());
+        assert!(browse_open_with_encoding(&dir.join("nope.zip"), None, None).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

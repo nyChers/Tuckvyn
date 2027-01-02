@@ -29,8 +29,8 @@ use std::sync::{Arc, OnceLock};
 
 use tuckvyn_codec::{CodecCaps, CodecMode, CodecProvider};
 use tuckvyn_core::{
-    ArchiveError, CompressionLevel, CreateSpec, EntryId, EntryMeta, FormatCapabilities, FormatId,
-    MethodChoice, SecretBytes, WriteSummary,
+    ArchiveError, CompressionLevel, CreateSpec, EncodingSummary, EntryId, EntryMeta,
+    FormatCapabilities, FormatId, MethodChoice, NameEncoding, SecretBytes, WriteSummary,
 };
 
 use crate::registry::FormatRegistry;
@@ -152,6 +152,8 @@ pub struct ExtractOutcome {
     /// Entries rejected by the security policy before any write (unsafe
     /// names, links and special entries).
     pub entries_skipped: usize,
+    /// Archive-level name-encoding summary of the decoded entry names.
+    pub encoding: Option<EncodingSummary>,
 }
 
 /// Request to create an archive.
@@ -257,6 +259,8 @@ pub struct TestReport {
     pub skipped: usize,
     /// Number of entries with status `unsupported`.
     pub unsupported: usize,
+    /// Archive-level name-encoding summary of the decoded entry names.
+    pub encoding: Option<EncodingSummary>,
 }
 
 /// Result of a smart extraction (F-06): the chosen destination plus the outcome.
@@ -297,6 +301,17 @@ impl ArchiveService {
         crate::engine::list_archive(self.registry(), archive, password)
     }
 
+    /// List archive entries, optionally overriding the name encoding of
+    /// entries that carry no encoding flag (`None` = automatic detection).
+    pub fn list_archive_with_encoding(
+        &self,
+        archive: &Path,
+        password: Option<&SecretBytes>,
+        name_encoding: Option<NameEncoding>,
+    ) -> Result<Vec<EntryMeta>, ArchiveError> {
+        crate::engine::list_archive_with_encoding(self.registry(), archive, password, name_encoding)
+    }
+
     /// Extract entries with the security pipeline.
     pub fn extract_archive(
         &self,
@@ -320,6 +335,45 @@ impl ArchiveService {
         progress: &mut dyn FnMut(&Progress),
     ) -> Result<SmartExtractOutcome, ArchiveError> {
         crate::engine::extract_smart(self.registry(), request, base_dir, cancel, progress)
+    }
+
+    /// Extract with the smart destination rule (F-06), optionally overriding
+    /// the name encoding of entries that carry no encoding flag
+    /// (`None` = automatic detection).
+    pub fn extract_smart_with_encoding(
+        &self,
+        request: &ExtractRequest,
+        base_dir: &Path,
+        name_encoding: Option<NameEncoding>,
+        cancel: &CancelToken,
+        progress: &mut dyn FnMut(&Progress),
+    ) -> Result<SmartExtractOutcome, ArchiveError> {
+        crate::engine::extract_smart_with_encoding(
+            self.registry(),
+            request,
+            base_dir,
+            name_encoding,
+            cancel,
+            progress,
+        )
+    }
+
+    /// Extract entries, optionally overriding the name encoding of entries
+    /// that carry no encoding flag (`None` = automatic detection).
+    pub fn extract_archive_with_encoding(
+        &self,
+        request: &ExtractRequest,
+        name_encoding: Option<NameEncoding>,
+        cancel: &CancelToken,
+        progress: &mut dyn FnMut(&Progress),
+    ) -> Result<ExtractOutcome, ArchiveError> {
+        crate::engine::extract_archive_with_encoding(
+            self.registry(),
+            request,
+            name_encoding,
+            cancel,
+            progress,
+        )
     }
 
     /// Create an archive atomically.
@@ -356,6 +410,44 @@ impl ArchiveService {
             self.registry(),
             archive,
             password,
+            Some(cancel),
+            progress,
+        )
+    }
+
+    /// Verify archive integrity, optionally overriding the name encoding of
+    /// entries that carry no encoding flag (`None` = automatic detection).
+    pub fn test_archive_with_encoding(
+        &self,
+        archive: &Path,
+        password: Option<&SecretBytes>,
+        name_encoding: Option<NameEncoding>,
+        progress: &mut dyn FnMut(&Progress),
+    ) -> Result<TestReport, ArchiveError> {
+        crate::engine::test_archive_with_encoding(
+            self.registry(),
+            archive,
+            password,
+            name_encoding,
+            progress,
+        )
+    }
+
+    /// Verify archive integrity with both a name-encoding override and
+    /// cancellation, reporting one result per examined entry.
+    pub fn test_archive_with_encoding_and_cancel(
+        &self,
+        archive: &Path,
+        password: Option<&SecretBytes>,
+        name_encoding: Option<NameEncoding>,
+        cancel: &CancelToken,
+        progress: &mut dyn FnMut(&Progress),
+    ) -> Result<TestReport, ArchiveError> {
+        crate::engine::test_archive_with_encoding_and_cancel(
+            self.registry(),
+            archive,
+            password,
+            name_encoding,
             Some(cancel),
             progress,
         )

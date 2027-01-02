@@ -10,7 +10,7 @@ pub mod smart;
 
 pub use browse::{
     ArchiveEntry, ArchiveSession, ExtractSummary, MAX_READ_ENTRY_BYTES, browse_open,
-    browse_open_with_secret,
+    browse_open_with_secret, browse_open_with_secret_and_encoding,
 };
 pub use plugins::{
     PluginError, PluginInfo, PluginTestReport, plugins, set_plugin_enabled, test_plugin,

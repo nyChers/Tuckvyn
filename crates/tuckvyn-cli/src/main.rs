@@ -30,6 +30,7 @@ use tuckvyn_core::{
 };
 
 mod plugins;
+mod report;
 
 use plugins::PluginsArgs;
 
@@ -196,6 +197,12 @@ pub struct ExtractArgs {
     /// repeated
     #[arg(long = "only", value_name = "ID")]
     pub only: Vec<u64>,
+    /// Smart destination: entries that all live under one shared top-level
+    /// directory are extracted straight into the target directory (no
+    /// duplicated `X/X/` level); anything else goes into
+    /// `<target>/<archive name without extension>/`
+    #[arg(long)]
+    pub smart: bool,
     #[command(flatten)]
     pub password: PasswordArgs,
     /// Print the result as JSON
@@ -212,6 +219,12 @@ pub struct TestArgs {
     /// Print the report as JSON
     #[arg(long)]
     pub json: bool,
+    /// Also write the full report as JSON to FILE
+    #[arg(long = "report-json", value_name = "FILE")]
+    pub report_json: Option<PathBuf>,
+    /// Also write the human-readable report to FILE
+    #[arg(long = "report-txt", value_name = "FILE")]
+    pub report_txt: Option<PathBuf>,
 }
 
 #[derive(Args, Debug)]
@@ -886,26 +899,49 @@ fn run_extract(
     input: &mut dyn BufRead,
 ) -> Result<u8, CliFailure> {
     let as_json = args.json;
+    let smart = args.smart;
+    // `-C/--into` is the target directory. Without `--smart` it is the exact
+    // destination (pre-v0.3 behaviour); with `--smart` it is the base
+    // directory the smart plan resolves the final destination from.
+    let base_dir = args.into.clone();
     let password = resolve_password(&args.password, env_password, input)?;
     let request = build_extract_request(&args, password)?;
     let service = ArchiveService::new();
     let cancel = CancelToken::new();
     let mut printer = PhasePrinter::new();
-    let outcome = service
-        .extract_archive(&request, &cancel, &mut |p| printer.on(p))
-        .map_err(|e| CliFailure::from_archive(&e))?;
+    let (destination, outcome, plan) = if smart {
+        let result = service
+            .extract_smart(&request, &base_dir, &cancel, &mut |p| printer.on(p))
+            .map_err(|e| CliFailure::from_archive(&e))?;
+        (result.destination, result.outcome, Some(result.plan))
+    } else {
+        let outcome = service
+            .extract_archive(&request, &cancel, &mut |p| printer.on(p))
+            .map_err(|e| CliFailure::from_archive(&e))?;
+        (request.destination.clone(), outcome, None)
+    };
     let partial = outcome.entries_failed > 0 || outcome.entries_skipped > 0;
     if as_json {
-        println!(
-            "{}",
-            json!({
-                "entries_written": outcome.entries_written,
-                "entries_failed": outcome.entries_failed,
-                "entries_skipped": outcome.entries_skipped,
-                "bytes_written": outcome.bytes_written,
-                "warnings": outcome.warnings,
-            })
-        );
+        let mut value = json!({
+            "entries_written": outcome.entries_written,
+            "entries_failed": outcome.entries_failed,
+            "entries_skipped": outcome.entries_skipped,
+            "bytes_written": outcome.bytes_written,
+            "warnings": outcome.warnings,
+        });
+        if let (Some(plan), Some(object)) = (&plan, value.as_object_mut()) {
+            object.insert("smart".to_string(), json!(true));
+            object.insert(
+                "destination".to_string(),
+                json!(destination.display().to_string()),
+            );
+            object.insert("reason".to_string(), json!(plan.reason.as_str()));
+            object.insert(
+                "top_level_dir".to_string(),
+                json!(plan.top_level_dir.clone()),
+            );
+        }
+        println!("{value}");
     } else {
         for warning in &outcome.warnings {
             eprintln!("warning: {warning}");
@@ -914,8 +950,18 @@ fn run_extract(
             "extracted {} entries ({} bytes) to {}",
             outcome.entries_written,
             outcome.bytes_written,
-            request.destination.display()
+            destination.display()
         );
+        if let Some(plan) = &plan {
+            match &plan.top_level_dir {
+                Some(top) => eprintln!(
+                    "smart extract: kept top-level directory '{}' ({})",
+                    printable(top),
+                    plan.reason.as_str()
+                ),
+                None => eprintln!("smart extract: {}", plan.reason.as_str()),
+            }
+        }
         if partial {
             eprintln!(
                 "{} entries skipped, {} entries failed",
@@ -933,50 +979,27 @@ fn run_test(
 ) -> Result<u8, CliFailure> {
     let password = resolve_password(&args.password, env_password, input)?;
     let service = ArchiveService::new();
+    let cancel = CancelToken::new();
     let mut printer = PhasePrinter::new();
     let report = service
-        .test_archive(&args.archive, password.as_ref(), &mut |p| printer.on(p))
+        .test_archive_with_cancel(&args.archive, password.as_ref(), &cancel, &mut |p| {
+            printer.on(p)
+        })
         .map_err(|e| CliFailure::from_archive(&e))?;
+    // Export files are written only when explicitly requested; verifying an
+    // archive never writes anywhere else.
+    if let Some(path) = &args.report_json {
+        let body = format!("{}\n", report::report_json(&report));
+        fs::write(path, body).map_err(|e| CliFailure::io("write report json", e))?;
+    }
+    if let Some(path) = &args.report_txt {
+        fs::write(path, report::report_text(&args.archive, &report))
+            .map_err(|e| CliFailure::io("write report text", e))?;
+    }
     if args.json {
-        let failures: Vec<Value> = report
-            .failures
-            .iter()
-            .map(|f| {
-                json!({
-                    "name": f.name,
-                    "code": f.code,
-                    "message": f.message,
-                })
-            })
-            .collect();
-        println!(
-            "{}",
-            json!({
-                "ok": report.ok,
-                "entries_tested": report.entries_tested,
-                "bytes_verified": report.bytes_verified,
-                "failures": failures,
-                "warnings": report.warnings,
-            })
-        );
+        println!("{}", report::report_json(&report));
     } else {
-        for warning in &report.warnings {
-            eprintln!("warning: {warning}");
-        }
-        for failure in &report.failures {
-            eprintln!(
-                "failure: {} [{}]: {}",
-                printable(&failure.name),
-                failure.code,
-                failure.message
-            );
-        }
-        println!(
-            "test: {} ({} entries, {} bytes)",
-            if report.ok { "OK" } else { "FAILED" },
-            report.entries_tested,
-            report.bytes_verified
-        );
+        print!("{}", report::report_text(&args.archive, &report));
     }
     Ok(if report.ok { EXIT_OK } else { EXIT_PARTIAL })
 }
@@ -1071,6 +1094,7 @@ mod tests {
         assert_eq!(args.into, PathBuf::from("."));
         assert_eq!(args.conflict, "fail");
         assert!(args.only.is_empty());
+        assert!(!args.smart);
         assert!(!args.json);
 
         let cli = parse(&[
@@ -1085,6 +1109,7 @@ mod tests {
             "1",
             "--only",
             "7",
+            "--smart",
             "--json",
         ]);
         let Command::Extract(args) = cli.command else {
@@ -1093,6 +1118,7 @@ mod tests {
         assert_eq!(args.into, PathBuf::from("out"));
         assert_eq!(args.conflict, "rename");
         assert_eq!(args.only, vec![1u64, 7]);
+        assert!(args.smart);
         assert!(args.json);
     }
 
@@ -1108,6 +1134,24 @@ mod tests {
             panic!()
         };
         assert_eq!(t.archive, PathBuf::from("a.zip"));
+        assert!(t.report_json.is_none());
+        assert!(t.report_txt.is_none());
+
+        let Command::Test(t) = parse(&[
+            "tuckvyn",
+            "test",
+            "a.zip",
+            "--report-json",
+            "r.json",
+            "--report-txt",
+            "r.txt",
+        ])
+        .command
+        else {
+            panic!()
+        };
+        assert_eq!(t.report_json.as_deref(), Some(Path::new("r.json")));
+        assert_eq!(t.report_txt.as_deref(), Some(Path::new("r.txt")));
 
         let Command::Info(i) = parse(&["tuckvyn", "info"]).command else {
             panic!()
@@ -1660,5 +1704,69 @@ mod tests {
         let failure = run(cli, None, &mut input).unwrap_err();
         assert_eq!(failure.code.as_deref(), Some("E_IO"), "{failure}");
         assert!(failure.message.contains("no entry"), "{failure}");
+    }
+
+    #[test]
+    fn test_exports_json_and_text_reports() {
+        let dir = TempDir::new("test-report");
+        let archive = build_zip(
+            dir.path(),
+            &[("alpha.txt", b"alpha"), ("docs/beta.txt", b"beta")],
+        );
+        let json_path = dir.path().join("report.json");
+        let txt_path = dir.path().join("report.txt");
+        let cli = Cli {
+            command: Command::Test(TestArgs {
+                archive: archive.clone(),
+                password: PasswordArgs::default(),
+                json: true,
+                report_json: Some(json_path.clone()),
+                report_txt: Some(txt_path.clone()),
+            }),
+        };
+        let mut input = Cursor::new(Vec::<u8>::new());
+        assert_eq!(run(cli, None, &mut input).unwrap(), EXIT_OK);
+
+        let exported: Value =
+            serde_json::from_str(&fs::read_to_string(&json_path).unwrap()).expect("report json");
+        assert_eq!(exported["ok"], json!(true));
+        let entries = exported["entries"].as_array().expect("entries array");
+        assert_eq!(
+            entries.len(),
+            exported["entries_tested"].as_u64().unwrap() as usize
+        );
+        let alpha = entries
+            .iter()
+            .find(|e| e["name"] == json!("src/alpha.txt"))
+            .unwrap_or_else(|| panic!("alpha entry missing: {exported}"));
+        assert_eq!(alpha["status"], json!("passed"), "{exported}");
+        assert_eq!(alpha["method"], json!("deflate"), "{exported}");
+        assert_eq!(alpha["encrypted"], json!(false), "{exported}");
+        assert_eq!(alpha["size"], json!(5), "{exported}");
+        assert_eq!(alpha["error_code"], Value::Null, "{exported}");
+        // Directory records are listed as skipped, regular files as passed.
+        let passed = entries
+            .iter()
+            .filter(|e| e["status"] == json!("passed"))
+            .count() as u64;
+        let skipped = entries
+            .iter()
+            .filter(|e| e["status"] == json!("skipped"))
+            .count() as u64;
+        assert_eq!(passed, 2, "{exported}");
+        assert!(skipped >= 1, "{exported}");
+        assert_eq!(exported["passed"], json!(passed), "{exported}");
+        assert_eq!(exported["skipped"], json!(skipped), "{exported}");
+        assert_eq!(exported["failed"], json!(0), "{exported}");
+        assert_eq!(exported["unsupported"], json!(0), "{exported}");
+
+        let text = fs::read_to_string(&txt_path).unwrap();
+        assert!(text.contains("Result: OK"), "{text}");
+        assert!(
+            text.contains("src/alpha.txt\tdeflate\tno\t5\tpassed\t-\t-"),
+            "{text}"
+        );
+        assert!(text.contains("src/docs/beta.txt"), "{text}");
+        assert!(text.contains("\tskipped\t-\tnot a regular file"), "{text}");
     }
 }

@@ -219,11 +219,20 @@ impl ArchiveReader for StreamArchiveReader {
     }
 
     fn test(&mut self, sink: &mut dyn TestSink) -> Result<(), ArchiveError> {
+        if sink.is_cancelled() {
+            return Err(ArchiveError::Cancelled);
+        }
         sink.on_entry_start(&self.meta);
+        if sink.is_cancelled() {
+            return Err(ArchiveError::Cancelled);
+        }
         let result = (|| -> Result<(), ArchiveError> {
             let mut stream = self.open_decompressed()?;
             let mut buf = vec![0u8; CHUNK];
             loop {
+                if sink.is_cancelled() {
+                    return Err(ArchiveError::Cancelled);
+                }
                 match stream.read(&mut buf) {
                     Ok(0) => return Ok(()),
                     Ok(n) => sink.write(&buf[..n]),
@@ -232,6 +241,9 @@ impl ArchiveReader for StreamArchiveReader {
                 }
             }
         })();
+        if matches!(&result, Err(ArchiveError::Cancelled)) {
+            return Err(ArchiveError::Cancelled);
+        }
         sink.on_entry_result(&self.meta, &result);
         sink.on_archive_result(&result);
         result

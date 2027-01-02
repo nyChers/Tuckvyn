@@ -142,7 +142,7 @@ tuckvyn cat   <ARCHIVE> <ENTRY> [-o|--output <FILE>] [--limit <BYTES>] [--overwr
 
 - `browse`：列 `--path` 的直接子项（默认 `/`）。文本模式为 `TYPE SIZE PACKED MODIFIED ENCRYPTED NAME`；`--json` 输出 `{"archive","format","path","entries":[{path,is_dir,size,packed_size,modified,encrypted}]}`。未知路径/文件路径 → `E_IO`。
 - `cat`：读取单个条目。默认写到当前目录下**条目自己的文件名**（避免终端二进制污染），`-o` 指定路径，`-o -` 才输出到 stdout。目标已存在且没有 `--overwrite` → `E_CONFLICT`；超限 → `E_LIMIT_*`；条目不存在或是目录 → `E_IO`。`--limit` 默认 64 MiB（上限 256 MiB）。
-- 复用现有 CLI 约定：错误统一经 `CliFailure::from_archive` 打印 `error [E_*]: ...`，退出码 0/1/3 不变；密码解析顺序保持 `--password` → `--password-stdin` → `TUCKUYN_PASSWORD`。
+- 复用现有 CLI 约定：错误统一经 `CliFailure::from_archive` 打印 `error [E_*]: ...`，退出码 0/1/3 不变；密码解析顺序保持 `--password` → `--password-stdin` → `TUCKVYN_PASSWORD`（旧 `TUCKUYN_PASSWORD` 作为 deprecated 别名，仅在新名未设或为空时回退）。
 
 ## 10. 安全与 DoS 边界
 

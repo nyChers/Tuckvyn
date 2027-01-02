@@ -21,7 +21,7 @@ task-28 的双向互操作矩阵发现：7-Zip 26.07 与 Bandizip 7.36 创建的
 
 - KDF 迭代数、盐长度与 7zAES coder 参数（与 7-Zip/Bandizip 保持一致）；
 - 不支持加密头写入（`supports_encrypted_headers=false`）——`-mhe=on` 仅验证 7-Zip 创建 → Tuckvyn 读取；
-- CLI 口令传递语法（`--password` / `TUCKUYN_PASSWORD`）与错误码 `E_WRONG_PASSWORD`。
+- CLI 口令传递语法（`--password` / `TUCKVYN_PASSWORD`，旧 `TUCKUYN_PASSWORD` 作为 deprecated 别名仍兼容）与错误码 `E_WRONG_PASSWORD`。
 
 ### 错口令与密文损坏的错误分类（task-34 裁决 A 追加）
 

@@ -22,7 +22,7 @@
 //!     overflow and exact boundary, `--overwrite` conflict/replace, missing
 //!     entry and directory entry errors, no partial/temp files.
 //!   * encrypted ZIP and 7z: browse metadata without a password, browse/cat
-//!     with `--password`, `--password-stdin`, `TUCKUYN_PASSWORD`; cat without
+//!     with `--password`, `--password-stdin`, `TUCKVYN_PASSWORD`; cat without
 //!     a password (`E_PASSWORD_REQUIRED`), wrong password
 //!     (`E_WRONG_PASSWORD`), and the password never appearing on stdout or
 //!     stderr. TAR.GZ has no encryption capability (explicit SKIP with reason).
@@ -966,16 +966,16 @@ fn encrypted_archives_require_the_right_password_for_browse_and_cat() {
             serde_json::from_str(out.stdout.trim()).expect("browse --password-stdin JSON");
         assert_encrypted_root(&value, &archive, fmt_name, &format!("{ctx}/browse-stdin"));
 
-        // browse with TUCKUYN_PASSWORD
+        // browse with TUCKVYN_PASSWORD
         let out = run_cli_env(
             &["browse", path_arg(&archive), "--json"],
             None,
-            &[("TUCKUYN_PASSWORD", PASSWORD)],
+            &[("TUCKVYN_PASSWORD", PASSWORD)],
         );
         assert_no_secret_cli(&out, PASSWORD, &format!("{ctx}/browse-env"));
         assert_cli_text_success(&out, &format!("{ctx}/browse-env"));
         let value: serde_json::Value =
-            serde_json::from_str(out.stdout.trim()).expect("browse TUCKUYN_PASSWORD JSON");
+            serde_json::from_str(out.stdout.trim()).expect("browse TUCKVYN_PASSWORD JSON");
         assert_encrypted_root(&value, &archive, fmt_name, &format!("{ctx}/browse-env"));
 
         // browse without any password still opens the container and lists only
@@ -1125,7 +1125,7 @@ fn encrypted_archives_require_the_right_password_for_browse_and_cat() {
             "[{ctx}] cat --password-stdin content mismatch"
         );
 
-        // cat with the right password via TUCKUYN_PASSWORD.
+        // cat with the right password via TUCKVYN_PASSWORD.
         let good_env = work.join("good-env.out");
         let out = run_cli_env(
             &[
@@ -1136,14 +1136,14 @@ fn encrypted_archives_require_the_right_password_for_browse_and_cat() {
                 path_arg(&good_env),
             ],
             None,
-            &[("TUCKUYN_PASSWORD", PASSWORD)],
+            &[("TUCKVYN_PASSWORD", PASSWORD)],
         );
         assert_no_secret_cli(&out, PASSWORD, &format!("{ctx}/cat-password-env"));
         assert_cli_text_success(&out, &format!("{ctx}/cat-password-env"));
         assert_eq!(
             fs::read(&good_env).expect("read decrypted env output"),
             HELLO_BODY,
-            "[{ctx}] cat TUCKUYN_PASSWORD content mismatch"
+            "[{ctx}] cat TUCKVYN_PASSWORD content mismatch"
         );
 
         // cat --password ... -o -: raw plaintext bytes, password never echoed.

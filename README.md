@@ -39,7 +39,7 @@ cargo build --release -p tuckvyn-cli --no-default-features --features mode-rust
 cargo run -p tuckvyn-desktop
 ```
 
-CLI 子命令：`create` / `list` / `extract` / `test` / `info` / `formats` / `version`；退出码 `0` 成功、`1` 操作失败、`2` 用法错误、`3` 部分条目失败。密码优先通过 `--password-stdin` 或环境变量 `TUCKUYN_PASSWORD` 提供，避免落在 shell 历史与进程列表中。
+CLI 子命令：`create` / `list` / `extract` / `test` / `info` / `formats` / `version`；退出码 `0` 成功、`1` 操作失败、`2` 用法错误、`3` 部分条目失败。密码优先通过 `--password-stdin` 或环境变量 `TUCKVYN_PASSWORD` 提供（旧拼写 `TUCKUYN_PASSWORD` 作为 deprecated 别名仍兼容：显式 `--password`/`--password-stdin` > `TUCKVYN_PASSWORD` > `TUCKUYN_PASSWORD`），避免落在 shell 历史与进程列表中。
 
 ## 功能 TODO
 

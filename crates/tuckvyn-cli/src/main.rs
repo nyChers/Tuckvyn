@@ -6,8 +6,10 @@
 //! entries (`extract`, `test`).
 //!
 //! Passwords are never echoed in error messages or logs. Prefer the
-//! `TUCKUYN_PASSWORD` environment variable or `--password-stdin` over
-//! `--password`, whose value is visible in shell history and process listings.
+//! `TUCKVYN_PASSWORD` environment variable (the legacy `TUCKUYN_PASSWORD`
+//! spelling is still accepted as a deprecated fallback) or `--password-stdin`
+//! over `--password`, whose value is visible in shell history and process
+//! listings.
 
 use std::env;
 use std::fmt;
@@ -31,9 +33,14 @@ mod plugins;
 
 use plugins::PluginsArgs;
 
-/// Environment variable read when neither `--password` nor `--password-stdin`
-/// is given.
-pub const PASSWORD_ENV: &str = "TUCKUYN_PASSWORD";
+/// Preferred environment variable read when neither `--password` nor
+/// `--password-stdin` is given.
+pub const PASSWORD_ENV: &str = "TUCKVYN_PASSWORD";
+/// Deprecated alias of [`PASSWORD_ENV`] (`TUCKUYN_*` was the pre-v0.2 typo).
+///
+/// Read only when [`PASSWORD_ENV`] is unset or empty, so the new name always
+/// wins and existing scripts that still export the old spelling keep working.
+pub const DEPRECATED_PASSWORD_ENV: &str = "TUCKUYN_PASSWORD";
 /// The operation completed successfully.
 pub const EXIT_OK: u8 = 0;
 /// The operation failed (fatal error or invalid arguments detected by the
@@ -45,9 +52,10 @@ pub const EXIT_PARTIAL: u8 = 3;
 
 const ABOUT: &str = "Tuckvyn: create, list, extract and verify archives safely";
 const LONG_ABOUT: &str = "Tuckvyn v0.1 command line tool.\n\n\
-Password handling: prefer the TUCKUYN_PASSWORD environment variable or\n\
---password-stdin, which keep the secret out of shell history and process\n\
-listings. --password is accepted for convenience but is visible to other\n\
+Password handling: prefer the TUCKVYN_PASSWORD environment variable (the\n\
+legacy TUCKUYN_PASSWORD spelling is still accepted as a deprecated\n\
+fallback) or --password-stdin, which keep the secret out of shell history\n\
+and process listings. --password is accepted for convenience but is visible to other\n\
 processes on the machine. Passwords are never echoed in error messages.\n\n\
 Exit codes: 0 success, 1 operation error, 2 usage error, 3 completed with\n\
 entry failures or skipped entries.";
@@ -86,8 +94,9 @@ pub enum Command {
 /// Password options shared by all commands that may need one.
 #[derive(Args, Debug, Default, Clone)]
 pub struct PasswordArgs {
-    /// Password for the archive. Prefer the TUCKUYN_PASSWORD environment
-    /// variable or --password-stdin: command-line arguments are visible to
+    /// Password for the archive. Prefer the TUCKVYN_PASSWORD environment
+    /// variable (the legacy TUCKUYN_PASSWORD is still accepted as a deprecated
+    /// fallback) or --password-stdin: command-line arguments are visible to
     /// other processes and are saved in shell history.
     #[arg(long, value_name = "PASSWORD", conflicts_with = "password_stdin")]
     pub password: Option<String>,
@@ -276,6 +285,21 @@ impl fmt::Display for CliFailure {
 
 impl std::error::Error for CliFailure {}
 
+/// Read the archive password from the process environment.
+///
+/// `TUCKVYN_PASSWORD` is the preferred name and wins when it is set to a
+/// non-empty value; the deprecated `TUCKUYN_PASSWORD` alias is consulted only
+/// when the new name is unset or empty. Empty values count as absent. Explicit
+/// `--password` / `--password-stdin` still take precedence over both (see
+/// [`resolve_password`]).
+fn password_from_env() -> Option<String> {
+    non_empty_env(PASSWORD_ENV).or_else(|| non_empty_env(DEPRECATED_PASSWORD_ENV))
+}
+
+fn non_empty_env(name: &str) -> Option<String> {
+    env::var(name).ok().filter(|value| !value.is_empty())
+}
+
 fn non_empty_password(value: String) -> Option<SecretBytes> {
     if value.is_empty() {
         None
@@ -285,7 +309,9 @@ fn non_empty_password(value: String) -> Option<SecretBytes> {
 }
 
 /// Resolve the password: `--password`, then `--password-stdin`, then the
-/// `TUCKUYN_PASSWORD` environment value. Empty values mean "no password".
+/// environment value (`TUCKVYN_PASSWORD`, falling back to the deprecated
+/// `TUCKUYN_PASSWORD` alias; see [`password_from_env`]). Empty values mean
+/// "no password".
 pub fn resolve_password(
     args: &PasswordArgs,
     env_value: Option<String>,
@@ -974,7 +1000,7 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let stdin = io::stdin();
     let mut input = stdin.lock();
-    let env_password = env::var(PASSWORD_ENV).ok();
+    let env_password = password_from_env();
     match run(cli, env_password, &mut input) {
         Ok(code) => ExitCode::from(code),
         Err(failure) => {
@@ -1136,14 +1162,80 @@ mod tests {
         let err = Cli::try_parse_from(["tuckvyn", "create", "--help"]).unwrap_err();
         assert_eq!(err.kind(), ErrorKind::DisplayHelp);
         let text = err.to_string();
+        assert!(text.contains("TUCKVYN_PASSWORD"), "{text}");
         assert!(text.contains("TUCKUYN_PASSWORD"), "{text}");
         assert!(text.contains("--password-stdin"), "{text}");
         assert!(text.contains("--overwrite"), "{text}");
         let err = Cli::try_parse_from(["tuckvyn", "--help"]).unwrap_err();
         let text = err.to_string();
+        assert!(text.contains("TUCKVYN_PASSWORD"), "{text}");
         assert!(text.contains("TUCKUYN_PASSWORD"), "{text}");
         assert!(text.contains("create"), "{text}");
         assert!(text.contains("extract"), "{text}");
+    }
+
+    #[test]
+    fn password_env_prefers_new_name_and_falls_back_to_deprecated_alias() {
+        use std::sync::Mutex;
+
+        assert_eq!(PASSWORD_ENV, "TUCKVYN_PASSWORD");
+        assert_eq!(DEPRECATED_PASSWORD_ENV, "TUCKUYN_PASSWORD");
+
+        // Serialize environment mutation inside this test binary.
+        static ENV_LOCK: Mutex<()> = Mutex::new(());
+        let _guard = ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let saved_new = env::var_os(PASSWORD_ENV);
+        let saved_old = env::var_os(DEPRECATED_PASSWORD_ENV);
+
+        // SAFETY: this is the only test in this binary that mutates these
+        // process environment variables, and it restores them before returning.
+        unsafe {
+            env::remove_var(PASSWORD_ENV);
+            env::remove_var(DEPRECATED_PASSWORD_ENV);
+        }
+        assert_eq!(password_from_env(), None);
+
+        // Only the deprecated alias is set: old scripts keep working.
+        unsafe { env::set_var(DEPRECATED_PASSWORD_ENV, "old-pass") };
+        assert_eq!(password_from_env().as_deref(), Some("old-pass"));
+
+        // Both are set: the new name wins.
+        unsafe { env::set_var(PASSWORD_ENV, "new-pass") };
+        assert_eq!(password_from_env().as_deref(), Some("new-pass"));
+
+        // Empty new name counts as absent and falls back to the alias.
+        unsafe { env::set_var(PASSWORD_ENV, "") };
+        assert_eq!(password_from_env().as_deref(), Some("old-pass"));
+
+        // Empty values everywhere mean "no password".
+        unsafe { env::set_var(DEPRECATED_PASSWORD_ENV, "") };
+        assert_eq!(password_from_env(), None);
+
+        // Explicit --password still beats the environment value.
+        let explicit = PasswordArgs {
+            password: Some("cli-pass".into()),
+            password_stdin: false,
+        };
+        let mut none = Cursor::new(Vec::<u8>::new());
+        unsafe { env::set_var(PASSWORD_ENV, "new-pass") };
+        let pw = resolve_password(&explicit, password_from_env(), &mut none)
+            .unwrap()
+            .unwrap();
+        assert_eq!(pw.len(), "cli-pass".len());
+
+        // SAFETY: same lock is held; restore the ambient environment.
+        unsafe {
+            match saved_new {
+                Some(value) => env::set_var(PASSWORD_ENV, value),
+                None => env::remove_var(PASSWORD_ENV),
+            }
+            match saved_old {
+                Some(value) => env::set_var(DEPRECATED_PASSWORD_ENV, value),
+                None => env::remove_var(DEPRECATED_PASSWORD_ENV),
+            }
+        }
     }
 
     #[test]

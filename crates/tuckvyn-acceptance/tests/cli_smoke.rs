@@ -945,15 +945,15 @@ fn passwords_via_flag_stdin_env_and_never_printed() {
     );
     assert_no_secret(&out, PASSWORD, area);
 
-    // TUCKUYN_PASSWORD env
+    // TUCKVYN_PASSWORD env
     let env_out = run_cli_env(
         &["list", path_arg(&archive), "--json"],
         None,
-        &[("TUCKUYN_PASSWORD", PASSWORD)],
+        &[("TUCKVYN_PASSWORD", PASSWORD)],
     );
     assert!(
         env_out.success(),
-        "[{area}] list with TUCKUYN_PASSWORD failed: {}",
+        "[{area}] list with TUCKVYN_PASSWORD failed: {}",
         env_out.describe()
     );
     assert_no_secret(&env_out, PASSWORD, area);

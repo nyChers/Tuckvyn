@@ -1,8 +1,16 @@
 # 文档总索引 · Rust 跨平台桌面压缩工具 Tuckvyn
 
-> 阶段：**v0.1 内部 alpha 已实现**（`0.1.0-alpha.1`，2027-01-02）：研究、架构设计与两轮评审定稿后，v0.1 内核、CLI 与 CPUI 最小桌面壳已落地；实测结果、性能基线与未验证项见 [v0.1 验收测试报告](./v0.1-test-report.md)。以下文档主体保留研究与架构设计阶段的内容与基线。
+> 阶段：**v0.3 beta 已实现**（`0.3.0-beta.1`，2027-01-02）：v0.1 内核/CLI/CPUI 桌面壳、v0.2 归档浏览与插件体系、v0.3 体验基线（Shell 集成、智能解压、编码检测与手动覆盖、测试报告、深色主题与高 DPI、拖出缓存、LZ4 只读）均已落地；实测结果、性能基线与未验证项见 [v0.3 验收测试报告](./v0.3-test-report.md)（历史版本见 [v0.2 报告](./v0.2-test-report.md) 与 [v0.1 报告](./v0.1-test-report.md)）。以下文档主体保留研究与架构设计阶段的内容与基线。
 > 定稿基线：`dev@4bdef96`（设计 `docs/design@f0c7746` v2.0 rev5；分析 A `docs/analysis-a@533a31f`；分析 B `docs/analysis-b@0a99d5a`；评审记录 `review/notes@acdd07d`；四路已由评审员合入 dev，总览与索引由 Lead 补充后合入 main）。**2027-01-02 v2.1 增补**：编解码核心复用分层（09-codec-core-reuse.md）、`Tuckvyn-*` 模块族命名同步；其余结论不变。命名建议另见 [naming-proposal.md](./naming-proposal.md)（2026-12-31 初筛；用户于 2026-12-31 选定 **Tuckvyn** 为正式名称，未做正式商标检索）。
 > 日期：2026-12-29 至 2027-01-02（Asia/Hong_Kong）。**正式名称为 Tuckvyn**（2026-12-31 用户选定，原工作代号 Kestrel 退役）；命名初筛曾推荐 Tsummo、Tuckvyn 位列第二。全仓库文档、CLI 与标识已统一更名为 Tuckvyn/tuckvyn；正式商标与域名检索仍待办；不使用任何竞品名称/图标。
+
+## 版本交付文档（验收与发布）
+
+| 版本 | 验收测试报告 | 发布说明 | 其它 |
+|---|---|---|---|
+| v0.3.0-beta.1 | [v0.3-test-report.md](./v0.3-test-report.md) | [v0.3-release-notes.md](./v0.3-release-notes.md) | [v0.3-interop-report.md](./v0.3-interop-report.md)（如本次有刷新） |
+| v0.2.0-alpha.1 | [v0.2-test-report.md](./v0.2-test-report.md) | [v0.2-release-notes.md](./v0.2-release-notes.md) | [v0.2-interop-report.md](./v0.2-interop-report.md) |
+| v0.1.0-alpha.1 | [v0.1-test-report.md](./v0.1-test-report.md) | [CHANGELOG.md](../CHANGELOG.md) | — |
 
 ## 从哪里开始
 
@@ -67,7 +75,7 @@
 ## 协作与版本约定
 
 - **分工**：分析员 A/B 各自调研并交叉评审；架构师把调研转为设计并回应评审；评审员只评审、不改文档、合入评审通过的分支；Lead 负责总览与 main 合入。
-- **分支**：`main` 只由 Lead 从 `dev` 合入；`dev` 集成 `docs/analysis-a`、`docs/analysis-b`、`docs/design`、`review/notes`（均由评审员 `--no-ff` 合入）；本阶段无实现分支。`docs/00-final-overview.md`、`docs/README.md` 与根 `README.md` 由 Lead 在 dev 上编写后随 dev 合入 main。
+- **分支**：`main` 只由 Lead 从 `dev` 合入；`dev` 集成文档分支（`docs/analysis-a`、`docs/analysis-b`、`docs/design`、`review/notes`）与实现分支（`dev-impl-a` … `dev-impl-e`）。实现阶段由 Lead 组织合入并做双变体验证；`docs/00-final-overview.md`、`docs/README.md` 与根 `README.md` 由 Lead 在 dev 上编写后随 dev 合入 main。
 - **证据强度**：`[A]` 一手来源（官方文档/仓库 LICENSE/源码/Cargo.toml/RustSec/注册表，附链接与访问日期）；`[B]` 自述、未独立复现或内部评审记录；`[C]` 社区轶事/间接转述，不作为普遍事实。
 - **事实/推断/待验证**：所有性能、互通、UI 能力均标注为 **[待验证]** 并关联 Spike（S-1..S-14、S-COD-0..6、S-Shell-1、SPIKE-DRAG-1、SPIKE-EDIT-7Z）；本轮**未运行**任何构建、原型、基准或实测，不把自述数字写成验收承诺。
 - **优先级**：`P0` = v1.0 GA 必须；`P1` = v1.x 增补（不阻塞 v1.0）；`P2` = v2.0+/研究；`Won't` = 明确不做（v2.0 口径见 07 §2）。

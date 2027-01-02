@@ -333,18 +333,18 @@ impl ExternalPlugin {
             )
         })?;
         let dest_str = path_utf8(&dest_abs, "destination")?;
-        if let Some(parent) = dest_abs.parent() {
-            if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent).map_err(|error| {
-                    PluginError::io(
-                        format!(
-                            "could not create destination directory {}",
-                            parent.display()
-                        ),
-                        error,
-                    )
-                })?;
-            }
+        if let Some(parent) = dest_abs.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent).map_err(|error| {
+                PluginError::io(
+                    format!(
+                        "could not create destination directory {}",
+                        parent.display()
+                    ),
+                    error,
+                )
+            })?;
         }
         match fs::symlink_metadata(&dest_abs) {
             Ok(metadata) if metadata.is_dir() => {
@@ -390,15 +390,15 @@ impl ExternalPlugin {
             });
         }
         let written = metadata.len();
-        if let Some(reported) = outcome.size {
-            if reported != written {
-                return Err(PluginError::Protocol {
-                    id,
-                    message: format!(
-                        "plugin reported {reported} bytes but destination contains {written} bytes"
-                    ),
-                });
-            }
+        if let Some(reported) = outcome.size
+            && reported != written
+        {
+            return Err(PluginError::Protocol {
+                id,
+                message: format!(
+                    "plugin reported {reported} bytes but destination contains {written} bytes"
+                ),
+            });
         }
         Ok(written)
     }
@@ -520,7 +520,7 @@ fn exchange(
             error,
         )
     })?;
-    let mut stdin = child.stdin.take().expect("piped stdin");
+    let stdin = child.stdin.take().expect("piped stdin");
     let stdout = child.stdout.take().expect("piped stdout");
     let stderr = child.stderr.take().expect("piped stderr");
 
@@ -530,14 +530,7 @@ fn exchange(
     let max = runtime.max_response_bytes;
     let (tx, rx) = mpsc::channel::<Result<Vec<u8>, ThreadError>>();
     thread::spawn(move || {
-        let result = (|| -> Result<Vec<u8>, ThreadError> {
-            let _ = stdin.write_all(line.as_bytes());
-            let _ = stdin.write_all(b"\n");
-            let _ = stdin.flush();
-            drop(stdin);
-            let mut reader = BufReader::new(stdout);
-            read_line_bounded(&mut reader, max)
-        })();
+        let result = write_request_and_read_response(stdin, stdout, &line, max);
         let _ = tx.send(result);
     });
 
@@ -694,6 +687,23 @@ fn wait_with_deadline(child: &mut Child, deadline: Instant) -> io::Result<Option
         }
         thread::sleep(Duration::from_millis(2));
     }
+}
+
+/// Write one JSON request line to the plugin stdin, close it, then read one
+/// bounded response line from stdout. Runs on the exchange thread so the
+/// caller keeps control of the timeout.
+fn write_request_and_read_response<W: Write, R: Read>(
+    mut stdin: W,
+    stdout: R,
+    line: &str,
+    max: usize,
+) -> Result<Vec<u8>, ThreadError> {
+    let _ = stdin.write_all(line.as_bytes());
+    let _ = stdin.write_all(b"\n");
+    let _ = stdin.flush();
+    drop(stdin);
+    let mut reader = BufReader::new(stdout);
+    read_line_bounded(&mut reader, max)
 }
 
 fn read_line_bounded<R: BufRead>(reader: &mut R, max: usize) -> Result<Vec<u8>, ThreadError> {

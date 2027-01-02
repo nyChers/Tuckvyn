@@ -206,15 +206,15 @@ pub fn save_config(paths: &PluginPaths, config: &PluginConfig) -> Result<(), Plu
         })?;
     text.push('\n');
 
-    if let Some(parent) = paths.config_file.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).map_err(|error| {
-                PluginError::io(
-                    format!("could not create config directory {}", parent.display()),
-                    error,
-                )
-            })?;
-        }
+    if let Some(parent) = paths.config_file.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent).map_err(|error| {
+            PluginError::io(
+                format!("could not create config directory {}", parent.display()),
+                error,
+            )
+        })?;
     }
 
     let file_name = paths

@@ -297,10 +297,10 @@ impl ArchiveSession {
         if node.entry.is_dir {
             return Err(not_a_directory(&node.entry.path));
         }
-        if let Some(size) = node.entry.size {
-            if size > cap {
-                return Err(limit_exceeded(size, cap));
-            }
+        if let Some(size) = node.entry.size
+            && size > cap
+        {
+            return Err(limit_exceeded(size, cap));
         }
         let raw = node.raw.clone().ok_or_else(|| {
             ArchiveError::internal(format!(

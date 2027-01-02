@@ -638,7 +638,7 @@
         "list_names": "content-only",
         "extract": "known-name-skip",
         "test": "pass",
-        "notes": ""
+        "notes": "Bandizip 7.36 writes legacy GBK TAR names without PAX/UTF-8; Tuckvyn now decodes them via the host ANSI code page (task-35). Bandizip itself replaces characters it cannot encode (e.g. Greek) with '?', which is an invalid Windows name character, so extraction safely rejects that single entry with E_SECURITY_WINDOWS_NAME_INVALID (known-name-skip) while every other entry is restored byte-for-byte."
       },
       "expected_files": [
         {
@@ -827,7 +827,7 @@
         "list_names": "content-only",
         "extract": "known-name-skip",
         "test": "pass",
-        "notes": ""
+        "notes": "Bandizip 7.36 writes legacy GBK TAR names without PAX/UTF-8; Tuckvyn now decodes them via the host ANSI code page (task-35). Bandizip itself replaces characters it cannot encode (e.g. Greek) with '?', which is an invalid Windows name character, so extraction safely rejects that single entry with E_SECURITY_WINDOWS_NAME_INVALID (known-name-skip) while every other entry is restored byte-for-byte."
       },
       "expected_files": [
         {

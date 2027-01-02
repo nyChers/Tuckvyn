@@ -138,7 +138,7 @@ impl Manifest {
             message,
         };
 
-        validate_id(&self.id).map_err(|message| fail(message))?;
+        validate_id(&self.id).map_err(fail)?;
 
         let name = self.name.trim();
         if name.is_empty() {
@@ -196,12 +196,12 @@ impl Manifest {
                 }
             }
         }
-        if let Some(homepage) = self.homepage.as_deref() {
-            if !(homepage.starts_with("https://") || homepage.starts_with("http://")) {
-                return Err(fail(format!(
-                    "homepage '{homepage}' must start with https:// or http://"
-                )));
-            }
+        if let Some(homepage) = self.homepage.as_deref()
+            && !(homepage.starts_with("https://") || homepage.starts_with("http://"))
+        {
+            return Err(fail(format!(
+                "homepage '{homepage}' must start with https:// or http://"
+            )));
         }
 
         Ok(())

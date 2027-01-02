@@ -587,7 +587,7 @@ impl BrowsePage {
                                 .muted();
                         }
                         (Some(path), false) => {
-                            ui.text(format!("{}", display_path(path))).text_sm().muted();
+                            ui.text(display_path(path).to_string()).text_sm().muted();
                         }
                         (None, _) => {
                             ui.text("选择或拖入一个归档文件开始浏览。")
@@ -666,7 +666,7 @@ impl BrowsePage {
                         {
                             actions.push(Action::List(parent));
                         }
-                        let _ = ui.breadcrumb().children(|path| {
+                        ui.breadcrumb().children(|path| {
                             let last_index = crumbs.len().saturating_sub(1);
                             for (index, (label, dir)) in crumbs.iter().enumerate() {
                                 if index == last_index && !pending {
@@ -1084,7 +1084,7 @@ mod tests {
         }));
         assert_eq!(page.archive_name, "sample.zip");
         assert_eq!(page.format_text, "ZIP");
-        assert!(page.opening == false);
+        assert!(!page.opening);
         assert!(!page.password.visible);
         assert_eq!(page.nav.current_dir, "");
         assert_eq!(page.nav.entries.len(), 2);
@@ -1238,7 +1238,7 @@ mod tests {
         });
         assert!(page.password.visible);
         assert!(page.password.error.is_some());
-        assert!(page.opening == false);
+        assert!(!page.opening);
         assert_eq!(page.password.attempts, 1);
 
         // Retry with an empty input: stays open with a hint, no new attempt.

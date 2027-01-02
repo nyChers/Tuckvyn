@@ -36,10 +36,10 @@ const HOST_CODEPAGE_LENIENT_CONFIDENCE: u8 = 35;
 
 /// Decodes one TAR `name`/`linkname`/PAX value into an [`ArchPath`].
 pub(crate) fn decode_path(raw: &[u8], hint: Option<NameEncoding>) -> ArchPath {
-    if let Some(encoding) = hint {
-        if let Some(arch) = decode_with_hint(raw, encoding) {
-            return arch;
-        }
+    if let Some(encoding) = hint
+        && let Some(arch) = decode_with_hint(raw, encoding)
+    {
+        return arch;
     }
 
     match std::str::from_utf8(raw) {

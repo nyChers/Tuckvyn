@@ -13,6 +13,18 @@ tuckvyn-core.workspace = true
 tuckvyn-codec.workspace = true
 tuckvyn-format-stream.workspace = true
 
+# TAR entry names carry no encoding field; on Windows the host ANSI code page
+# (CP_ACP) is the correct decoder for legacy names. See
+# `docs/design/adr-tar-name-encoding.md`.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Globalization"] }
+
 [dev-dependencies]
 tuckvyn-codec-hp = { workspace = true, features = ["full"] }
+tuckvyn-security.workspace = true
 tempfile = "3"
+
+# The name-encoding tests verify the decoded name against the host ANSI code
+# page, which requires GetACP/MultiByteToWideChar on Windows.
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Globalization"] }

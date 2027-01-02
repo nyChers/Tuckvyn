@@ -56,7 +56,7 @@ pub fn create_spec_for(request: &CreateRequest) -> Result<CreateSpec, ArchiveErr
     Ok(spec)
 }
 
-fn open_reader(
+pub(crate) fn open_reader(
     registry: &FormatRegistry,
     archive: &Path,
     password: Option<&SecretBytes>,

@@ -1,0 +1,20 @@
+[package]
+name = "tuckvyn-plugin-sample-tar-lister"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT"
+description = "Example external Tuckvyn plugin: lists, reads and extracts TAR archives over the JSON Lines plugin protocol."
+
+# The binary name matches `entry` in plugin.toml so the plugin directory can be
+# installed by copying the manifest and the built executable next to each other.
+[[bin]]
+name = "sample-tar-lister"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+
+# Standalone workspace: this example is intentionally independent of the
+# Tuckvyn workspace so it doubles as a template for third-party plugins.
+[workspace]

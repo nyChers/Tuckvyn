@@ -15,6 +15,7 @@ members = [
     "crates/format/tuckvyn-format-tar",
     "crates/format/tuckvyn-format-stream",
     "crates/format/tuckvyn-format-sevenz",
+    "crates/tuckvyn-plugin",
     "crates/tuckvyn-app",
     "crates/tuckvyn-cli",
     "crates/tuckvyn-testkit",
@@ -23,7 +24,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 edition = "2024"
 rust-version = "1.93"
 license = "Apache-2.0 OR MIT"
@@ -44,6 +45,7 @@ tuckvyn-format-zip = { path = "crates/format/tuckvyn-format-zip" }
 tuckvyn-format-tar = { path = "crates/format/tuckvyn-format-tar" }
 tuckvyn-format-stream = { path = "crates/format/tuckvyn-format-stream" }
 tuckvyn-format-sevenz = { path = "crates/format/tuckvyn-format-sevenz" }
+tuckvyn-plugin = { path = "crates/tuckvyn-plugin" }
 tuckvyn-app = { path = "crates/tuckvyn-app", default-features = false }
 
 thiserror = "2"

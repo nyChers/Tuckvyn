@@ -6,29 +6,41 @@
 //! entries (`extract`, `test`).
 //!
 //! Passwords are never echoed in error messages or logs. Prefer the
-//! `TUCKUYN_PASSWORD` environment variable or `--password-stdin` over
-//! `--password`, whose value is visible in shell history and process listings.
+//! `TUCKVYN_PASSWORD` environment variable (the legacy `TUCKUYN_PASSWORD`
+//! spelling is still accepted as a deprecated fallback) or `--password-stdin`
+//! over `--password`, whose value is visible in shell history and process
+//! listings.
 
 use std::env;
 use std::fmt;
-use std::io::{self, BufRead};
+use std::fs;
+use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 use serde_json::{Value, json};
 use tuckvyn_app::{
-    ArchiveService, CancelToken, ConflictPolicy, CreateRequest, ExtractEntries, ExtractRequest,
-    Phase, Progress, codec_mode,
+    ArchiveEntry, ArchiveService, ArchiveSession, CancelToken, ConflictPolicy, CreateRequest,
+    ExtractEntries, ExtractRequest, Phase, Progress, browse_open_with_secret, codec_mode,
 };
 use tuckvyn_core::{
     ArchiveError, CompressionLevel, EntryId, EntryKind, EntryMeta, FormatCapabilities, FormatId,
     Method, MethodChoice, SecretBytes,
 };
 
-/// Environment variable read when neither `--password` nor `--password-stdin`
-/// is given.
-pub const PASSWORD_ENV: &str = "TUCKUYN_PASSWORD";
+mod plugins;
+
+use plugins::PluginsArgs;
+
+/// Preferred environment variable read when neither `--password` nor
+/// `--password-stdin` is given.
+pub const PASSWORD_ENV: &str = "TUCKVYN_PASSWORD";
+/// Deprecated alias of [`PASSWORD_ENV`] (`TUCKUYN_*` was the pre-v0.2 typo).
+///
+/// Read only when [`PASSWORD_ENV`] is unset or empty, so the new name always
+/// wins and existing scripts that still export the old spelling keep working.
+pub const DEPRECATED_PASSWORD_ENV: &str = "TUCKUYN_PASSWORD";
 /// The operation completed successfully.
 pub const EXIT_OK: u8 = 0;
 /// The operation failed (fatal error or invalid arguments detected by the
@@ -40,9 +52,10 @@ pub const EXIT_PARTIAL: u8 = 3;
 
 const ABOUT: &str = "Tuckvyn: create, list, extract and verify archives safely";
 const LONG_ABOUT: &str = "Tuckvyn v0.1 command line tool.\n\n\
-Password handling: prefer the TUCKUYN_PASSWORD environment variable or\n\
---password-stdin, which keep the secret out of shell history and process\n\
-listings. --password is accepted for convenience but is visible to other\n\
+Password handling: prefer the TUCKVYN_PASSWORD environment variable (the\n\
+legacy TUCKUYN_PASSWORD spelling is still accepted as a deprecated\n\
+fallback) or --password-stdin, which keep the secret out of shell history\n\
+and process listings. --password is accepted for convenience but is visible to other\n\
 processes on the machine. Passwords are never echoed in error messages.\n\n\
 Exit codes: 0 success, 1 operation error, 2 usage error, 3 completed with\n\
 entry failures or skipped entries.";
@@ -60,6 +73,10 @@ pub enum Command {
     Create(CreateArgs),
     /// List the entries of an archive
     List(ListArgs),
+    /// Browse one directory inside an archive
+    Browse(BrowseArgs),
+    /// Write one archive entry to a file (or stdout with `-`)
+    Cat(CatArgs),
     /// Extract an archive safely into a directory
     Extract(ExtractArgs),
     /// Verify the integrity of an archive
@@ -68,6 +85,8 @@ pub enum Command {
     Info(InfoArgs),
     /// List the archive formats supported by this build
     Formats(FormatsArgs),
+    /// Manage built-in and external plugins
+    Plugins(PluginsArgs),
     /// Print version information
     Version(VersionArgs),
 }
@@ -75,8 +94,9 @@ pub enum Command {
 /// Password options shared by all commands that may need one.
 #[derive(Args, Debug, Default, Clone)]
 pub struct PasswordArgs {
-    /// Password for the archive. Prefer the TUCKUYN_PASSWORD environment
-    /// variable or --password-stdin: command-line arguments are visible to
+    /// Password for the archive. Prefer the TUCKVYN_PASSWORD environment
+    /// variable (the legacy TUCKUYN_PASSWORD is still accepted as a deprecated
+    /// fallback) or --password-stdin: command-line arguments are visible to
     /// other processes and are saved in shell history.
     #[arg(long, value_name = "PASSWORD", conflicts_with = "password_stdin")]
     pub password: Option<String>,
@@ -126,6 +146,40 @@ pub struct ListArgs {
     /// Print the entries as JSON
     #[arg(long)]
     pub json: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct BrowseArgs {
+    /// Archive to browse
+    pub archive: PathBuf,
+    /// Directory to list, as an archive-internal path (`/` is the root)
+    #[arg(long, value_name = "PATH", default_value = "/")]
+    pub path: String,
+    #[command(flatten)]
+    pub password: PasswordArgs,
+    /// Print the listing as JSON
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct CatArgs {
+    /// Archive to read from
+    pub archive: PathBuf,
+    /// Entry to write, as an archive-internal path (`/` is the root)
+    pub path: String,
+    /// File to write (default: the entry's own file name in the current
+    /// directory); `-` writes the raw bytes to stdout
+    #[arg(short, long, value_name = "FILE")]
+    pub output: Option<PathBuf>,
+    /// Maximum number of bytes to read; larger entries fail with E_LIMIT_*
+    #[arg(long, value_name = "BYTES", default_value_t = 64 * 1024 * 1024)]
+    pub limit: u64,
+    /// Replace an existing output file (default: refuse with E_CONFLICT)
+    #[arg(long)]
+    pub overwrite: bool,
+    #[command(flatten)]
+    pub password: PasswordArgs,
 }
 
 #[derive(Args, Debug)]
@@ -231,6 +285,21 @@ impl fmt::Display for CliFailure {
 
 impl std::error::Error for CliFailure {}
 
+/// Read the archive password from the process environment.
+///
+/// `TUCKVYN_PASSWORD` is the preferred name and wins when it is set to a
+/// non-empty value; the deprecated `TUCKUYN_PASSWORD` alias is consulted only
+/// when the new name is unset or empty. Empty values count as absent. Explicit
+/// `--password` / `--password-stdin` still take precedence over both (see
+/// [`resolve_password`]).
+fn password_from_env() -> Option<String> {
+    non_empty_env(PASSWORD_ENV).or_else(|| non_empty_env(DEPRECATED_PASSWORD_ENV))
+}
+
+fn non_empty_env(name: &str) -> Option<String> {
+    env::var(name).ok().filter(|value| !value.is_empty())
+}
+
 fn non_empty_password(value: String) -> Option<SecretBytes> {
     if value.is_empty() {
         None
@@ -240,7 +309,9 @@ fn non_empty_password(value: String) -> Option<SecretBytes> {
 }
 
 /// Resolve the password: `--password`, then `--password-stdin`, then the
-/// `TUCKUYN_PASSWORD` environment value. Empty values mean "no password".
+/// environment value (`TUCKVYN_PASSWORD`, falling back to the deprecated
+/// `TUCKUYN_PASSWORD` alias; see [`password_from_env`]). Empty values mean
+/// "no password".
 pub fn resolve_password(
     args: &PasswordArgs,
     env_value: Option<String>,
@@ -457,6 +528,50 @@ fn print_entries(entries: &[EntryMeta], as_json: bool) {
     }
 }
 
+fn print_browse(dir: &str, session: &ArchiveSession, entries: &[ArchiveEntry], as_json: bool) {
+    if as_json {
+        let items: Vec<Value> = entries
+            .iter()
+            .map(|e| {
+                json!({
+                    "path": e.path,
+                    "is_dir": e.is_dir,
+                    "size": e.size,
+                    "packed_size": e.packed_size,
+                    "modified": e.modified,
+                    "encrypted": e.encrypted,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            json!({
+                "archive": session.archive().display().to_string(),
+                "format": session.format().name(),
+                "path": dir,
+                "entries": items,
+            })
+        );
+    } else {
+        println!("TYPE\tSIZE\tPACKED\tMODIFIED\tENCRYPTED\tNAME");
+        for e in entries {
+            println!(
+                "{}\t{}\t{}\t{}\t{}\t{}",
+                if e.is_dir { "dir" } else { "file" },
+                e.size.map(|v| v.to_string()).unwrap_or_else(|| "-".into()),
+                e.packed_size
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "-".into()),
+                e.modified
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "-".into()),
+                if e.encrypted { "yes" } else { "no" },
+                printable(&e.path),
+            );
+        }
+    }
+}
+
 fn format_caps_json(id: FormatId, caps: &FormatCapabilities) -> Value {
     let read_methods: Vec<&str> = caps.read_methods.iter().map(|m| m.name()).collect();
     let write_methods: Vec<&str> = caps.write_methods.iter().map(|m| m.name()).collect();
@@ -643,6 +758,87 @@ fn run_list(
     Ok(EXIT_OK)
 }
 
+fn run_browse(
+    args: BrowseArgs,
+    env_password: Option<String>,
+    input: &mut dyn BufRead,
+) -> Result<u8, CliFailure> {
+    let password = resolve_password(&args.password, env_password, input)?;
+    let session = browse_open_with_secret(&args.archive, password.as_ref())
+        .map_err(|e| CliFailure::from_archive(&e))?;
+    let entries = session
+        .try_list_dir(&args.path)
+        .map_err(|e| CliFailure::from_archive(&e))?;
+    print_browse(&args.path, &session, &entries, args.json);
+    Ok(EXIT_OK)
+}
+
+fn run_cat(
+    args: CatArgs,
+    env_password: Option<String>,
+    input: &mut dyn BufRead,
+) -> Result<u8, CliFailure> {
+    let password = resolve_password(&args.password, env_password, input)?;
+    let session = browse_open_with_secret(&args.archive, password.as_ref())
+        .map_err(|e| CliFailure::from_archive(&e))?;
+    let entry = session
+        .entry(&args.path)
+        .cloned()
+        .ok_or_else(|| CliFailure {
+            code: Some("E_IO".into()),
+            message: format!(
+                "no entry '{}' in {}",
+                printable(&args.path),
+                args.archive.display()
+            ),
+        })?;
+    if entry.is_dir {
+        return Err(CliFailure {
+            code: Some("E_IO".into()),
+            message: format!("'{}' is a directory, not a file", printable(&entry.path)),
+        });
+    }
+    let bytes = session
+        .read_entry(&args.path, args.limit)
+        .map_err(|e| CliFailure::from_archive(&e))?;
+
+    if args.output.as_deref() == Some(Path::new("-")) {
+        let mut stdout = io::stdout().lock();
+        stdout
+            .write_all(&bytes)
+            .map_err(|e| CliFailure::io("writing to stdout", e))?;
+        stdout
+            .flush()
+            .map_err(|e| CliFailure::io("flushing stdout", e))?;
+        return Ok(EXIT_OK);
+    }
+
+    let output = args
+        .output
+        .unwrap_or_else(|| PathBuf::from(entry.name().to_string()));
+    if output.exists() && !args.overwrite {
+        return Err(CliFailure {
+            code: Some("E_CONFLICT".into()),
+            message: format!(
+                "'{}' already exists (pass --overwrite to replace it)",
+                output.display()
+            ),
+        });
+    }
+    if let Some(parent) = output.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)
+            .map_err(|e| CliFailure::io("creating the output directory", e))?;
+    }
+    fs::write(&output, &bytes).map_err(|e| CliFailure::io("writing the output file", e))?;
+    println!(
+        "wrote {} bytes to {} (entry {})",
+        bytes.len(),
+        output.display(),
+        printable(&entry.path)
+    );
+    Ok(EXIT_OK)
+}
+
 fn run_create(
     args: CreateArgs,
     env_password: Option<String>,
@@ -789,8 +985,11 @@ fn run(cli: Cli, env_password: Option<String>, input: &mut dyn BufRead) -> Resul
     match cli.command {
         Command::Version(args) => run_version(&args),
         Command::Formats(args) => run_formats(&args),
+        Command::Plugins(args) => plugins::run_plugins(&args),
         Command::Info(args) => run_info(args, env_password, input),
         Command::List(args) => run_list(args, env_password, input),
+        Command::Browse(args) => run_browse(args, env_password, input),
+        Command::Cat(args) => run_cat(args, env_password, input),
         Command::Create(args) => run_create(args, env_password, input),
         Command::Extract(args) => run_extract(args, env_password, input),
         Command::Test(args) => run_test(args, env_password, input),
@@ -801,7 +1000,7 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let stdin = io::stdin();
     let mut input = stdin.lock();
-    let env_password = env::var(PASSWORD_ENV).ok();
+    let env_password = password_from_env();
     match run(cli, env_password, &mut input) {
         Ok(code) => ExitCode::from(code),
         Err(failure) => {
@@ -816,6 +1015,7 @@ mod tests {
     use super::*;
     use clap::error::ErrorKind;
     use std::io::Cursor;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     fn parse(argv: &[&str]) -> Cli {
         Cli::try_parse_from(argv).unwrap_or_else(|e| panic!("parse failed for {argv:?}: {e}"))
@@ -962,14 +1162,80 @@ mod tests {
         let err = Cli::try_parse_from(["tuckvyn", "create", "--help"]).unwrap_err();
         assert_eq!(err.kind(), ErrorKind::DisplayHelp);
         let text = err.to_string();
+        assert!(text.contains("TUCKVYN_PASSWORD"), "{text}");
         assert!(text.contains("TUCKUYN_PASSWORD"), "{text}");
         assert!(text.contains("--password-stdin"), "{text}");
         assert!(text.contains("--overwrite"), "{text}");
         let err = Cli::try_parse_from(["tuckvyn", "--help"]).unwrap_err();
         let text = err.to_string();
+        assert!(text.contains("TUCKVYN_PASSWORD"), "{text}");
         assert!(text.contains("TUCKUYN_PASSWORD"), "{text}");
         assert!(text.contains("create"), "{text}");
         assert!(text.contains("extract"), "{text}");
+    }
+
+    #[test]
+    fn password_env_prefers_new_name_and_falls_back_to_deprecated_alias() {
+        use std::sync::Mutex;
+
+        assert_eq!(PASSWORD_ENV, "TUCKVYN_PASSWORD");
+        assert_eq!(DEPRECATED_PASSWORD_ENV, "TUCKUYN_PASSWORD");
+
+        // Serialize environment mutation inside this test binary.
+        static ENV_LOCK: Mutex<()> = Mutex::new(());
+        let _guard = ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let saved_new = env::var_os(PASSWORD_ENV);
+        let saved_old = env::var_os(DEPRECATED_PASSWORD_ENV);
+
+        // SAFETY: this is the only test in this binary that mutates these
+        // process environment variables, and it restores them before returning.
+        unsafe {
+            env::remove_var(PASSWORD_ENV);
+            env::remove_var(DEPRECATED_PASSWORD_ENV);
+        }
+        assert_eq!(password_from_env(), None);
+
+        // Only the deprecated alias is set: old scripts keep working.
+        unsafe { env::set_var(DEPRECATED_PASSWORD_ENV, "old-pass") };
+        assert_eq!(password_from_env().as_deref(), Some("old-pass"));
+
+        // Both are set: the new name wins.
+        unsafe { env::set_var(PASSWORD_ENV, "new-pass") };
+        assert_eq!(password_from_env().as_deref(), Some("new-pass"));
+
+        // Empty new name counts as absent and falls back to the alias.
+        unsafe { env::set_var(PASSWORD_ENV, "") };
+        assert_eq!(password_from_env().as_deref(), Some("old-pass"));
+
+        // Empty values everywhere mean "no password".
+        unsafe { env::set_var(DEPRECATED_PASSWORD_ENV, "") };
+        assert_eq!(password_from_env(), None);
+
+        // Explicit --password still beats the environment value.
+        let explicit = PasswordArgs {
+            password: Some("cli-pass".into()),
+            password_stdin: false,
+        };
+        let mut none = Cursor::new(Vec::<u8>::new());
+        unsafe { env::set_var(PASSWORD_ENV, "new-pass") };
+        let pw = resolve_password(&explicit, password_from_env(), &mut none)
+            .unwrap()
+            .unwrap();
+        assert_eq!(pw.len(), "cli-pass".len());
+
+        // SAFETY: same lock is held; restore the ambient environment.
+        unsafe {
+            match saved_new {
+                Some(value) => env::set_var(PASSWORD_ENV, value),
+                None => env::remove_var(PASSWORD_ENV),
+            }
+            match saved_old {
+                Some(value) => env::set_var(DEPRECATED_PASSWORD_ENV, value),
+                None => env::remove_var(DEPRECATED_PASSWORD_ENV),
+            }
+        }
     }
 
     #[test]
@@ -1184,5 +1450,213 @@ mod tests {
         assert!(text.contains("wrong password"), "{text}");
         let usage = CliFailure::usage("bad value");
         assert_eq!(usage.render(), "error: bad value");
+    }
+
+    // --- browse / cat ---------------------------------------------------
+
+    struct TempDir {
+        path: PathBuf,
+    }
+
+    impl TempDir {
+        fn new(tag: &str) -> Self {
+            static COUNTER: AtomicU64 = AtomicU64::new(0);
+            let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let path =
+                std::env::temp_dir().join(format!("tuckvyn-cli-{tag}-{}-{n}", std::process::id()));
+            fs::create_dir_all(&path).expect("create temp dir");
+            Self { path }
+        }
+
+        fn path(&self) -> &Path {
+            &self.path
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+
+    /// Build a ZIP from `(relative path, contents)` pairs. The source
+    /// directory is named `src`, so the entries land under `src/`.
+    fn build_zip(dir: &Path, entries: &[(&str, &[u8])]) -> PathBuf {
+        let source = dir.join("src");
+        for (rel, bytes) in entries {
+            let target = source.join(rel);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).expect("create source dirs");
+            }
+            fs::write(&target, bytes).expect("write source file");
+        }
+        let archive = dir.join("test.zip");
+        let service = ArchiveService::new();
+        let request = CreateRequest::new(vec![source], archive.clone(), FormatId::Zip);
+        let cancel = CancelToken::new();
+        service
+            .create_archive(&request, &cancel, &mut |_| {})
+            .expect("create zip");
+        archive
+    }
+
+    fn browse_cli(archive: &Path, path: &str, json: bool) -> Cli {
+        Cli {
+            command: Command::Browse(BrowseArgs {
+                archive: archive.to_path_buf(),
+                path: path.to_string(),
+                password: PasswordArgs::default(),
+                json,
+            }),
+        }
+    }
+
+    fn cat_cli(
+        archive: &Path,
+        path: &str,
+        output: Option<PathBuf>,
+        limit: u64,
+        overwrite: bool,
+    ) -> Cli {
+        Cli {
+            command: Command::Cat(CatArgs {
+                archive: archive.to_path_buf(),
+                path: path.to_string(),
+                output,
+                limit,
+                overwrite,
+                password: PasswordArgs::default(),
+            }),
+        }
+    }
+
+    #[test]
+    fn parses_browse_and_cat_options() {
+        let Command::Browse(args) =
+            parse(&["tuckvyn", "browse", "a.zip", "--path", "/docs", "--json"]).command
+        else {
+            panic!("not browse")
+        };
+        assert_eq!(args.archive, PathBuf::from("a.zip"));
+        assert_eq!(args.path, "/docs");
+        assert!(args.json);
+
+        let Command::Browse(args) = parse(&["tuckvyn", "browse", "a.zip"]).command else {
+            panic!("not browse")
+        };
+        assert_eq!(args.path, "/");
+        assert!(!args.json);
+
+        let Command::Cat(args) = parse(&[
+            "tuckvyn",
+            "cat",
+            "a.zip",
+            "docs/readme.md",
+            "-o",
+            "out.md",
+            "--limit",
+            "64",
+            "--overwrite",
+        ])
+        .command
+        else {
+            panic!("not cat")
+        };
+        assert_eq!(args.archive, PathBuf::from("a.zip"));
+        assert_eq!(args.path, "docs/readme.md");
+        assert_eq!(args.output, Some(PathBuf::from("out.md")));
+        assert_eq!(args.limit, 64);
+        assert!(args.overwrite);
+
+        let Command::Cat(args) = parse(&["tuckvyn", "cat", "a.zip", "x.txt"]).command else {
+            panic!("not cat")
+        };
+        assert_eq!(args.limit, 64 * 1024 * 1024);
+        assert_eq!(args.output, None);
+        assert!(!args.overwrite);
+    }
+
+    #[test]
+    fn browse_lists_roots_and_subdirectories() {
+        let dir = TempDir::new("browse");
+        let archive = build_zip(
+            dir.path(),
+            &[("top.txt", b"top"), ("docs/note.txt", b"note")],
+        );
+        let mut input = Cursor::new(Vec::<u8>::new());
+        assert_eq!(
+            run(browse_cli(&archive, "/", true), None, &mut input).unwrap(),
+            EXIT_OK
+        );
+        assert_eq!(
+            run(browse_cli(&archive, "src/docs", true), None, &mut input).unwrap(),
+            EXIT_OK
+        );
+        // The synthesized `src` directory and its children are browsable
+        // through an absolute internal path as well.
+        assert_eq!(
+            run(browse_cli(&archive, "/src", false), None, &mut input).unwrap(),
+            EXIT_OK
+        );
+    }
+
+    #[test]
+    fn browse_rejects_unknown_directories_and_corrupt_archives() {
+        let dir = TempDir::new("browse-errors");
+        let archive = build_zip(dir.path(), &[("top.txt", b"top")]);
+        let mut input = Cursor::new(Vec::<u8>::new());
+
+        let failure = run(browse_cli(&archive, "missing", false), None, &mut input).unwrap_err();
+        assert_eq!(failure.code.as_deref(), Some("E_IO"), "{failure}");
+
+        let corrupt = dir.path().join("corrupt.zip");
+        fs::write(&corrupt, b"this is not an archive").unwrap();
+        let failure = run(browse_cli(&corrupt, "/", false), None, &mut input).unwrap_err();
+        let code = failure.code.as_deref().unwrap_or_default();
+        assert!(code.starts_with("E_"), "{code}: {failure}");
+    }
+
+    #[test]
+    fn cat_writes_the_entry_and_respects_overwrite() {
+        let dir = TempDir::new("cat");
+        let archive = build_zip(dir.path(), &[("top.txt", b"top level")]);
+        let mut input = Cursor::new(Vec::<u8>::new());
+        let output = dir.path().join("top.txt");
+
+        let cli = cat_cli(&archive, "src/top.txt", Some(output.clone()), 1024, false);
+        assert_eq!(run(cli, None, &mut input).unwrap(), EXIT_OK);
+        assert_eq!(fs::read(&output).unwrap(), b"top level");
+
+        let cli = cat_cli(&archive, "src/top.txt", Some(output.clone()), 1024, false);
+        let failure = run(cli, None, &mut input).unwrap_err();
+        assert_eq!(failure.code.as_deref(), Some("E_CONFLICT"), "{failure}");
+
+        let cli = cat_cli(&archive, "src/top.txt", Some(output.clone()), 1024, true);
+        assert_eq!(run(cli, None, &mut input).unwrap(), EXIT_OK);
+        assert_eq!(fs::read(&output).unwrap(), b"top level");
+    }
+
+    #[test]
+    fn cat_enforces_the_byte_limit_and_entry_kind() {
+        let dir = TempDir::new("cat-limits");
+        let archive = build_zip(dir.path(), &[("big.bin", &[7u8; 2048])]);
+        let mut input = Cursor::new(Vec::<u8>::new());
+        let output = dir.path().join("big.bin");
+
+        let cli = cat_cli(&archive, "src/big.bin", Some(output.clone()), 16, true);
+        let failure = run(cli, None, &mut input).unwrap_err();
+        let code = failure.code.as_deref().unwrap_or_default();
+        assert!(code.starts_with("E_LIMIT"), "{code}: {failure}");
+        assert!(!output.exists(), "a limited read must not write the output");
+
+        let cli = cat_cli(&archive, "src", Some(output.clone()), 1024, true);
+        let failure = run(cli, None, &mut input).unwrap_err();
+        assert_eq!(failure.code.as_deref(), Some("E_IO"), "{failure}");
+        assert!(failure.message.contains("directory"), "{failure}");
+
+        let cli = cat_cli(&archive, "src/missing", Some(output), 1024, true);
+        let failure = run(cli, None, &mut input).unwrap_err();
+        assert_eq!(failure.code.as_deref(), Some("E_IO"), "{failure}");
+        assert!(failure.message.contains("no entry"), "{failure}");
     }
 }

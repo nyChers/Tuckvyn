@@ -17,13 +17,12 @@ pub(crate) fn map_error(err: sevenz_rust2::Error) -> ArchiveError {
         E::BadSignature(_) => ArchiveError::UnsupportedFormat,
         E::UnsupportedVersion { .. } => ArchiveError::UnsupportedFeature("unsupported 7z version"),
         E::PasswordRequired => ArchiveError::PasswordRequired,
-        E::MaybeBadPassword(e) => match map_io_error(e) {
-            // A decoder-level checksum failure is corruption, not a password
-            // problem; keep it distinct when the library could only wrap it
-            // as a read error.
-            ArchiveError::CorruptArchive { detail } => ArchiveError::CorruptArchive { detail },
-            _ => ArchiveError::WrongPassword,
-        },
+        // 加密流校验/解码失败无法区分口令错误与密文损坏，7-Zip 同样报
+        // "Wrong password?"；因此 MaybeBadPassword 包裹的所有 io 错误
+        // （含 Store 错密钥导致的 ChecksumVerificationFailed 与 LZMA2
+        // 错密钥导致的解码失败）统一报 WrongPassword。MaybeBadPassword
+        // 之外的未知错误仍由下面的兜底分支归为 CorruptArchive。
+        E::MaybeBadPassword(_) => ArchiveError::WrongPassword,
         E::ChecksumVerificationFailed => ArchiveError::CorruptArchive {
             detail: "7z checksum verification failed".into(),
         },

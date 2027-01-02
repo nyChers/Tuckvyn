@@ -6,6 +6,7 @@
 //! * `TarBz2Format`, `TarXzFormat` and `TarZstFormat` are read-only wrappers
 //!   around the pure-Rust single-stream decoders.
 
+mod name;
 mod reader;
 mod writer;
 

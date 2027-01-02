@@ -98,8 +98,8 @@ fn version_info_and_formats_reports_agree() {
     let (version, v) = run_cli_json(&["version", "--json"], None);
     let v = unwrap_json(&version, &v, area);
     let version_text = v["version"].as_str().expect("version string");
-    assert!(
-        version_text.starts_with("0.1"),
+    assert_eq!(
+        version_text, "0.2.0-alpha.1",
         "[{area}] unexpected version {version_text:?}"
     );
     assert_eq!(
@@ -945,15 +945,15 @@ fn passwords_via_flag_stdin_env_and_never_printed() {
     );
     assert_no_secret(&out, PASSWORD, area);
 
-    // TUCKUYN_PASSWORD env
+    // TUCKVYN_PASSWORD env
     let env_out = run_cli_env(
         &["list", path_arg(&archive), "--json"],
         None,
-        &[("TUCKUYN_PASSWORD", PASSWORD)],
+        &[("TUCKVYN_PASSWORD", PASSWORD)],
     );
     assert!(
         env_out.success(),
-        "[{area}] list with TUCKUYN_PASSWORD failed: {}",
+        "[{area}] list with TUCKVYN_PASSWORD failed: {}",
         env_out.describe()
     );
     assert_no_secret(&env_out, PASSWORD, area);

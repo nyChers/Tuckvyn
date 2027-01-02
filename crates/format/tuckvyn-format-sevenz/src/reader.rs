@@ -12,6 +12,7 @@ use tuckvyn_core::{
 };
 
 use crate::error::map_error;
+use crate::password::from_secret_bytes;
 use crate::writer::SevenZWriter;
 
 const MAGIC: [u8; 6] = [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C];
@@ -228,7 +229,7 @@ fn nt_to_timestamp(raw: sevenz_rust2::NtTime) -> Option<TimeStamp> {
 impl SevenZReader {
     fn open(path: &Path, ctx: &OpenCtx) -> Result<Box<dyn ArchiveReader>, ArchiveError> {
         let password = match &ctx.password {
-            Some(p) => Password::from_raw(p.expose()),
+            Some(p) => from_secret_bytes(p.expose()),
             None => Password::empty(),
         };
         let reader = SzArchiveReader::open(path, password.clone()).map_err(|e| {
@@ -378,7 +379,7 @@ impl ArchiveReader for SevenZReader {
             )));
         }
         let password = match password {
-            Some(p) => Password::from_raw(p.expose()),
+            Some(p) => from_secret_bytes(p.expose()),
             None => self.password.clone(),
         };
         Ok(Box::new(self.make_stream(idx, password)))

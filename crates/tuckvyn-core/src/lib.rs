@@ -18,3 +18,6 @@ pub use traits::{
     AddSource, AddSpec, ArchiveReader, ArchiveWriter, CountingTestSink, EntryStream, FactoryCreate,
     Probe, TestSink, WriteSummary,
 };
+
+/// Convenience alias used by the public API surfaces (`tuckvyn-core::Result`).
+pub type Result<T> = std::result::Result<T, ArchiveError>;

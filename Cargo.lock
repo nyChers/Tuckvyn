@@ -805,6 +805,7 @@ dependencies = [
  "winit",
  "x11rb",
  "zed-xim",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -2343,6 +2344,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde_spanned"
+version = "1.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
+dependencies = [
+ "serde_core",
+]
+
+[[package]]
 name = "sevenz-rust2"
 version = "0.30.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2700,6 +2710,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "toml"
+version = "1.2.3+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "26b1f26e9485c1fa43ee89fe76e9f3fb9e2e52bb227f8594b4d687496b83d073"
+dependencies = [
+ "indexmap",
+ "serde_core",
+ "serde_spanned",
+ "toml_datetime",
+ "toml_parser",
+ "toml_writer",
+ "winnow",
+]
+
+[[package]]
 name = "toml_datetime"
 version = "1.1.3+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2728,6 +2753,12 @@ checksum = "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a"
 dependencies = [
  "winnow",
 ]
+
+[[package]]
+name = "toml_writer"
+version = "1.2.0+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "tracing"
@@ -2765,7 +2796,7 @@ checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
 name = "tuckvyn-acceptance"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -2777,8 +2808,10 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-app"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
+ "serde_json",
+ "tempfile",
  "tuckvyn-codec",
  "tuckvyn-codec-suite",
  "tuckvyn-core",
@@ -2788,22 +2821,24 @@ dependencies = [
  "tuckvyn-format-tar",
  "tuckvyn-format-zip",
  "tuckvyn-platform",
+ "tuckvyn-plugin",
  "tuckvyn-security",
 ]
 
 [[package]]
 name = "tuckvyn-cli"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "clap",
  "serde_json",
+ "tempfile",
  "tuckvyn-app",
  "tuckvyn-core",
 ]
 
 [[package]]
 name = "tuckvyn-codec"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "thiserror 2.0.31",
  "tuckvyn-core",
@@ -2811,7 +2846,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-codec-common"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "adler2",
  "aes",
@@ -2833,7 +2868,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-codec-conformance"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "tuckvyn-codec",
  "tuckvyn-codec-common",
@@ -2845,7 +2880,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-codec-hp"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "libdeflater",
  "lzma-rust2",
@@ -2857,7 +2892,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-codec-rust"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "flate2",
  "ruzstd",
@@ -2868,7 +2903,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-codec-suite"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "tuckvyn-codec",
  "tuckvyn-codec-hp",
@@ -2878,7 +2913,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-core"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "thiserror 2.0.31",
  "zeroize",
@@ -2886,7 +2921,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-desktop"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "cpui",
  "tuckvyn-app",
@@ -2895,7 +2930,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-format"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "tempfile",
  "tuckvyn-codec",
@@ -2909,7 +2944,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-format-sevenz"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "sevenz-rust2",
  "tempfile",
@@ -2919,7 +2954,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-format-stream"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "tempfile",
  "tuckvyn-codec",
@@ -2929,18 +2964,20 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-format-tar"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "tempfile",
  "tuckvyn-codec",
  "tuckvyn-codec-hp",
  "tuckvyn-core",
  "tuckvyn-format-stream",
+ "tuckvyn-security",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "tuckvyn-format-zip"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "tempfile",
  "tuckvyn-codec",
@@ -2950,14 +2987,28 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-platform"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "windows-sys 0.61.2",
 ]
 
 [[package]]
+name = "tuckvyn-plugin"
+version = "0.2.0-alpha.1"
+dependencies = [
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.31",
+ "toml",
+ "tuckvyn-core",
+ "tuckvyn-format",
+]
+
+[[package]]
 name = "tuckvyn-security"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 dependencies = [
  "thiserror 2.0.31",
  "tuckvyn-core",
@@ -2967,7 +3018,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-testkit"
-version = "0.1.0-alpha.1"
+version = "0.2.0-alpha.1"
 
 [[package]]
 name = "twox-hash"
@@ -3881,6 +3932,21 @@ checksum = "f2942abde77c8e89708627091e1001f664c8f50e4979ca99d0d30a4ee5f40127"
 dependencies = [
  "cc",
  "pkg-config",
+]
+
+[[package]]
+name = "zune-core"
+version = "0.5.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
+
+[[package]]
+name = "zune-jpeg"
+version = "0.5.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
+dependencies = [
+ "zune-core",
 ]
 
 [[package]]

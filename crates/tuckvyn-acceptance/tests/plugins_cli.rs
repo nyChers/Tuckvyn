@@ -4,8 +4,8 @@
 //! These tests drive the real CLI binary located through
 //! [`common::cli_bin`] (or `TUCKVYN_CLI_BIN`, which the acceptance script sets
 //! to the CLI built for the variant under test). Every invocation redirects
-//! the plugin locations (`TUCKUYN_PLUGIN_CONFIG_DIR`, `TUCKUYN_PLUGINS_DIR`,
-//! `TUCKUYN_BUILTIN_PLUGINS_DIRS`) to a throw-away directory so the user's
+//! the plugin locations (`TUCKVYN_PLUGIN_CONFIG_DIR`, `TUCKVYN_PLUGINS_DIR`,
+//! `TUCKVYN_BUILTIN_PLUGINS_DIRS`) to a throw-away directory so the user's
 //! real plugin configuration is never read or written.
 //!
 //! Covered here:
@@ -92,9 +92,9 @@ const BUILTIN_IDS: [&str; 4] = ["builtin.zip", "builtin.tar", "builtin.gz", "bui
 /// Run the CLI with all three plugin-location variables pointed at `root`.
 fn plugins_cli(root: &Path, args: &[&str]) -> CliOutput {
     let mut cmd = cli(args);
-    cmd.env("TUCKUYN_PLUGIN_CONFIG_DIR", root)
-        .env("TUCKUYN_PLUGINS_DIR", root.join("plugins"))
-        .env("TUCKUYN_BUILTIN_PLUGINS_DIRS", root.join("bundled"))
+    cmd.env("TUCKVYN_PLUGIN_CONFIG_DIR", root)
+        .env("TUCKVYN_PLUGINS_DIR", root.join("plugins"))
+        .env("TUCKVYN_BUILTIN_PLUGINS_DIRS", root.join("bundled"))
         .stdin(Stdio::null());
     let out = cmd.output().expect("run tuckvyn CLI");
     CliOutput {

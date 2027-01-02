@@ -43,9 +43,9 @@ impl PluginEnv {
         let bundled = root.join("bundled");
         fs::create_dir_all(&bundled).unwrap();
         let vars = [
-            ("TUCKUYN_PLUGIN_CONFIG_DIR", root.clone()),
-            ("TUCKUYN_PLUGINS_DIR", root.join("plugins")),
-            ("TUCKUYN_BUILTIN_PLUGINS_DIRS", bundled),
+            ("TUCKVYN_PLUGIN_CONFIG_DIR", root.clone()),
+            ("TUCKVYN_PLUGINS_DIR", root.join("plugins")),
+            ("TUCKVYN_BUILTIN_PLUGINS_DIRS", bundled),
         ];
         let mut saved = Vec::new();
         for (name, value) in vars {

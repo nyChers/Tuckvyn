@@ -314,12 +314,14 @@ foreach ($variant in $modes) {
     [System.IO.File]::WriteAllText($entryPath, "#!/bin/sh`nexit 0`n")
     if (-not $IsWindows) { & chmod +x $entryPath 2>$null | Out-Null }
 
-    $savedConfig = $env:TUCKUYN_PLUGIN_CONFIG_DIR
-    $savedPlugins = $env:TUCKUYN_PLUGINS_DIR
-    $savedBundled = $env:TUCKUYN_BUILTIN_PLUGINS_DIRS
-    $env:TUCKUYN_PLUGIN_CONFIG_DIR = $pluginRoot
-    $env:TUCKUYN_PLUGINS_DIR = (Join-Path $pluginRoot 'plugins')
-    $env:TUCKUYN_BUILTIN_PLUGINS_DIRS = (Join-Path $pluginRoot 'bundled')
+    # Preferred TUCKVYN_* names; the old TUCKUYN_* spellings remain accepted
+    # as deprecated aliases (new name wins, old name is the fallback).
+    $savedConfig = $env:TUCKVYN_PLUGIN_CONFIG_DIR
+    $savedPlugins = $env:TUCKVYN_PLUGINS_DIR
+    $savedBundled = $env:TUCKVYN_BUILTIN_PLUGINS_DIRS
+    $env:TUCKVYN_PLUGIN_CONFIG_DIR = $pluginRoot
+    $env:TUCKVYN_PLUGINS_DIR = (Join-Path $pluginRoot 'plugins')
+    $env:TUCKVYN_BUILTIN_PLUGINS_DIRS = (Join-Path $pluginRoot 'bundled')
     try {
         $r = Invoke-Check -Label "plugins list --json ($variant)" -Exe $cliBin -Arguments @('plugins', 'list', '--json') -ExpectExit 0 -MustContain @('"builtin.zip"', '"builtin.tar"', '"builtin.gz"', '"builtin.7z"', '"sample-ext"', '"abi_ok": true', '"enabled": false', 'user:') -LogFile $logFile
         $plist = $null
@@ -346,9 +348,9 @@ foreach ($variant in $modes) {
         Assert-Smoke -Label "smoke: plugins list reflects the enabled external plugin" -Condition ($null -ne $extInfo -and $extInfo.enabled -eq $true -and $extInfo.abi_ok -eq $true) -Detail $r.Text -LogFile $logFile
         $r = Invoke-Check -Label "plugins disable sample-ext --json ($variant)" -Exe $cliBin -Arguments @('plugins', 'disable', 'sample-ext', '--json') -ExpectExit 0 -MustContain @('"id":"sample-ext"', '"enabled":false') -LogFile $logFile
     } finally {
-        if ($null -eq $savedConfig) { Remove-Item Env:TUCKUYN_PLUGIN_CONFIG_DIR -ErrorAction SilentlyContinue } else { $env:TUCKUYN_PLUGIN_CONFIG_DIR = $savedConfig }
-        if ($null -eq $savedPlugins) { Remove-Item Env:TUCKUYN_PLUGINS_DIR -ErrorAction SilentlyContinue } else { $env:TUCKUYN_PLUGINS_DIR = $savedPlugins }
-        if ($null -eq $savedBundled) { Remove-Item Env:TUCKUYN_BUILTIN_PLUGINS_DIRS -ErrorAction SilentlyContinue } else { $env:TUCKUYN_BUILTIN_PLUGINS_DIRS = $savedBundled }
+        if ($null -eq $savedConfig) { Remove-Item Env:TUCKVYN_PLUGIN_CONFIG_DIR -ErrorAction SilentlyContinue } else { $env:TUCKVYN_PLUGIN_CONFIG_DIR = $savedConfig }
+        if ($null -eq $savedPlugins) { Remove-Item Env:TUCKVYN_PLUGINS_DIR -ErrorAction SilentlyContinue } else { $env:TUCKVYN_PLUGINS_DIR = $savedPlugins }
+        if ($null -eq $savedBundled) { Remove-Item Env:TUCKVYN_BUILTIN_PLUGINS_DIRS -ErrorAction SilentlyContinue } else { $env:TUCKVYN_BUILTIN_PLUGINS_DIRS = $savedBundled }
     }
 
     $smokeTotal = $script:smokePassed + $script:smokeFailed

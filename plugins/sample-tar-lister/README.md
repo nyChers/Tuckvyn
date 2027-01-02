@@ -36,12 +36,20 @@ For a quick try without installing, point the CLI at a scratch root:
 ```sh
 mkdir -p /tmp/tuckvyn-demo/plugins/sample-tar-lister
 cp plugins/sample-tar-lister/plugin.toml plugins/sample-tar-lister/target/release/sample-tar-lister* /tmp/tuckvyn-demo/plugins/sample-tar-lister/
-TUCKUYN_PLUGIN_CONFIG_DIR=/tmp/tuckvyn-demo tuckvyn plugins enable sample-tar-lister
-TUCKUYN_PLUGIN_CONFIG_DIR=/tmp/tuckvyn-demo tuckvyn plugins test sample-tar-lister
-TUCKUYN_PLUGIN_CONFIG_DIR=/tmp/tuckvyn-demo tuckvyn plugins test sample-tar-lister --archive path/to/archive.tar
+TUCKVYN_PLUGIN_CONFIG_DIR=/tmp/tuckvyn-demo tuckvyn plugins enable sample-tar-lister
+TUCKVYN_PLUGIN_CONFIG_DIR=/tmp/tuckvyn-demo tuckvyn plugins test sample-tar-lister
+TUCKVYN_PLUGIN_CONFIG_DIR=/tmp/tuckvyn-demo tuckvyn plugins test sample-tar-lister --archive path/to/archive.tar
 ```
 
+Plugin-location overrides use the `TUCKVYN_*` prefix:
+`TUCKVYN_PLUGIN_CONFIG_DIR`, `TUCKVYN_PLUGINS_DIR` and
+`TUCKVYN_BUILTIN_PLUGINS_DIRS`. The previously documented `TUCKUYN_*`
+spellings are deprecated aliases that are still accepted, with the new name
+taking precedence and the old name used as a fallback.
+
 ## Protocol
+
+The host injects `TUCKVYN_PLUGIN_PROTOCOL` (`1`) and `TUCKVYN_PLUGIN_ID` (`<id>`). For backward compatibility it also injects the deprecated aliases `TUCKUYN_PLUGIN_PROTOCOL` and `TUCKUYN_PLUGIN_ID` with the same values; plugin authors should read the `TUCKVYN_*` names first and fall back to the old spelling when the new name is unset or empty.
 
 One JSON request line on stdin, one JSON response line on stdout, then exit.
 

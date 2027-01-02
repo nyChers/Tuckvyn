@@ -28,9 +28,26 @@ pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 /// How much stderr is kept for crash diagnostics.
 pub const MAX_STDERR_BYTES: usize = 8 * 1024;
 /// Environment variable telling the plugin which protocol version is spoken.
-pub const ENV_PROTOCOL: &str = "TUCKUYN_PLUGIN_PROTOCOL";
+///
+/// New canonical name injected into every plugin process. Plugins should read
+/// this name first and fall back to [`DEPRECATED_ENV_PROTOCOL`] so that older
+/// hosts keep working.
+pub const ENV_PROTOCOL: &str = "TUCKVYN_PLUGIN_PROTOCOL";
+/// Deprecated alias of [`ENV_PROTOCOL`] (`TUCKUYN_*` was the pre-v0.2 typo).
+///
+/// The host still injects this variable with the same value so existing
+/// plugins that only know the old spelling continue to work.
+pub const DEPRECATED_ENV_PROTOCOL: &str = "TUCKUYN_PLUGIN_PROTOCOL";
 /// Environment variable carrying the plugin id.
-pub const ENV_PLUGIN_ID: &str = "TUCKUYN_PLUGIN_ID";
+///
+/// New canonical name injected into every plugin process. Plugins should read
+/// this name first and fall back to [`DEPRECATED_ENV_PLUGIN_ID`].
+pub const ENV_PLUGIN_ID: &str = "TUCKVYN_PLUGIN_ID";
+/// Deprecated alias of [`ENV_PLUGIN_ID`] (`TUCKUYN_*` was the pre-v0.2 typo).
+///
+/// The host still injects this variable with the same value so existing
+/// plugins that only know the old spelling continue to work.
+pub const DEPRECATED_ENV_PLUGIN_ID: &str = "TUCKUYN_PLUGIN_ID";
 
 /// Operation requested from a plugin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -504,8 +521,14 @@ fn exchange(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
+        // Inject the new `TUCKVYN_*` names and, for backward compatibility,
+        // the deprecated `TUCKUYN_*` aliases with the same values. Both sets
+        // carry identical data, so a plugin reading the new name first and
+        // falling back to the old one always sees a consistent value.
         .env(ENV_PROTOCOL, PROTOCOL_VERSION.to_string())
-        .env(ENV_PLUGIN_ID, id);
+        .env(DEPRECATED_ENV_PROTOCOL, PROTOCOL_VERSION.to_string())
+        .env(ENV_PLUGIN_ID, id)
+        .env(DEPRECATED_ENV_PLUGIN_ID, id);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

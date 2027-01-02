@@ -86,10 +86,12 @@ license = "MIT"                   # 可选
 
 | 项 | 默认值 | 覆盖环境变量 |
 |---|---|---|
-| 配置根 | Windows `%APPDATA%\tuckvyn`（缺省 `%USERPROFILE%\AppData\Roaming\tuckvyn`）；Linux/macOS 及其它 Unix `$XDG_CONFIG_HOME/tuckvyn`，缺省 `$HOME/.config/tuckvyn` | `TUCKUYN_PLUGIN_CONFIG_DIR`（直接作为配置根） |
+| 配置根 | Windows `%APPDATA%\tuckvyn`（缺省 `%USERPROFILE%\AppData\Roaming\tuckvyn`）；Linux/macOS 及其它 Unix `$XDG_CONFIG_HOME/tuckvyn`，缺省 `$HOME/.config/tuckvyn` | `TUCKVYN_PLUGIN_CONFIG_DIR`（直接作为配置根） |
 | 配置文件 | `<配置根>/plugins.json` | 随配置根 |
-| 用户插件目录 | `<配置根>/plugins/` | `TUCKUYN_PLUGINS_DIR` |
-| 内置插件目录 | 可执行文件所在目录的 `plugins/`（去重追加） | `TUCKUYN_BUILTIN_PLUGINS_DIRS`（路径分隔符分隔，先于 exe 旁目录） |
+| 用户插件目录 | `<配置根>/plugins/` | `TUCKVYN_PLUGINS_DIR` |
+| 内置插件目录 | 可执行文件所在目录的 `plugins/`（去重追加） | `TUCKVYN_BUILTIN_PLUGINS_DIRS`（路径分隔符分隔，先于 exe 旁目录） |
+
+环境变量命名：面向用户的前缀是 `TUCKVYN_*`。v0.2 之前的拼写误为 `TUCKUYN_*`（`TUCKUYN_PLUGIN_CONFIG_DIR`、`TUCKUYN_PLUGINS_DIR`、`TUCKUYN_BUILTIN_PLUGINS_DIRS`），现作为 **deprecated alias** 继续接受，保证既有脚本与测试隔离不失效：每个位置先读新名 `TUCKVYN_*`，新名未设或为空时回退旧名 `TUCKUYN_*`；两者都未设才用默认值。代码中的新名常量是 `ENV_CONFIG_DIR` / `ENV_PLUGINS_DIR` / `ENV_BUILTIN_PLUGIN_DIRS`，旧名常量为 `DEPRECATED_ENV_CONFIG_DIR` / `DEPRECATED_ENV_PLUGINS_DIR` / `DEPRECATED_ENV_BUILTIN_PLUGIN_DIRS`（均从 `tuckvyn_plugin` 根导出）。协议下发给子进程的环境变量同样统一为 `TUCKVYN_PLUGIN_PROTOCOL` / `TUCKVYN_PLUGIN_ID`（新名常量 `ENV_PROTOCOL` / `ENV_PLUGIN_ID`），宿主同时注入旧的 `TUCKUYN_PLUGIN_PROTOCOL` / `TUCKUYN_PLUGIN_ID` 作为 deprecated alias（`DEPRECATED_ENV_PROTOCOL` / `DEPRECATED_ENV_PLUGIN_ID`），两套变量值相同；插件作者应先读 `TUCKVYN_*` 新名，未设或为空时回退 `TUCKUYN_*`，只认旧名的老插件无需改动。测试专用的 `TUCKUYN_SAMPLE_PLUGIN_BIN` 不属于用户配置覆盖，保持原名。
 
 `PluginPaths::for_root(root)` 便于测试：配置 `<root>/plugins.json`，用户插件 `<root>/plugins/`，无内置目录。
 
@@ -116,7 +118,7 @@ license = "MIT"                   # 可选
 3. **归档条目名**（`validate_archive_entry`，协议层用于 `read` 的 `entry` 字段；`list` 响应中 `entries[].path` 只校验非空，越界条目由消费方/插件负责拒绝）：拒绝空串、>4096 字节、控制字符、以 `/` 或 `\` 开头的绝对路径、包含 `:`（盘符/ADS）、以 `/` 或 `\` 切分后的空段（`a//b`、`a/`）、`.` 段与 `..` 段。
 4. **`read` 的 `dest`**：宿主用 `std::path::absolute` 解析并创建父目录；若 `dest` 已是目录返回 `E_PLUGIN_IO`，若存在旧文件先删除（防止残留数据冒充成功）；`archive`/`dest` 必须是合法 UTF-8，否则 `E_PLUGIN_PATH`。响应成功后校验 `dest` 存在、是普通文件、字节数等于响应 `size`（若给出），否则 `E_PLUGIN_PROTOCOL`。`dest` 由宿主选择，插件只被要求写该文件。
 5. **`extract` 的 `dest`**：宿主创建目录并在响应后校验其为目录；条目路径消毒由插件负责（示例插件拒绝 `..`、绝对路径、反斜杠、盘符，返回 `E_SAMPLE_UNSAFE_PATH`）。
-6. **进程边界**：插件继承用户权限运行，非沙箱；不传 shell，`current_dir` 固定为插件目录，环境仅追加 `TUCKUYN_PLUGIN_PROTOCOL=1` 与 `TUCKUYN_PLUGIN_ID=<id>`（不清空继承环境）；stdin 写完即关闭；stdout 仅读取一行且有上限；stderr 最多采集 8 KiB 用于错误信息；Windows 加 `CREATE_NO_WINDOW`。超时（默认 30 s，可经 `PluginRuntime` 调整）时 kill 子进程并返回 `E_PLUGIN_TIMEOUT`。
+6. **进程边界**：插件继承用户权限运行，非沙箱；不传 shell，`current_dir` 固定为插件目录，环境仅追加 `TUCKVYN_PLUGIN_PROTOCOL=1`、`TUCKVYN_PLUGIN_ID=<id>`，并同时注入 deprecated 别名 `TUCKUYN_PLUGIN_PROTOCOL=1`、`TUCKUYN_PLUGIN_ID=<id>`（与对应新名同值；插件作者先读新名、未设或为空时回退旧名）（不清空继承环境）；stdin 写完即关闭；stdout 仅读取一行且有上限；stderr 最多采集 8 KiB 用于错误信息；Windows 加 `CREATE_NO_WINDOW`。超时（默认 30 s，可经 `PluginRuntime` 调整）时 kill 子进程并返回 `E_PLUGIN_TIMEOUT`。
 
 **安全边界声明**：本体系防护的是「路径逃逸、协议滥用、挂死/崩溃拖垮宿主」。外部插件是普通本机可执行文件，拥有当前用户全部权限；安装插件即信任其代码。本轮未做签名校验/权限沙箱，UI 必须提示用户只安装可信来源的插件。
 
@@ -228,7 +230,7 @@ pub fn test_plugin(id: &str, archive: Option<&Path>) -> Result<PluginTestReport,
 | `plugins disable <id> [--json]` | 禁用外部插件并从配置移除；文本 `plugin '<id>' disabled`，`--json` 输出 `{"id":"<id>","enabled":false}`；内置返回 `E_PLUGIN_BUILTIN` |
 | `plugins test <id> [--archive <path>] [--json]` | 内置：无归档报告覆盖格式，有归档探测并校验路由；外部：必须已启用且 ABI 匹配，启动新进程做 `probe` 握手/探测。文本 `plugin '<id>': OK - <message>` / `FAILED - <message>`；`--json` 输出 `{"id","ok","message"}`。结构化失败 `ok:false` 退出 3（`EXIT_PARTIAL`），协议/超时/崩溃/未启用/ABI 不符等错误在 stderr 输出 `error [<code>]: <message>` 并退出 1 |
 
-环境变量 `TUCKUYN_PLUGIN_CONFIG_DIR`、`TUCKUYN_PLUGINS_DIR`、`TUCKUYN_BUILTIN_PLUGINS_DIRS` 用于隔离配置与测试（见 5.1）。
+环境变量 `TUCKVYN_PLUGIN_CONFIG_DIR`、`TUCKVYN_PLUGINS_DIR`、`TUCKVYN_BUILTIN_PLUGINS_DIRS` 用于隔离配置与测试（见 5.1）；旧的 `TUCKUYN_*` 拼写仍作为 deprecated alias 兼容（新名优先、旧名回退）。插件协议变量 `TUCKVYN_PLUGIN_PROTOCOL` / `TUCKVYN_PLUGIN_ID` 由宿主注入，旧名 `TUCKUYN_PLUGIN_PROTOCOL` / `TUCKUYN_PLUGIN_ID` 以相同值同时注入作为 deprecated 别名。
 
 ## 12. 示例插件
 
@@ -247,8 +249,9 @@ pub fn test_plugin(id: &str, archive: Option<&Path>) -> Result<PluginTestReport,
 - `crates/tuckvyn-plugin/tests/manifest_tests.rs`：合法/可选字段/各 kind；非法 TOML、缺必填字段、非法 id/版本/kind/name、capabilities 组合、非法 abi/可选字段；清单 `entry` 越界（`..`、绝对、反斜杠、盘符、`.`、空段）；归档条目名校验；`resolve_entry` 限制；符号链接逃逸（Unix 真符号链接；Windows 尝试 `symlink_file`，无权限时跳过）。
 - `discovery_tests.rs`：正常发现与排序/来源、缺失目录忽略、缺清单/坏清单/目录名不符/重复 id、入口缺失、ABI 不匹配仍列出、用户目录优先、配置往返与非法配置。
 - `builtin_tests.rs`：4 个内置条目与格式映射、能力聚合、`route_format`（含 RAR 不路由）、内置不可启停、探测真实 ZIP/TAR.GZ 文件头、`probe_builtin` 不改变现有行为。
-- `protocol_tests.rs`（使用 `tests/support/mock_plugin.rs` 编译出的 mock 可执行文件，按目录名切换行为）：正常 probe/list/read/extract、`ok:false` 映射、崩溃含 stderr、`ok:true` 后非零退出、坏 JSON、错误协议版本、空输出、`ok:false` 缺字段、超时（真实等待 30 s 会被 `PluginRuntime` 缩短为毫秒级测试）、超大响应行（4 MiB 上限可缩短）、`read` 未写 dest/大小不符、空条目列表、路径穿越条目、未启用不启动进程、ABI 直接调用被拒、每次调用独立进程（pid 记录）。
+- `protocol_tests.rs`（使用 `tests/support/mock_plugin.rs` 编译出的 mock 可执行文件，按目录名切换行为）：正常 probe/list/read/extract、`ok:false` 映射、崩溃含 stderr、`ok:true` 后非零退出、坏 JSON、错误协议版本、空输出、`ok:false` 缺字段、超时（真实等待 30 s 会被 `PluginRuntime` 缩短为毫秒级测试）、超大响应行（4 MiB 上限可缩短）、`read` 未写 dest/大小不符、空条目列表、路径穿越条目、未启用不启动进程、ABI 直接调用被拒、每次调用独立进程（pid 记录）、环境变量注入（`TUCKVYN_*` 新名与 `TUCKUYN_*` 旧别名同值，并覆盖继承的陈旧值）。
 - `sample_plugin_e2e.rs`：真实示例插件发现、默认禁用、启用持久化、握手、TAR 探测、列目录、`read` 到 `dest`、缺失条目错误、`extract` 计数；环境变量缺失时 SKIP 并打印原因。
+- `config_env.rs`：插件位置环境变量契约——`TUCKVYN_*` 新名常量、旧 `TUCKUYN_*` 别名仍生效、两者同时设置时新名优先、新名为空时回退旧名、无覆盖时的默认根。
 - `crates/tuckvyn-app/tests/plugins.rs`：契约 API `plugins()`/`set_plugin_enabled` 与内置条目、外部默认禁用与持久化、ABI 不匹配、坏配置错误码、内置探测与路由不改行为、错误码稳定性。
 - `crates/tuckvyn-cli/tests/plugins_cli.rs`：真实 CLI 二进制 `plugins list/enable/disable/test`（文本与 `--json`）、错误退出码、示例插件 `test` 冒烟（缺失环境变量 SKIP）。
 

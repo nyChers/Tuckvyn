@@ -22,11 +22,34 @@ pub const PLUGINS_DIR_NAME: &str = "plugins";
 
 /// Environment variable overriding the plugin configuration root directory
 /// (`plugins.json` and the default user plugins directory live here).
-pub const ENV_CONFIG_DIR: &str = "TUCKUYN_PLUGIN_CONFIG_DIR";
+///
+/// This `TUCKVYN_*` spelling is the preferred name; the legacy
+/// [`DEPRECATED_ENV_CONFIG_DIR`] (`TUCKUYN_PLUGIN_CONFIG_DIR`) is still
+/// honoured as a fallback when this variable is unset or empty.
+pub const ENV_CONFIG_DIR: &str = "TUCKVYN_PLUGIN_CONFIG_DIR";
+/// Deprecated legacy alias of [`ENV_CONFIG_DIR`].
+///
+/// The prefix was originally misspelled `TUCKUYN_`; the old name keeps
+/// working as a fallback so existing scripts and test harnesses do not break.
+/// [`ENV_CONFIG_DIR`] always takes precedence when both are set.
+pub const DEPRECATED_ENV_CONFIG_DIR: &str = "TUCKUYN_PLUGIN_CONFIG_DIR";
 /// Environment variable overriding the user plugins directory.
-pub const ENV_PLUGINS_DIR: &str = "TUCKUYN_PLUGINS_DIR";
+///
+/// Preferred `TUCKVYN_*` spelling; [`DEPRECATED_ENV_PLUGINS_DIR`] is accepted
+/// as a deprecated fallback.
+pub const ENV_PLUGINS_DIR: &str = "TUCKVYN_PLUGINS_DIR";
+/// Deprecated legacy alias of [`ENV_PLUGINS_DIR`] (`TUCKUYN_PLUGINS_DIR`).
+/// Honoured only when [`ENV_PLUGINS_DIR`] is unset or empty.
+pub const DEPRECATED_ENV_PLUGINS_DIR: &str = "TUCKUYN_PLUGINS_DIR";
 /// Environment variable adding bundled plugin directories (path-list syntax).
-pub const ENV_BUILTIN_PLUGIN_DIRS: &str = "TUCKUYN_BUILTIN_PLUGINS_DIRS";
+///
+/// Preferred `TUCKVYN_*` spelling; [`DEPRECATED_ENV_BUILTIN_PLUGIN_DIRS`] is
+/// accepted as a deprecated fallback.
+pub const ENV_BUILTIN_PLUGIN_DIRS: &str = "TUCKVYN_BUILTIN_PLUGINS_DIRS";
+/// Deprecated legacy alias of [`ENV_BUILTIN_PLUGIN_DIRS`]
+/// (`TUCKUYN_BUILTIN_PLUGINS_DIRS`). Honoured only when
+/// [`ENV_BUILTIN_PLUGIN_DIRS`] is unset or empty.
+pub const DEPRECATED_ENV_BUILTIN_PLUGIN_DIRS: &str = "TUCKUYN_BUILTIN_PLUGINS_DIRS";
 
 /// Resolved filesystem locations used by plugin discovery and configuration.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,21 +72,33 @@ impl PluginPaths {
     ///   `~/.config/tuckvyn`
     ///
     /// The configuration file is `<root>/plugins.json`; the user plugin
-    /// directory is `<root>/plugins`. `TUCKUYN_PLUGIN_CONFIG_DIR`,
-    /// `TUCKUYN_PLUGINS_DIR` and `TUCKUYN_BUILTIN_PLUGINS_DIRS` override these.
+    /// directory is `<root>/plugins`. `TUCKVYN_PLUGIN_CONFIG_DIR`,
+    /// `TUCKVYN_PLUGINS_DIR` and `TUCKVYN_BUILTIN_PLUGINS_DIRS` override these.
+    ///
+    /// Backwards compatibility: the old misspelled names
+    /// `TUCKUYN_PLUGIN_CONFIG_DIR`, `TUCKUYN_PLUGINS_DIR` and
+    /// `TUCKUYN_BUILTIN_PLUGINS_DIRS` (see [`DEPRECATED_ENV_CONFIG_DIR`],
+    /// [`DEPRECATED_ENV_PLUGINS_DIR`] and
+    /// [`DEPRECATED_ENV_BUILTIN_PLUGIN_DIRS`]) are accepted as deprecated
+    /// aliases. For each location the new `TUCKVYN_*` variable wins when it is
+    /// set to a non-empty value; otherwise the legacy `TUCKUYN_*` variable is
+    /// used. An unset or empty variable counts as absent.
+    ///
     /// A `plugins` directory next to the running executable is always searched
     /// last as a bundled plugin directory.
     pub fn from_env() -> Self {
-        let root = non_empty_env(ENV_CONFIG_DIR)
+        let root = env_override(ENV_CONFIG_DIR, DEPRECATED_ENV_CONFIG_DIR)
             .map(PathBuf::from)
             .unwrap_or_else(|| default_config_root().join("tuckvyn"));
         let config_file = root.join(CONFIG_FILE_NAME);
-        let user_dir = non_empty_env(ENV_PLUGINS_DIR)
+        let user_dir = env_override(ENV_PLUGINS_DIR, DEPRECATED_ENV_PLUGINS_DIR)
             .map(PathBuf::from)
             .unwrap_or_else(|| root.join(PLUGINS_DIR_NAME));
 
         let mut builtin_dirs: Vec<PathBuf> = Vec::new();
-        if let Some(list) = non_empty_env(ENV_BUILTIN_PLUGIN_DIRS) {
+        if let Some(list) =
+            env_override(ENV_BUILTIN_PLUGIN_DIRS, DEPRECATED_ENV_BUILTIN_PLUGIN_DIRS)
+        {
             for dir in env::split_paths(&list) {
                 if !dir.as_os_str().is_empty() && !builtin_dirs.contains(&dir) {
                     builtin_dirs.push(dir);
@@ -100,6 +135,13 @@ impl PluginPaths {
 
 fn non_empty_env(name: &str) -> Option<String> {
     env::var(name).ok().filter(|value| !value.is_empty())
+}
+
+/// Resolve a user-facing override: the preferred `TUCKVYN_*` variable wins,
+/// and the deprecated `TUCKUYN_*` alias is consulted only when the new name is
+/// unset or empty.
+fn env_override(preferred: &str, deprecated: &str) -> Option<String> {
+    non_empty_env(preferred).or_else(|| non_empty_env(deprecated))
 }
 
 /// Platform-specific base directory under which `tuckvyn/` is created.

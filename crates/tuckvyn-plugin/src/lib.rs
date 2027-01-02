@@ -33,8 +33,9 @@ pub use builtin::{
     builtin_probe, route_format,
 };
 pub use config::{
-    CONFIG_FILE_NAME, CONFIG_VERSION, ENV_BUILTIN_PLUGIN_DIRS, ENV_CONFIG_DIR, ENV_PLUGINS_DIR,
-    PLUGINS_DIR_NAME, PluginConfig, PluginPaths, load_config, save_config,
+    CONFIG_FILE_NAME, CONFIG_VERSION, DEPRECATED_ENV_BUILTIN_PLUGIN_DIRS,
+    DEPRECATED_ENV_CONFIG_DIR, DEPRECATED_ENV_PLUGINS_DIR, ENV_BUILTIN_PLUGIN_DIRS, ENV_CONFIG_DIR,
+    ENV_PLUGINS_DIR, PLUGINS_DIR_NAME, PluginConfig, PluginPaths, load_config, save_config,
 };
 pub use discovery::{
     Discovery, ExternalPlugin, MANIFEST_FILE_NAME, PluginSource, discover_external,
@@ -45,9 +46,9 @@ pub use manifest::{
     validate_id,
 };
 pub use protocol::{
-    DEFAULT_MAX_RESPONSE_BYTES, DEFAULT_TIMEOUT, ExtractOutcome, MAX_STDERR_BYTES,
-    PROTOCOL_VERSION, PluginEntry, PluginOp, PluginOutcome, PluginRequest, PluginRuntime,
-    validate_archive_entry,
+    DEFAULT_MAX_RESPONSE_BYTES, DEFAULT_TIMEOUT, DEPRECATED_ENV_PLUGIN_ID, DEPRECATED_ENV_PROTOCOL,
+    ENV_PLUGIN_ID, ENV_PROTOCOL, ExtractOutcome, MAX_STDERR_BYTES, PROTOCOL_VERSION, PluginEntry,
+    PluginOp, PluginOutcome, PluginRequest, PluginRuntime, validate_archive_entry,
 };
 pub use registry::{
     PluginInfo, PluginRegistry, PluginTestReport, list_plugins, set_plugin_enabled,

@@ -129,6 +129,21 @@ fn main() {
         "hang" => {
             std::thread::sleep(Duration::from_secs(30));
         }
+
+        // Records the protocol environment variables it was started with so
+        // tests can check both the new `TUCKVYN_*` names and the deprecated
+        // `TUCKUYN_*` aliases injected by the host.
+        "envdump" => {
+            let read = |name: &str| std::env::var(name).ok();
+            let record = json!({
+                "TUCKVYN_PLUGIN_PROTOCOL": read("TUCKVYN_PLUGIN_PROTOCOL"),
+                "TUCKUYN_PLUGIN_PROTOCOL": read("TUCKUYN_PLUGIN_PROTOCOL"),
+                "TUCKVYN_PLUGIN_ID": read("TUCKVYN_PLUGIN_ID"),
+                "TUCKUYN_PLUGIN_ID": read("TUCKUYN_PLUGIN_ID"),
+            });
+            let _ = fs::write(plugin_dir.join("env.json"), record.to_string());
+            respond(json!({ "v": 1, "ok": true }));
+        }
         _ => respond(json!({
             "v": 1, "ok": false, "code": "E_MOCK_UNKNOWN_MODE", "message": mode
         })),

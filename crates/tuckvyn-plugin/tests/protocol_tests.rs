@@ -73,6 +73,63 @@ fn protocol_constants_and_request_shape_are_v1() {
 }
 
 #[test]
+fn plugin_env_injects_new_names_and_deprecated_aliases_with_same_values() {
+    use tuckvyn_plugin::{
+        DEPRECATED_ENV_PLUGIN_ID, DEPRECATED_ENV_PROTOCOL, ENV_PLUGIN_ID, ENV_PROTOCOL,
+    };
+
+    assert_eq!(ENV_PROTOCOL, "TUCKVYN_PLUGIN_PROTOCOL");
+    assert_eq!(ENV_PLUGIN_ID, "TUCKVYN_PLUGIN_ID");
+    assert_eq!(DEPRECATED_ENV_PROTOCOL, "TUCKUYN_PLUGIN_PROTOCOL");
+    assert_eq!(DEPRECATED_ENV_PLUGIN_ID, "TUCKUYN_PLUGIN_ID");
+
+    let temp = tempfile::tempdir().unwrap();
+    let (plugin, plugin_dir) = external(temp.path(), "envdump");
+    let runtime = PluginRuntime::default();
+
+    // Stale values inherited from the host environment must be overwritten
+    // by the values the host injects for the plugin process.
+    // SAFETY: this test is the only one in this binary that mutates the
+    // process environment, and it restores every variable before returning.
+    unsafe {
+        std::env::set_var(ENV_PROTOCOL, "99");
+        std::env::set_var(DEPRECATED_ENV_PROTOCOL, "98");
+        std::env::set_var(ENV_PLUGIN_ID, "stale-new-id");
+        std::env::set_var(DEPRECATED_ENV_PLUGIN_ID, "stale-old-id");
+    }
+    let result = plugin.probe(None, &runtime);
+    unsafe {
+        std::env::remove_var(ENV_PROTOCOL);
+        std::env::remove_var(DEPRECATED_ENV_PROTOCOL);
+        std::env::remove_var(ENV_PLUGIN_ID);
+        std::env::remove_var(DEPRECATED_ENV_PLUGIN_ID);
+    }
+    assert_eq!(result.unwrap(), None);
+
+    let raw = fs::read_to_string(plugin_dir.join("env.json")).unwrap();
+    let recorded: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    let expected_protocol = PROTOCOL_VERSION.to_string();
+    assert_eq!(
+        recorded["TUCKVYN_PLUGIN_PROTOCOL"],
+        expected_protocol.as_str(),
+        "{recorded}"
+    );
+    assert_eq!(
+        recorded["TUCKUYN_PLUGIN_PROTOCOL"],
+        expected_protocol.as_str(),
+        "{recorded}"
+    );
+    assert_eq!(recorded["TUCKVYN_PLUGIN_ID"], "mock-envdump", "{recorded}");
+    assert_eq!(recorded["TUCKUYN_PLUGIN_ID"], "mock-envdump", "{recorded}");
+    // Both spellings carry the same value, so a plugin preferring the new
+    // name and falling back to the old one always sees consistent data.
+    assert_eq!(
+        recorded["TUCKVYN_PLUGIN_PROTOCOL"],
+        recorded["TUCKUYN_PLUGIN_PROTOCOL"]
+    );
+    assert_eq!(recorded["TUCKVYN_PLUGIN_ID"], recorded["TUCKUYN_PLUGIN_ID"]);
+}
+#[test]
 fn good_plugin_handshake_probe_list_read_extract() {
     let temp = tempfile::tempdir().unwrap();
     let (plugin, plugin_dir) = external(temp.path(), "good");

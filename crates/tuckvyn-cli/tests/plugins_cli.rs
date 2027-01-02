@@ -27,6 +27,22 @@ license = "MIT"
 fn tuckvyn(root: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_tuckvyn"))
         .args(args)
+        .env("TUCKVYN_PLUGIN_CONFIG_DIR", root)
+        .env("TUCKVYN_PLUGINS_DIR", root.join("plugins"))
+        .env("TUCKVYN_BUILTIN_PLUGINS_DIRS", root.join("bundled"))
+        .output()
+        .expect("run tuckvyn")
+}
+
+/// The deprecated `TUCKUYN_*` spellings are still accepted: only the legacy
+/// variables are set here, and the new ones are explicitly removed so the
+/// fallback path is exercised even on a developer machine that exports them.
+fn tuckvyn_with_legacy_env(root: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_tuckvyn"))
+        .args(args)
+        .env_remove("TUCKVYN_PLUGIN_CONFIG_DIR")
+        .env_remove("TUCKVYN_PLUGINS_DIR")
+        .env_remove("TUCKVYN_BUILTIN_PLUGINS_DIRS")
         .env("TUCKUYN_PLUGIN_CONFIG_DIR", root)
         .env("TUCKUYN_PLUGINS_DIR", root.join("plugins"))
         .env("TUCKUYN_BUILTIN_PLUGINS_DIRS", root.join("bundled"))
@@ -214,6 +230,41 @@ fn plugins_list_enable_disable_and_errors() {
     assert!(output.status.success(), "stderr: {}", stderr(&output));
     assert!(stdout(&output).contains("OK"), "{}", stdout(&output));
     assert!(stdout(&output).contains("tar"), "{}", stdout(&output));
+}
+
+/// The old `TUCKUYN_*` plugin-location spellings remain accepted as
+/// deprecated aliases: with only those variables set, the real CLI still
+/// discovers the user plugin and persists `plugins.json` under that root.
+#[test]
+fn legacy_plugin_env_aliases_still_redirect_the_cli() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir_all(root.join("plugins")).unwrap();
+    fs::create_dir_all(root.join("bundled")).unwrap();
+    install_fake_plugin(root, "sample-ext", EXT_MANIFEST);
+
+    let output = tuckvyn_with_legacy_env(root, &["plugins", "list", "--json"]);
+    assert!(output.status.success(), "stderr: {}", stderr(&output));
+    let plugins = json_plugins(&output);
+    let ext = find(&plugins, "sample-ext");
+    assert_eq!(ext["enabled"], false, "{ext}");
+    let source = ext["source"].as_str().unwrap();
+    assert!(source.starts_with("user:"), "{ext}");
+    assert!(
+        source.contains("plugins") && source.contains("sample-ext"),
+        "legacy TUCKUYN_PLUGINS_DIR must point discovery at the scratch root: {ext}"
+    );
+
+    // TUCKUYN_PLUGIN_CONFIG_DIR is the config root that receives plugins.json.
+    let output = tuckvyn_with_legacy_env(root, &["plugins", "enable", "sample-ext"]);
+    assert!(output.status.success(), "stderr: {}", stderr(&output));
+    let config_path = root.join("plugins.json");
+    assert!(
+        config_path.is_file(),
+        "legacy TUCKUYN_PLUGIN_CONFIG_DIR must receive plugins.json"
+    );
+    let config: Value = serde_json::from_str(&fs::read_to_string(&config_path).unwrap()).unwrap();
+    assert_eq!(config["enabled"]["sample-ext"], true);
 }
 
 fn sample_bin() -> Option<PathBuf> {

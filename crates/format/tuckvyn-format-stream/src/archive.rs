@@ -1,4 +1,4 @@
-//! Single-stream archive reader/writer (gzip / bzip2 / xz / zstd).
+//! Single-stream archive reader/writer (gzip / bzip2 / xz / zstd / lz4).
 
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -59,6 +59,7 @@ fn stream_name(path: &Path, kind: FrameKind) -> String {
         FrameKind::Bzip2 => &[".bz2", ".bzip2", ".tbz", ".tbz2"],
         FrameKind::Xz => &[".xz", ".txz"],
         FrameKind::Zstd => &[".zst", ".zstd", ".tzst"],
+        FrameKind::Lz4 => &[".lz4"],
     };
     for suf in suffixes {
         if lower.ends_with(suf) && base.len() > suf.len() {
@@ -74,6 +75,7 @@ fn method_for(kind: FrameKind) -> Method {
         FrameKind::Bzip2 => Method::Bzip2,
         FrameKind::Xz => Method::Xz,
         FrameKind::Zstd => Method::Zstd,
+        FrameKind::Lz4 => Method::Lz4,
     }
 }
 
@@ -86,6 +88,7 @@ fn caps_for(kind: FrameKind) -> FormatCapabilities {
         FrameKind::Bzip2 => &[Method::Bzip2],
         FrameKind::Xz => &[Method::Xz],
         FrameKind::Zstd => &[Method::Zstd],
+        FrameKind::Lz4 => &[Method::Lz4],
     };
     if kind == FrameKind::Gzip {
         caps.can_write = true;
@@ -130,7 +133,7 @@ fn probe_stream(
     }
 }
 
-/// Reader for a single-file compressed stream (.gz/.bz2/.xz/.zst).
+/// Reader for a single-file compressed stream (.gz/.bz2/.xz/.zst/.lz4).
 pub struct StreamArchiveReader {
     path: PathBuf,
     format: FormatId,
@@ -542,4 +545,12 @@ stream_factory!(
     &[0x28, 0xB5, 0x2F, 0xFD],
     &[".tar.zst", ".tzst"],
     ".zst"
+);
+stream_factory!(
+    Lz4Format,
+    FormatId::Lz4,
+    FrameKind::Lz4,
+    &[0x04, 0x22, 0x4D, 0x18],
+    &[],
+    ".lz4"
 );

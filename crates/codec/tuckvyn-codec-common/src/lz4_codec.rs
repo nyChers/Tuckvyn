@@ -100,12 +100,41 @@ pub(crate) fn lz4_frame_encoder() -> Result<CodecEncoder, CodecError> {
 // decoder is polled again. We therefore collect the complete frame and
 // decode it in one go at `finish`.
 fn lz4_frame_decompress(input: &[u8]) -> Result<Vec<u8>, CodecError> {
-    let mut decoder = lz4_flex::frame::FrameDecoder::new(input);
+    // Decode every frame of the stream: the LZ4 frame format allows several
+    // frames to be concatenated, and skippable frames (magic 0x184D2A50..=5F)
+    // may carry arbitrary metadata that does not contribute output. Anything
+    // else between frames (or trailing garbage) is corruption.
     let mut out = Vec::new();
-    decoder
-        .read_to_end(&mut out)
-        .map_err(|e| CodecError::corrupt(format!("lz4 frame: {e}")))?;
-    Ok(out)
+    let mut rest = input;
+    loop {
+        if rest.is_empty() {
+            return Ok(out);
+        }
+        if rest.len() >= 4 {
+            let magic = u32::from_le_bytes([rest[0], rest[1], rest[2], rest[3]]);
+            if (0x184D_2A50..=0x184D_2A5F).contains(&magic) {
+                if rest.len() < 8 {
+                    return Err(CodecError::corrupt(
+                        "lz4 frame: truncated skippable frame header",
+                    ));
+                }
+                let size = u32::from_le_bytes([rest[4], rest[5], rest[6], rest[7]]) as usize;
+                let total = 8usize
+                    .checked_add(size)
+                    .filter(|total| *total <= rest.len())
+                    .ok_or_else(|| CodecError::corrupt("lz4 frame: truncated skippable frame"))?;
+                rest = &rest[total..];
+                continue;
+            }
+        }
+        let mut decoder = lz4_flex::frame::FrameDecoder::new(rest);
+        decoder
+            .read_to_end(&mut out)
+            .map_err(|e| CodecError::corrupt(format!("lz4 frame: {e}")))?;
+        // `FrameDecoder` reads exactly as many bytes as the frame occupies, so
+        // the unconsumed tail is the start of the next frame.
+        rest = decoder.into_inner();
+    }
 }
 
 pub(crate) fn lz4_frame_decoder() -> Result<CodecDecoder, CodecError> {

@@ -1,7 +1,9 @@
-//! Framed byte-stream decompression (gzip / bzip2 / xz / zstd) built purely on
-//! the injected [`CodecProvider`]. The gzip header and trailer (CRC-32 + ISIZE)
-//! are parsed and validated here because a codec provider only exposes raw
-//! Deflate for gzip.
+//! Framed byte-stream decompression (gzip / bzip2 / xz / zstd / lz4) built
+//! purely on the injected [`CodecProvider`]. The gzip header and trailer
+//! (CRC-32 + ISIZE) are parsed and validated here because a codec provider
+//! only exposes raw Deflate for gzip. For LZ4 frames only the leading magic is
+//! validated here; the frame header checksum, blocks and content checksum are
+//! validated by the codec provider's frame decoder.
 
 use std::collections::VecDeque;
 use std::fs::File;
@@ -21,6 +23,7 @@ pub enum FrameKind {
     Bzip2,
     Xz,
     Zstd,
+    Lz4,
 }
 
 impl FrameKind {
@@ -30,6 +33,7 @@ impl FrameKind {
             Self::Bzip2 => "bzip2",
             Self::Xz => "xz",
             Self::Zstd => "zstd",
+            Self::Lz4 => "lz4",
         }
     }
 
@@ -40,10 +44,16 @@ impl FrameKind {
             FormatId::Bz2 | FormatId::TarBz2 => Some(Self::Bzip2),
             FormatId::Xz | FormatId::TarXz => Some(Self::Xz),
             FormatId::Zstd | FormatId::TarZst => Some(Self::Zstd),
+            FormatId::Lz4 => Some(Self::Lz4),
             _ => None,
         }
     }
 }
+
+/// Magic number of a standard LZ4 frame (little-endian `0x184D2204`).
+const LZ4_FRAME_MAGIC: [u8; 4] = [0x04, 0x22, 0x4D, 0x18];
+/// Magic number of the obsolete LZ4 legacy frame (`0x184C2102`).
+const LZ4_LEGACY_MAGIC: [u8; 4] = [0x02, 0x21, 0x4C, 0x18];
 
 fn corrupt_io(msg: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, msg.into())
@@ -66,11 +76,157 @@ fn read_full<R: Read>(r: &mut R, buf: &mut [u8]) -> Result<(), ArchiveError> {
         .map_err(|e| ArchiveError::corrupt(format!("truncated stream: {e}")))
 }
 
+/// XXH32 (seed-configurable), the checksum used by the LZ4 frame header.
+/// Only the first 14 bytes of a header are hashed, but the full algorithm is
+/// implemented so the function is a faithful XXH32.
+fn xxh32(data: &[u8], seed: u32) -> u32 {
+    const PRIME1: u32 = 0x9E37_79B1;
+    const PRIME2: u32 = 0x85EB_CA77;
+    const PRIME3: u32 = 0xC2B2_AE3D;
+    const PRIME4: u32 = 0x27D4_EB2F;
+    const PRIME5: u32 = 0x1656_67B1;
+
+    fn round(acc: u32, lane: u32) -> u32 {
+        acc.wrapping_add(lane.wrapping_mul(PRIME2))
+            .rotate_left(13)
+            .wrapping_mul(PRIME1)
+    }
+    fn lane(bytes: &[u8]) -> u32 {
+        u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
+    }
+
+    let len = data.len();
+    let mut i = 0;
+    let mut h: u32;
+    if len >= 16 {
+        let mut v1 = seed.wrapping_add(PRIME1).wrapping_add(PRIME2);
+        let mut v2 = seed.wrapping_add(PRIME2);
+        let mut v3 = seed;
+        let mut v4 = seed.wrapping_sub(PRIME1);
+        while i + 16 <= len {
+            v1 = round(v1, lane(&data[i..i + 4]));
+            v2 = round(v2, lane(&data[i + 4..i + 8]));
+            v3 = round(v3, lane(&data[i + 8..i + 12]));
+            v4 = round(v4, lane(&data[i + 12..i + 16]));
+            i += 16;
+        }
+        h = v1
+            .rotate_left(1)
+            .wrapping_add(v2.rotate_left(7))
+            .wrapping_add(v3.rotate_left(12))
+            .wrapping_add(v4.rotate_left(18));
+    } else {
+        h = seed.wrapping_add(PRIME5);
+    }
+    h = h.wrapping_add(len as u32);
+    while i + 4 <= len {
+        h = h
+            .wrapping_add(lane(&data[i..i + 4]).wrapping_mul(PRIME3))
+            .rotate_left(17)
+            .wrapping_mul(PRIME4);
+        i += 4;
+    }
+    while i < len {
+        h = h
+            .wrapping_add(u32::from(data[i]).wrapping_mul(PRIME5))
+            .rotate_left(11)
+            .wrapping_mul(PRIME1);
+        i += 1;
+    }
+    h ^= h >> 15;
+    h = h.wrapping_mul(PRIME2);
+    h ^= h >> 13;
+    h = h.wrapping_mul(PRIME3);
+    h ^= h >> 16;
+    h
+}
+
+/// Validate the leading LZ4 frame header eagerly: magic, FC/BD descriptor,
+/// optional content size / dictionary id, and the one-byte header checksum.
+/// This way `list`/`info` reject a damaged frame header immediately instead
+/// of advertising an entry that can never be decoded. Skippable frames before
+/// the first real frame are skipped; a stream made only of skippable frames is
+/// accepted here and decodes to no content through the codec provider.
+fn validate_lz4_header(file: &mut File, file_len: u64) -> Result<(), ArchiveError> {
+    loop {
+        // A stream made only of skippable frames ends cleanly at EOF, but a
+        // zero-byte file contains no frame at all and is corrupt.
+        let pos = file.stream_position().map_err(ArchiveError::Io)?;
+        if pos >= file_len {
+            if pos == 0 {
+                return Err(ArchiveError::corrupt("lz4 stream contains no frame"));
+            }
+            return Ok(());
+        }
+        let mut magic = [0u8; 4];
+        read_full(file, &mut magic)?;
+        if magic == LZ4_LEGACY_MAGIC {
+            return Err(ArchiveError::UnsupportedFeature(
+                "LZ4 legacy frame format is not supported",
+            ));
+        }
+        let magic_value = u32::from_le_bytes(magic);
+        if (0x184D_2A50..=0x184D_2A5F).contains(&magic_value) {
+            // Skippable frame: magic + 32-bit little-endian payload size + data.
+            let mut size = [0u8; 4];
+            read_full(file, &mut size)?;
+            let size = u64::from(u32::from_le_bytes(size));
+            let pos = file.stream_position().map_err(ArchiveError::Io)?;
+            if size > file_len.saturating_sub(pos) {
+                return Err(ArchiveError::corrupt("lz4 skippable frame is truncated"));
+            }
+            file.seek(SeekFrom::Current(size as i64))
+                .map_err(ArchiveError::Io)?;
+            continue;
+        }
+        if magic != LZ4_FRAME_MAGIC {
+            return Err(ArchiveError::corrupt("invalid lz4 frame magic"));
+        }
+        // FC (FLG) and BD descriptor bytes.
+        let mut fixed = [0u8; 2];
+        read_full(file, &mut fixed)?;
+        let (flg, bd) = (fixed[0], fixed[1]);
+        if flg >> 6 != 1 {
+            return Err(ArchiveError::corrupt("unsupported lz4 frame version"));
+        }
+        if flg & 0x02 != 0 || bd & 0x8F != 0 {
+            return Err(ArchiveError::corrupt("reserved lz4 frame header bits set"));
+        }
+        if !(4..=7).contains(&((bd >> 4) & 0x07)) {
+            return Err(ArchiveError::corrupt("unsupported lz4 block maximum size"));
+        }
+        // Descriptor bytes covered by the header checksum: FLG, BD, optional
+        // content size (8 bytes) and dictionary id (4 bytes).
+        let mut descriptor = [0u8; 14];
+        descriptor[0] = flg;
+        descriptor[1] = bd;
+        let descriptor_len =
+            2 + if flg & 0x08 != 0 { 8 } else { 0 } + if flg & 0x01 != 0 { 4 } else { 0 };
+        read_full(file, &mut descriptor[2..descriptor_len])?;
+        let mut checksum = [0u8; 1];
+        read_full(file, &mut checksum)?;
+        let expected = (xxh32(&descriptor[..descriptor_len], 0) >> 8) as u8;
+        if expected != checksum[0] {
+            return Err(ArchiveError::corrupt(format!(
+                "lz4 frame header checksum mismatch: computed {expected:#04x}, header {:#04x}",
+                checksum[0]
+            )));
+        }
+        if flg & 0x01 != 0 {
+            return Err(ArchiveError::UnsupportedFeature(
+                "LZ4 frames that require an external dictionary are not supported",
+            ));
+        }
+        return Ok(());
+    }
+}
+
 /// A decompressed byte stream on top of one framed compressed file.
 ///
-/// Only a single frame/member is supported (concatenated gzip members or
+/// Only a single gzip member is supported (concatenated gzip members or
 /// trailing garbage are not decoded; the gzip trailer of the first member is
-/// validated instead).
+/// validated instead). LZ4 streams decode every concatenated frame and skip
+/// skippable frames, while trailing bytes that are not a frame are corruption.
 pub struct FrameReader {
     file: File,
     kind: FrameKind,
@@ -181,6 +337,12 @@ impl FrameReader {
             FrameKind::Zstd => {
                 remaining = file_len;
                 dec = Some(codec.zstd_decoder().map_err(ArchiveError::from)?);
+            }
+            FrameKind::Lz4 => {
+                validate_lz4_header(&mut file, file_len)?;
+                file.seek(SeekFrom::Start(0)).map_err(ArchiveError::Io)?;
+                remaining = file_len;
+                dec = Some(codec.lz4_frame_decoder().map_err(ArchiveError::from)?);
             }
         }
 
@@ -377,5 +539,20 @@ fn skip_cstr(file: &mut File) -> Result<(), ArchiveError> {
                 "gzip header string is unreasonably long",
             ));
         }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::xxh32;
+
+    #[test]
+    fn xxh32_matches_reference_vectors() {
+        assert_eq!(xxh32(b"", 0), 0x02CC_5D05);
+        assert_eq!(xxh32(b"a", 0), 0x550D_7456);
+        assert_eq!(xxh32(b"abc", 0), 0x32D1_53FF);
+        assert_eq!(
+            xxh32(b"Nobody inspects the spammish repetition", 0),
+            0xE229_3B2F
+        );
     }
 }

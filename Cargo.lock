@@ -2956,6 +2956,7 @@ dependencies = [
 name = "tuckvyn-format-stream"
 version = "0.2.0-alpha.1"
 dependencies = [
+ "lz4_flex",
  "tempfile",
  "tuckvyn-codec",
  "tuckvyn-codec-hp",

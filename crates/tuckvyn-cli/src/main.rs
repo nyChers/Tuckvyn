@@ -1249,6 +1249,8 @@ mod tests {
         assert_eq!(infer_format(Path::new("a.tar.zst")), Some(FormatId::TarZst));
         assert_eq!(infer_format(Path::new("a.7z")), Some(FormatId::SevenZ));
         assert_eq!(infer_format(Path::new("a.gz")), Some(FormatId::Gz));
+        assert_eq!(infer_format(Path::new("a.lz4")), Some(FormatId::Lz4));
+        assert_eq!(infer_format(Path::new("A.LZ4")), Some(FormatId::Lz4));
         assert_eq!(infer_format(Path::new("a.tar")), Some(FormatId::Tar));
         assert_eq!(infer_format(Path::new("a.unknown")), None);
         assert_eq!(infer_format(Path::new("zip")), None);

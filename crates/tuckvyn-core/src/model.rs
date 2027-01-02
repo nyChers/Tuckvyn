@@ -268,6 +268,8 @@ pub enum FormatId {
     Bz2,
     Xz,
     Zstd,
+    /// LZ4 frame format (.lz4), read-only in v0.3.
+    Lz4,
     SevenZ,
     Rar,
     /// TAR container compressed with gzip (.tar.gz / .tgz).
@@ -289,6 +291,7 @@ impl FormatId {
         FormatId::Bz2,
         FormatId::Xz,
         FormatId::Zstd,
+        FormatId::Lz4,
         FormatId::Rar,
         FormatId::TarGz,
         FormatId::TarBz2,
@@ -305,6 +308,7 @@ impl FormatId {
             Self::Bz2 => "bz2",
             Self::Xz => "xz",
             Self::Zstd => "zst",
+            Self::Lz4 => "lz4",
             Self::SevenZ => "7z",
             Self::Rar => "rar",
             Self::TarGz => "tar.gz",
@@ -322,6 +326,7 @@ impl FormatId {
             Self::Bz2 => "BZ2 (bzip2)",
             Self::Xz => "XZ",
             Self::Zstd => "Zstandard",
+            Self::Lz4 => "LZ4",
             Self::SevenZ => "7Z",
             Self::Rar => "RAR",
             Self::TarGz => "TAR.GZ",
@@ -340,6 +345,7 @@ impl FormatId {
             Self::Bz2 => &["bz2"],
             Self::Xz => &["xz"],
             Self::Zstd => &["zst", "zstd"],
+            Self::Lz4 => &["lz4"],
             Self::SevenZ => &["7z"],
             Self::Rar => &["rar"],
             Self::TarGz => &["tar.gz", "tgz"],
@@ -359,6 +365,7 @@ impl FormatId {
             "bz2" | "bzip2" => Some(Self::Bz2),
             "xz" => Some(Self::Xz),
             "zst" | "zstd" => Some(Self::Zstd),
+            "lz4" => Some(Self::Lz4),
             "7z" | "sevenz" | "sevenzip" => Some(Self::SevenZ),
             "rar" => Some(Self::Rar),
             "tar.gz" | "tgz" => Some(Self::TarGz),
@@ -369,9 +376,12 @@ impl FormatId {
         }
     }
 
-    /// True for single-stream compressors wrapping one payload (gzip/bzip2/xz/zstd).
+    /// True for single-stream compressors wrapping one payload (gzip/bzip2/xz/zstd/lz4).
     pub const fn is_stream(self) -> bool {
-        matches!(self, Self::Gz | Self::Bz2 | Self::Xz | Self::Zstd)
+        matches!(
+            self,
+            Self::Gz | Self::Bz2 | Self::Xz | Self::Zstd | Self::Lz4
+        )
     }
 }
 

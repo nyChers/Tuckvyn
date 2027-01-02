@@ -1,0 +1,2 @@
+# Test fixtures are compared byte-for-byte; never apply line-ending conversion.
+crates/format/tuckvyn-format-stream/tests/fixtures/lz4/** -text

@@ -1863,7 +1863,7 @@ if ($UpdateReport) {
     [void]$rb.AppendLine('### 3.3 已修复（task-35，dev 5c7815e）：Bandizip 7.36 TAR/TAR.GZ 的 GBK 文件名')
     [void]$rb.AppendLine('')
     [void]$rb.AppendLine('- Bandizip 写入的 tar 头无 PAX/UTF-8 标记，文件名字节为 GBK/CP936。task-35 之前 Tuckvyn 按 CP437 解码得到乱码名，`list` 不一致且 `extract` 跳过 Unicode 条目；本分支已 rebase 到含 task-35 的 dev，Tuckvyn 通过宿主 ANSI 代码页解码 GBK，中文/日文/希腊字母名恢复正常。')
-    [void]$rb.AppendLine('- 仍有一个外部有损点：Bandizip 自己把 GBK 无法表示的希腊字母 `ά` 写成 `?`（归档内字节即 `unicode-你好-世界-日本語-Ελληνικ?.txt`，不是 Tuckvyn 解码错误）。Tuckvyn `list` 按 content-only 断言条目数（10）；`test` 通过；`extract` 在 Windows 上安全拒绝该单条（exit 3、`E_SECURITY_WINDOWS_NAME_INVALID`、`entries_skipped=1`），其余 9 个文件与 4 个目录逐字节还原（known-name-skip）。manifest 两行期望保持 `content-only` + `known-name-skip`，notes 文本由 task-32（accept-f）在合入后更新。')
+    [void]$rb.AppendLine('- 仍有一个外部有损点：Bandizip 自己把 GBK 无法表示的希腊字母 `ά` 写成 `?`（归档内字节即 `unicode-你好-世界-日本語-Ελληνικ?.txt`，不是 Tuckvyn 解码错误）。Tuckvyn `list` 按 content-only 断言条目数（10）；`test` 通过；`extract` 在 Windows 上安全拒绝该单条（exit 3、`E_SECURITY_WINDOWS_NAME_INVALID`、`entries_skipped=1`），其余 9 个文件与 4 个目录逐字节还原（known-name-skip）。manifest 两行期望保持 `content-only` + `known-name-skip`；本分支 manifest 中这两行 notes 为空字符串，notes 说明由 task-32 随 dev-impl-e 补充并在合入后生效。')
     [void]$rb.AppendLine('- 结果：修复前 Bandizip TAR/TGZ 4 行 FAIL（ext-bandizip-tar/tar-gz 的 list/extract）在本轮全部 PASS（按上述 content-only/known-name-skip 口径），矩阵 PASS=181 FAIL=0 SKIP=0。')
     [void]$rb.AppendLine('')
     [void]$rb.AppendLine('### 3.4 ZIP ZipCrypto / ZIP AES-256 状态')

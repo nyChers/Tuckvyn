@@ -137,6 +137,37 @@ fn detection_needs_enough_evidence_from_a_candidate_encoding() {
 }
 
 #[test]
+fn multilingual_gbk_fixture_name_is_not_misread_as_big5() {
+    // Legacy name bytes of Bandizip's multilingual TAR fixture: Chinese and
+    // Japanese encoded as GBK plus a Greek word (`?` for the unrepresentable
+    // byte). chardetng alone guesses Big5 for this stream; the plausibility
+    // veto must recover GBK whether the name stands alone or sits among the
+    // ASCII names of a real archive.
+    let name: &[u8] = b"unicode-\xC4\xE3\xBA\xC3-\xCA\xC0\xBD\xE7-\xC8\xD5\xB1\xBE\xD5\x5A-\xA6\xA5\xA6\xCB\xA6\xCB\xA6\xC7\xA6\xCD\xA6\xC9\xA6\xCA?.txt";
+    let expected = "unicode-你好-世界-日本語-Ελληνικ?.txt";
+    assert_eq!(
+        decode_strict(name, NameEncoding::Gbk).as_deref(),
+        Some(expected)
+    );
+
+    let single = detect_legacy_names([name]).expect("GBK must be recovered");
+    assert_eq!(single.name, NameEncoding::Gbk);
+    assert_eq!(single.confidence, 95);
+
+    let mut detector = tuckvyn_core::NameDetector::new();
+    for raw in [b"hello.txt".as_slice(), name, b"big.bin".as_slice()] {
+        detector.feed(raw);
+    }
+    let archive = detector.detect().expect("GBK must be recovered");
+    assert_eq!(archive.name, NameEncoding::Gbk);
+    assert_eq!(archive.confidence, 95);
+
+    // The misread Big5 candidate is still strictly decodable, which is why
+    // the detection needed an evidence-based veto rather than a decode error.
+    assert!(decode_strict(name, NameEncoding::Big5).is_some());
+}
+
+#[test]
 fn realistic_names_are_detected_for_every_candidate_encoding() {
     let cases: &[(&'static encoding_rs::Encoding, NameEncoding, &[&str])] = &[
         (

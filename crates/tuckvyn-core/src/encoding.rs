@@ -19,6 +19,28 @@
 //!    only when it strictly decodes the whole stream with sufficient
 //!    evidence; anything else (including the single-byte guesses chardetng
 //!    often makes for short names) falls back to CP437.
+//! 5. A guess that survives step 4 is still vetoed when its strict decode is
+//!    not plausible as real archive names (see "Plausibility check" below).
+//!    In that case the first clean candidate in the fixed order GB18030,
+//!    Big5, Shift_JIS, EUC-KR wins, provided it decodes strictly with enough
+//!    evidence. If no candidate is clean, the original guess is kept: an
+//!    unusual-but-real name is still decoded better in its own encoding than
+//!    by the CP437 fallback.
+//!
+//! ## Plausibility check
+//!
+//! `chardetng` scores byte statistics, so a stream mixing scripts can tip it
+//! toward a wrong CJK encoding that nonetheless decodes strictly — Bandizip's
+//! TAR fixture name `unicode-<GBK>?.txt` (`你 好 / 世 界 / 日 本 語 /
+//! Ελληνικ`) is guessed as Big5, whose strict decode contains a detached
+//! kana voiced-sound mark (`゜`) between Han characters. [`decode_anomalies`]
+//! counts characters that never occur in real names of the candidate
+//! encoding: private-use code points (what decoding Big5 bytes as GBK
+//! usually produces), control/noncharacters, CJK compatibility ideographs and
+//! radicals, kana sound marks that do not follow a kana letter, and kana
+//! letters inside a Big5 or EUC-KR decode. Zero anomalies means "clean". The
+//! check is only a veto: a clean chardetng guess is never overridden, so the
+//! encodings of ordinary archives are unchanged.
 //!
 //! ## Confidence
 //!
@@ -32,6 +54,8 @@
 //! EUC-KR), so they stay with the CP437 fallback until the user overrides
 //! the encoding manually. Archives whose legacy names are mostly ASCII are
 //! not affected: ASCII-only names are valid UTF-8 and never reach detection.
+//! The confidence of an adopted alternative is computed from its own strict
+//! decode the same way.
 
 use encoding_rs::Encoding;
 
@@ -117,13 +141,18 @@ impl NameDetector {
         // UTF-8 was already handled by the caller (valid UTF-8 names never
         // enter the detector), so UTF-8 is not an admissible guess here.
         let guessed = self.detector.guess(None, chardetng::Utf8Detection::Deny);
-        let candidate = candidate_for(guessed)?;
-        let decoded = decode_strict(&self.bytes, candidate)?;
-        let non_ascii = decoded.chars().filter(|c| !c.is_ascii()).count();
-        let confidence = confidence_for(non_ascii);
-        if confidence < AUTO_CONFIDENCE_THRESHOLD {
-            return None;
-        }
+        let primary = candidate_for(guessed)?;
+        let (primary_text, primary_confidence) = self.admissible(primary)?;
+        // Plausibility veto: a guess whose strict decode is clean is final.
+        // Otherwise switch to the first alternative that decodes strictly
+        // with enough evidence and leaves no anomalies; if none does, keep
+        // the original guess (see the module docs).
+        let (candidate, confidence) = if decode_anomalies(&primary_text, primary) == 0 {
+            (primary, primary_confidence)
+        } else {
+            self.clean_alternative(primary)
+                .unwrap_or((primary, primary_confidence))
+        };
         // GBK and GB18030 share a decoder; a stream that contains a valid
         // GB18030 four-byte sequence is labelled as GB18030.
         let name = if candidate == NameEncoding::Gbk && has_gb18030_four_byte(&self.bytes) {
@@ -139,6 +168,127 @@ impl NameDetector {
             alternatives: Vec::new(),
         })
     }
+
+    /// Strict-decode `candidate` over the whole legacy stream and derive its
+    /// evidence confidence. `None` when the bytes are not valid in the
+    /// candidate or the confidence is below [`AUTO_CONFIDENCE_THRESHOLD`].
+    fn admissible(&self, candidate: NameEncoding) -> Option<(String, u8)> {
+        let decoded = decode_strict(&self.bytes, candidate)?;
+        let non_ascii = decoded.chars().filter(|c| !c.is_ascii()).count();
+        let confidence = confidence_for(non_ascii);
+        if confidence < AUTO_CONFIDENCE_THRESHOLD {
+            return None;
+        }
+        Some((decoded, confidence))
+    }
+
+    /// First candidate other than `primary` (in the fixed preference order
+    /// [`AUTO_CANDIDATES`]) that is admissible and passes the plausibility
+    /// check. Used only when the primary guess is itself implausible.
+    fn clean_alternative(&self, primary: NameEncoding) -> Option<(NameEncoding, u8)> {
+        AUTO_CANDIDATES
+            .into_iter()
+            .filter(|candidate| *candidate != primary)
+            .find_map(|candidate| {
+                let (decoded, confidence) = self.admissible(candidate)?;
+                (decode_anomalies(&decoded, candidate) == 0).then_some((candidate, confidence))
+            })
+    }
+}
+
+/// Adoptable legacy encodings, in the order tried when the chardetng guess is
+/// vetoed by the plausibility check. GB18030 (which covers GBK) comes first:
+/// it is the legacy Chinese encoding with the widest coverage.
+const AUTO_CANDIDATES: [NameEncoding; 4] = [
+    NameEncoding::Gbk,
+    NameEncoding::Big5,
+    NameEncoding::ShiftJis,
+    NameEncoding::EucKr,
+];
+
+/// Count characters in a strict decode that make it implausible as a real
+/// archive name in `encoding` (the candidate encoding that produced `text`).
+///
+/// Zero means the decode is clean. The categories are conservative: they
+/// only fire on code points that real file names of the candidate encoding
+/// do not contain, so a genuine name is never vetoed because of its script
+/// mix alone.
+///
+/// * Private-use code points: decoding Big5 bytes as GBK typically lands
+///   here (user-defined areas of both tables).
+/// * Control characters (other than the `\n`/`\t` separators) and Unicode
+///   noncharacters.
+/// * CJK compatibility ideographs and CJK radical code points: decoding
+///   table fallbacks that real names do not use.
+/// * Kana sound marks (`゛゜ゝゞヽヾ`, combining voiced marks) that do not
+///   immediately follow a kana letter: in Japanese they only occur attached
+///   to kana, so an isolated mark is a symptom of a wrong CJK encoding
+///   (Bandizip's GBK name misread as Big5 yields `-゜-`).
+/// * Kana letters (hiragana, katakana, half-width katakana, `ー`) inside a
+///   Big5 or EUC-KR decode: Chinese and Korean legacy names do not use kana.
+///   GBK/GB18030 and Shift_JIS legitimately contain kana (`の`, Japanese
+///   names), so those encodings allow them.
+pub fn decode_anomalies(text: &str, encoding: NameEncoding) -> usize {
+    let kana_allowed = !matches!(encoding, NameEncoding::Big5 | NameEncoding::EucKr);
+    let mut anomalies = 0;
+    let mut previous: Option<char> = None;
+    for c in text.chars() {
+        let anomalous = if is_private_use(c)
+            || is_noncharacter(c)
+            || (c.is_control() && !matches!(c, '\n' | '\t'))
+        {
+            true
+        } else if is_kana_mark(c) {
+            // A sound mark is only plausible directly after a kana letter.
+            !previous.is_some_and(is_kana_letter)
+        } else if is_kana_letter(c) {
+            !kana_allowed
+        } else {
+            is_compatibility_or_radical(c)
+        };
+        if anomalous {
+            anomalies += 1;
+        }
+        previous = Some(c);
+    }
+    anomalies
+}
+
+fn is_private_use(c: char) -> bool {
+    matches!(
+        c,
+        '\u{E000}'..='\u{F8FF}' | '\u{F0000}'..='\u{FFFFD}' | '\u{100000}'..='\u{10FFFD}'
+    )
+}
+
+fn is_noncharacter(c: char) -> bool {
+    let code = c as u32;
+    (0xFD_D0..=0xFD_EF).contains(&code) || (code & 0xFFFE) == 0xFFFE
+}
+
+fn is_compatibility_or_radical(c: char) -> bool {
+    matches!(
+        c,
+        '\u{F900}'..='\u{FAFF}'
+            | '\u{2E80}'..='\u{2EFF}'
+            | '\u{2F00}'..='\u{2FDF}'
+            | '\u{2F800}'..='\u{2FA1F}'
+    )
+}
+
+/// Kana letters: hiragana, katakana (including the prolonged sound mark
+/// `ー`) and half-width katakana, excluding the sound/repeat marks below.
+fn is_kana_letter(c: char) -> bool {
+    matches!(
+        c,
+        '\u{3041}'..='\u{3096}' | '\u{30A1}'..='\u{30FA}' | '\u{30FC}' | '\u{FF66}'..='\u{FF9D}'
+    )
+}
+
+/// Kana sound and repeat marks that must follow a kana letter:
+/// `゛゜ゝゞヽヾ` and the combining voiced/semi-voiced sound marks.
+fn is_kana_mark(c: char) -> bool {
+    matches!(c, '\u{3099}'..='\u{309E}' | '\u{30FD}'..='\u{30FE}')
 }
 
 /// Detect the encoding of a set of legacy names in one call.
@@ -372,5 +522,50 @@ mod tests {
             b"\x81ber.txt",
         ];
         assert!(detect_legacy_names(names).is_none());
+    }
+
+    #[test]
+    fn plausibility_check_flags_only_implausible_characters() {
+        // Clean decodes in each admissible script.
+        assert_eq!(decode_anomalies("财务报表.xlsx", NameEncoding::Gbk), 0);
+        assert_eq!(decode_anomalies("日本語のファイル", NameEncoding::Gbk), 0);
+        assert_eq!(decode_anomalies("財務季度報表", NameEncoding::Big5), 0);
+        assert_eq!(
+            decode_anomalies("日本語のファイル", NameEncoding::ShiftJis),
+            0
+        );
+        assert_eq!(decode_anomalies("가나다", NameEncoding::EucKr), 0);
+        // A sound mark detached from any kana letter (what GBK bytes read as
+        // Big5 look like) is an anomaly; an attached one is not.
+        assert_eq!(decode_anomalies("斕疑-岍賜-゜掛惤", NameEncoding::Big5), 1);
+        assert_eq!(decode_anomalies("か\u{3099}", NameEncoding::ShiftJis), 0);
+        // Kana letters are allowed where real names use them.
+        assert_eq!(decode_anomalies("の", NameEncoding::Gbk), 0);
+        assert_eq!(decode_anomalies("の", NameEncoding::Big5), 1);
+        // Private-use, control and CJK compatibility code points.
+        assert_eq!(decode_anomalies("\u{E000}", NameEncoding::Gbk), 1);
+        assert_eq!(decode_anomalies("a\u{7}b", NameEncoding::Gbk), 1);
+        assert_eq!(decode_anomalies("\u{F900}", NameEncoding::Gbk), 1);
+        assert_eq!(decode_anomalies("a\tb\nc", NameEncoding::Gbk), 0);
+    }
+
+    #[test]
+    fn multilingual_gbk_stream_is_not_misread_as_big5() {
+        // The legacy name bytes of Bandizip's multilingual TAR fixture:
+        // GBK Chinese and Japanese plus a Greek word. chardetng alone guesses
+        // Big5 (whose strict decode contains a detached `゜`).
+        let name: &[u8] = b"unicode-\xC4\xE3\xBA\xC3-\xCA\xC0\xBD\xE7-\xC8\xD5\xB1\xBE\xD5\x5A-\xA6\xA5\xA6\xCB\xA6\xCB\xA6\xC7\xA6\xCD\xA6\xC9\xA6\xCA?.txt";
+        let mut detector = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Deny);
+        detector.feed(name, true);
+        assert_eq!(
+            detector.guess(None, chardetng::Utf8Detection::Deny),
+            encoding_rs::BIG5
+        );
+        let guess = detect_legacy_names([name]).expect("GBK should be recovered");
+        assert_eq!(guess.name, NameEncoding::Gbk);
+        assert_eq!(guess.confidence, 95);
+        let decoded = decode_strict(name, NameEncoding::Gbk).unwrap();
+        assert!(decoded.contains("你好-世界-日本語"));
+        assert!(decoded.contains("Ελληνικ"));
     }
 }

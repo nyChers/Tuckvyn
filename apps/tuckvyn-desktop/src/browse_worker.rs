@@ -334,3 +334,104 @@ fn run_extract(
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Drag-out cache fill (F-05 cache baseline)
+// ---------------------------------------------------------------------------
+
+/// Progress or terminal outcome of a drag-out cache fill.
+pub enum DragoutUpdate {
+    Progress(Progress),
+    Finished(Result<DragoutDone, DragoutFailure>),
+}
+
+/// A finished drag-out cache fill: the cache task id whose directory now holds
+/// the staged payload.
+pub struct DragoutDone {
+    pub task_id: u64,
+}
+
+/// Why a drag-out cache fill did not produce staged files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DragoutFailure {
+    Cancelled,
+    /// The archive is encrypted and the session has no password yet.
+    PasswordRequired,
+    Failed(String),
+}
+
+/// A drag-out cache fill request: extract `targets` (one file, or a directory
+/// followed by its descendants) into `task_dir`.
+pub struct DragoutRequest {
+    pub task_id: u64,
+    pub targets: Vec<String>,
+    pub task_dir: PathBuf,
+}
+
+/// Fill the drag-out cache on a worker thread.
+pub fn spawn_dragout(
+    session: SharedSession,
+    request: DragoutRequest,
+    cancel: CancelToken,
+    tx: Sender<DragoutUpdate>,
+    notify: Notify,
+) {
+    spawn("tuckvyn-browse-dragout", move || {
+        let mut on_progress = |progress: Progress| {
+            let _ = tx.send(DragoutUpdate::Progress(progress));
+            notify();
+        };
+        let outcome = run_dragout(&session, &request, &cancel, &mut on_progress);
+        let _ = tx.send(DragoutUpdate::Finished(outcome));
+        notify();
+    });
+}
+
+fn run_dragout(
+    session: &SharedSession,
+    request: &DragoutRequest,
+    cancel: &CancelToken,
+    on_progress: &mut dyn FnMut(Progress),
+) -> Result<DragoutDone, DragoutFailure> {
+    if cancel.is_cancelled() {
+        return Err(DragoutFailure::Cancelled);
+    }
+    let guard = lock(session);
+    let total = request.targets.len() as u64;
+    let mut done = 0u64;
+    let mut bytes = 0u64;
+    for target in &request.targets {
+        if cancel.is_cancelled() {
+            return Err(DragoutFailure::Cancelled);
+        }
+        let entry_bytes = Cell::new(0u64);
+        let result = guard.extract_entry_with(target, &request.task_dir, cancel, &mut |progress| {
+            entry_bytes.set(progress.bytes_done);
+            on_progress(Progress {
+                phase: Some(Phase::Extracting),
+                entries_done: done + progress.entries_done,
+                entries_total: Some(total),
+                bytes_done: bytes + progress.bytes_done,
+                bytes_total: None,
+                current: progress.current.clone().or_else(|| Some(target.clone())),
+            });
+        });
+        match result {
+            Ok(()) => {
+                done += 1;
+                bytes += entry_bytes.get();
+            }
+            Err(ArchiveError::Cancelled) => return Err(DragoutFailure::Cancelled),
+            Err(ArchiveError::PasswordRequired) => return Err(DragoutFailure::PasswordRequired),
+            Err(error) => {
+                return Err(DragoutFailure::Failed(format!(
+                    "{target}：{}",
+                    describe_error(&error)
+                )));
+            }
+        }
+    }
+    Ok(DragoutDone {
+        task_id: request.task_id,
+    })
+}

@@ -8,10 +8,12 @@ mod app;
 mod browse;
 mod browse_page;
 mod browse_worker;
+mod dragout;
 mod plugins;
 mod plugins_page;
 mod prefs;
 mod util;
+mod view;
 mod worker;
 
 use app::DesktopApp;
@@ -24,7 +26,11 @@ fn main() {
         .size(prefs.window_w, prefs.window_h)
         .min_size(MIN_WINDOW_W, MIN_WINDOW_H)
         .centered()
-        .appearance(prefs.theme.to_appearance());
+        .appearance(view::appearance(prefs.theme))
+        .themes(view::themes().0, view::themes().1)
+        .text_scale(view::text_scale())
+        .locale(view::locale(prefs.locale))
+        .fonts(view::font_set(&prefs));
     if let Err(error) = cpui::run(options, DesktopApp::new()) {
         eprintln!("Tuckvyn desktop failed to start: {error}");
         std::process::exit(1);

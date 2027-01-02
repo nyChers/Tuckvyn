@@ -22,11 +22,12 @@ use clap::{Args, Parser, Subcommand};
 use serde_json::{Value, json};
 use tuckvyn_app::{
     ArchiveEntry, ArchiveService, ArchiveSession, CancelToken, ConflictPolicy, CreateRequest,
-    ExtractEntries, ExtractRequest, Phase, Progress, browse_open_with_secret, codec_mode,
+    ExtractEntries, ExtractRequest, Phase, Progress, browse_open_with_secret,
+    browse_open_with_secret_and_encoding, codec_mode,
 };
 use tuckvyn_core::{
-    ArchiveError, CompressionLevel, EntryId, EntryKind, EntryMeta, FormatCapabilities, FormatId,
-    Method, MethodChoice, SecretBytes,
+    ArchiveError, CompressionLevel, EncodingSummary, EntryId, EntryKind, EntryMeta,
+    FormatCapabilities, FormatId, Method, MethodChoice, NameEncoding, SecretBytes,
 };
 
 mod plugins;
@@ -149,6 +150,11 @@ pub struct ListArgs {
     pub archive: PathBuf,
     #[command(flatten)]
     pub password: PasswordArgs,
+    /// Decode legacy entry names with this encoding instead of automatic
+    /// detection (`auto` restores detection; labels: utf-8, cp437, gbk,
+    /// gb18030, big5, shift_jis, euc-kr)
+    #[arg(long, value_name = "ENCODING")]
+    pub encoding: Option<String>,
     /// Print the entries as JSON
     #[arg(long)]
     pub json: bool,
@@ -163,6 +169,11 @@ pub struct BrowseArgs {
     pub path: String,
     #[command(flatten)]
     pub password: PasswordArgs,
+    /// Decode legacy entry names with this encoding instead of automatic
+    /// detection (`auto` restores detection; labels: utf-8, cp437, gbk,
+    /// gb18030, big5, shift_jis, euc-kr)
+    #[arg(long, value_name = "ENCODING")]
+    pub encoding: Option<String>,
     /// Print the listing as JSON
     #[arg(long)]
     pub json: bool,
@@ -210,6 +221,11 @@ pub struct ExtractArgs {
     pub smart: bool,
     #[command(flatten)]
     pub password: PasswordArgs,
+    /// Decode legacy entry names with this encoding instead of automatic
+    /// detection (`auto` restores detection; labels: utf-8, cp437, gbk,
+    /// gb18030, big5, shift_jis, euc-kr)
+    #[arg(long, value_name = "ENCODING")]
+    pub encoding: Option<String>,
     /// Print the result as JSON
     #[arg(long)]
     pub json: bool,
@@ -221,6 +237,11 @@ pub struct TestArgs {
     pub archive: PathBuf,
     #[command(flatten)]
     pub password: PasswordArgs,
+    /// Decode legacy entry names with this encoding instead of automatic
+    /// detection (`auto` restores detection; labels: utf-8, cp437, gbk,
+    /// gb18030, big5, shift_jis, euc-kr)
+    #[arg(long, value_name = "ENCODING")]
+    pub encoding: Option<String>,
     /// Print the report as JSON
     #[arg(long)]
     pub json: bool,
@@ -407,6 +428,23 @@ pub fn parse_conflict(value: &str) -> Result<ConflictPolicy, CliFailure> {
     }
 }
 
+/// Resolve `--encoding`: absent or `auto` selects automatic detection;
+/// anything else is a manual override and must be a known label.
+pub fn parse_encoding(value: Option<&str>) -> Result<Option<NameEncoding>, CliFailure> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let trimmed = value.trim();
+    if trimmed.eq_ignore_ascii_case("auto") {
+        return Ok(None);
+    }
+    NameEncoding::from_label(trimmed).map(Some).ok_or_else(|| {
+        CliFailure::usage(format!(
+            "unknown encoding '{value}' (use auto, utf-8, cp437, gbk, gb18030, big5, shift_jis or euc-kr)"
+        ))
+    })
+}
+
 /// Build the create request described by `args` and the already resolved
 /// password.
 pub fn build_create_request(
@@ -513,23 +551,52 @@ impl PhasePrinter {
     }
 }
 
+/// Add the archive-level `encoding`, `encoding_source` and (for automatic
+/// detection) `encoding_confidence` fields to a JSON object.
+fn with_encoding_fields(mut value: Value, summary: Option<EncodingSummary>) -> Value {
+    match summary {
+        Some(summary) => {
+            value["encoding"] = json!(summary.encoding.name());
+            value["encoding_source"] = json!(summary.source.label());
+            if let Some(confidence) = summary.confidence() {
+                value["encoding_confidence"] = json!(confidence);
+            }
+        }
+        None => {
+            value["encoding"] = Value::Null;
+            value["encoding_source"] = Value::Null;
+        }
+    }
+    value
+}
+
 fn print_entries(entries: &[EntryMeta], as_json: bool) {
     if as_json {
         let items: Vec<Value> = entries
             .iter()
             .map(|m| {
-                json!({
+                let mut item = json!({
                     "id": m.id.0,
                     "name": m.path.display,
+                    "encoding": m.path.encoding.name(),
+                    "encoding_source": m.path.source.label(),
                     "kind": kind_name(&m.kind),
                     "size": m.size,
                     "compressed_size": m.compressed_size,
                     "method": m.method,
                     "encrypted": m.encrypted.map(|k| k.name()),
-                })
+                });
+                if let Some(confidence) = m.path.source.confidence() {
+                    item["encoding_confidence"] = json!(confidence);
+                }
+                item
             })
             .collect();
-        println!("{}", json!({ "entries": items }));
+        let summary = EncodingSummary::from_paths(entries.iter().map(|m| &m.path));
+        println!(
+            "{}",
+            with_encoding_fields(json!({ "entries": items }), summary)
+        );
     } else {
         println!("ID\tNAME\tSIZE\tMETHOD\tKIND\tENCRYPTED");
         for m in entries {
@@ -563,12 +630,15 @@ fn print_browse(dir: &str, session: &ArchiveSession, entries: &[ArchiveEntry], a
             .collect();
         println!(
             "{}",
-            json!({
+            with_encoding_fields(
+                json!({
                 "archive": session.archive().display().to_string(),
                 "format": session.format().name(),
                 "path": dir,
                 "entries": items,
-            })
+                }),
+                session.encoding(),
+            )
         );
     } else {
         println!("TYPE\tSIZE\tPACKED\tMODIFIED\tENCRYPTED\tNAME");
@@ -705,21 +775,25 @@ fn run_info(
         let compressed_size: u64 = entries.iter().filter_map(|m| m.compressed_size).sum();
         let mode = mode_name();
         if args.json {
+            let summary = EncodingSummary::from_paths(entries.iter().map(|m| &m.path));
             println!(
                 "{}",
-                json!({
-                    "version": env!("CARGO_PKG_VERSION"),
-                    "mode": mode,
-                    "archive": archive.display().to_string(),
-                    "format": format.name(),
-                    "entries": entries.len(),
-                    "total_size": total_size,
-                    "compressed_size": compressed_size,
-                    "files": files,
-                    "directories": directories,
-                    "links": links,
-                    "encrypted": encrypted,
-                })
+                with_encoding_fields(
+                    json!({
+                        "version": env!("CARGO_PKG_VERSION"),
+                        "mode": mode,
+                        "archive": archive.display().to_string(),
+                        "format": format.name(),
+                        "entries": entries.len(),
+                        "total_size": total_size,
+                        "compressed_size": compressed_size,
+                        "files": files,
+                        "directories": directories,
+                        "links": links,
+                        "encrypted": encrypted,
+                    }),
+                    summary
+                )
             );
         } else {
             println!("Archive: {}", archive.display());
@@ -767,10 +841,11 @@ fn run_list(
     env_password: Option<String>,
     input: &mut dyn BufRead,
 ) -> Result<u8, CliFailure> {
+    let name_encoding = parse_encoding(args.encoding.as_deref())?;
     let password = resolve_password(&args.password, env_password, input)?;
     let service = ArchiveService::new();
     let entries = service
-        .list_archive(&args.archive, password.as_ref())
+        .list_archive_with_encoding(&args.archive, password.as_ref(), name_encoding)
         .map_err(|e| CliFailure::from_archive(&e))?;
     print_entries(&entries, args.json);
     Ok(EXIT_OK)
@@ -781,9 +856,11 @@ fn run_browse(
     env_password: Option<String>,
     input: &mut dyn BufRead,
 ) -> Result<u8, CliFailure> {
+    let name_encoding = parse_encoding(args.encoding.as_deref())?;
     let password = resolve_password(&args.password, env_password, input)?;
-    let session = browse_open_with_secret(&args.archive, password.as_ref())
-        .map_err(|e| CliFailure::from_archive(&e))?;
+    let session =
+        browse_open_with_secret_and_encoding(&args.archive, password.as_ref(), name_encoding)
+            .map_err(|e| CliFailure::from_archive(&e))?;
     let entries = session
         .try_list_dir(&args.path)
         .map_err(|e| CliFailure::from_archive(&e))?;
@@ -909,6 +986,7 @@ fn run_extract(
     // destination (pre-v0.3 behaviour); with `--smart` it is the base
     // directory the smart plan resolves the final destination from.
     let base_dir = args.into.clone();
+    let name_encoding = parse_encoding(args.encoding.as_deref())?;
     let password = resolve_password(&args.password, env_password, input)?;
     let request = build_extract_request(&args, password)?;
     let service = ArchiveService::new();
@@ -916,24 +994,29 @@ fn run_extract(
     let mut printer = PhasePrinter::new();
     let (destination, outcome, plan) = if smart {
         let result = service
-            .extract_smart(&request, &base_dir, &cancel, &mut |p| printer.on(p))
+            .extract_smart_with_encoding(&request, &base_dir, name_encoding, &cancel, &mut |p| {
+                printer.on(p)
+            })
             .map_err(|e| CliFailure::from_archive(&e))?;
         (result.destination, result.outcome, Some(result.plan))
     } else {
         let outcome = service
-            .extract_archive(&request, &cancel, &mut |p| printer.on(p))
+            .extract_archive_with_encoding(&request, name_encoding, &cancel, &mut |p| printer.on(p))
             .map_err(|e| CliFailure::from_archive(&e))?;
         (request.destination.clone(), outcome, None)
     };
     let partial = outcome.entries_failed > 0 || outcome.entries_skipped > 0;
     if as_json {
-        let mut value = json!({
-            "entries_written": outcome.entries_written,
-            "entries_failed": outcome.entries_failed,
-            "entries_skipped": outcome.entries_skipped,
-            "bytes_written": outcome.bytes_written,
-            "warnings": outcome.warnings,
-        });
+        let mut value = with_encoding_fields(
+            json!({
+                "entries_written": outcome.entries_written,
+                "entries_failed": outcome.entries_failed,
+                "entries_skipped": outcome.entries_skipped,
+                "bytes_written": outcome.bytes_written,
+                "warnings": outcome.warnings,
+            }),
+            outcome.encoding,
+        );
         if let (Some(plan), Some(object)) = (&plan, value.as_object_mut()) {
             object.insert("smart".to_string(), json!(true));
             object.insert(
@@ -982,14 +1065,19 @@ fn run_test(
     env_password: Option<String>,
     input: &mut dyn BufRead,
 ) -> Result<u8, CliFailure> {
+    let name_encoding = parse_encoding(args.encoding.as_deref())?;
     let password = resolve_password(&args.password, env_password, input)?;
     let service = ArchiveService::new();
     let cancel = CancelToken::new();
     let mut printer = PhasePrinter::new();
     let report = service
-        .test_archive_with_cancel(&args.archive, password.as_ref(), &cancel, &mut |p| {
-            printer.on(p)
-        })
+        .test_archive_with_encoding_and_cancel(
+            &args.archive,
+            password.as_ref(),
+            name_encoding,
+            &cancel,
+            &mut |p| printer.on(p),
+        )
         .map_err(|e| CliFailure::from_archive(&e))?;
     // Export files are written only when explicitly requested; verifying an
     // archive never writes anywhere else.
@@ -1558,6 +1646,7 @@ mod tests {
                 archive: archive.to_path_buf(),
                 path: path.to_string(),
                 password: PasswordArgs::default(),
+                encoding: None,
                 json,
             }),
         }
@@ -1725,6 +1814,7 @@ mod tests {
             command: Command::Test(TestArgs {
                 archive: archive.clone(),
                 password: PasswordArgs::default(),
+                encoding: None,
                 json: true,
                 report_json: Some(json_path.clone()),
                 report_txt: Some(txt_path.clone()),

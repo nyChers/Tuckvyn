@@ -12,12 +12,15 @@ use std::sync::Arc;
 
 use tuckvyn_codec::CodecProvider;
 use tuckvyn_core::{
-    ArchiveError, ArchiveReader, EntryId, EntryKind, EntryMeta, EntryStream, FormatCapabilities,
-    FormatId, NameEncoding, TestSink, TimeStamp,
+    ArchPath, ArchiveError, ArchiveReader, EntryId, EntryKind, EntryMeta, EntryStream,
+    FormatCapabilities, FormatId, NameDetector, NameEncoding, NameEncodingSource, TestSink,
+    TimeStamp,
 };
 use tuckvyn_format_stream::{FrameKind, FrameReader};
 
-use crate::name::decode_path;
+use crate::name::{
+    decode_detected, decode_fallback, decode_manual, decode_spec_utf8, feeds_detection,
+};
 use crate::{TAR_CAPS, TARGZ_CAPS, parse_octal_loose};
 
 const BLOCK: usize = 512;
@@ -310,6 +313,27 @@ struct TarEntry {
     size: u64,
 }
 
+/// A parsed header whose names are still raw bytes: TAR names can only be
+/// decoded after the whole archive has been scanned for automatic detection.
+struct PendingEntry {
+    id: EntryId,
+    name: Vec<u8>,
+    name_spec_utf8: bool,
+    link: Vec<u8>,
+    link_spec_utf8: bool,
+    typeflag: u8,
+    data_offset: u64,
+    entry_size: u64,
+    mtime: TimeStamp,
+    mode: i64,
+}
+
+impl PendingEntry {
+    fn has_link(&self) -> bool {
+        matches!(self.typeflag, b'1' | b'2')
+    }
+}
+
 pub struct TarArchiveReader {
     path: PathBuf,
     format: FormatId,
@@ -326,7 +350,7 @@ impl TarArchiveReader {
         hint: Option<NameEncoding>,
     ) -> Result<Self, ArchiveError> {
         let mut input = TarInput::open(path, format, Arc::clone(&codec))?;
-        let mut entries: Vec<TarEntry> = Vec::new();
+        let mut pending: Vec<PendingEntry> = Vec::new();
         let mut offset: u64 = 0;
         let mut pending_long_name: Option<Vec<u8>> = None;
         let mut pending_long_link: Option<Vec<u8>> = None;
@@ -408,16 +432,20 @@ impl TarArchiveReader {
                 v.extend_from_slice(&name_raw);
                 v
             };
-            let name_bytes = entry_pax
-                .path
-                .take()
-                .or_else(|| pending_long_name.take())
-                .unwrap_or(baseline);
-            let link_bytes = entry_pax
-                .linkpath
-                .take()
-                .or_else(|| pending_long_link.take())
-                .unwrap_or(link_raw);
+            let (name_bytes, name_spec_utf8) = if let Some(path) = entry_pax.path.take() {
+                (path, true)
+            } else if let Some(long) = pending_long_name.take() {
+                (long, false)
+            } else {
+                (baseline, false)
+            };
+            let (link_bytes, link_spec_utf8) = if let Some(link) = entry_pax.linkpath.take() {
+                (link, true)
+            } else if let Some(long) = pending_long_link.take() {
+                (long, false)
+            } else {
+                (link_raw, false)
+            };
             let entry_size = entry_pax.size.take().unwrap_or(size);
             let mtime = entry_pax
                 .mtime
@@ -427,34 +455,93 @@ impl TarArchiveReader {
             entry_pax = PaxOverrides::default();
             let padded = pad512(entry_size);
 
-            let path_decoded = decode_path(&name_bytes, hint);
-            let kind = match typeflag {
-                b'0' | 0 | b'7' => EntryKind::File,
-                b'5' => EntryKind::Dir,
-                b'2' => EntryKind::Symlink {
-                    target: decode_path(&link_bytes, hint),
-                },
-                b'1' => EntryKind::Hardlink {
-                    target: decode_path(&link_bytes, hint),
-                },
-                _ => EntryKind::Other,
-            };
-            let has_payload = matches!(kind, EntryKind::File | EntryKind::Other);
-            let mut meta = EntryMeta::new(EntryId(entries.len() as u64), path_decoded, kind);
-            meta.size = Some(if has_payload { entry_size } else { 0 });
-            meta.mtime = Some(mtime);
-            meta.method = Some(method_of(format).to_string());
-            meta.attributes.unix_mode = Some((mode & 0o7777) as u32);
-
-            entries.push(TarEntry {
-                meta,
+            pending.push(PendingEntry {
+                id: EntryId(pending.len() as u64),
+                name: name_bytes,
+                name_spec_utf8,
+                link: link_bytes,
+                link_spec_utf8,
+                typeflag,
                 data_offset,
-                size: entry_size,
+                entry_size,
+                mtime,
+                mode,
             });
 
             input.skip(padded).map_err(classify_io)?;
             offset = data_offset + padded;
         }
+
+        // One archive-level guess from every unmarked legacy name and link
+        // target; a manual override disables automatic guessing entirely.
+        let detected = if hint.is_some() {
+            None
+        } else {
+            let mut detector = NameDetector::new();
+            for entry in &pending {
+                if feeds_detection(&entry.name, entry.name_spec_utf8) {
+                    detector.feed(&entry.name);
+                }
+                if entry.has_link() && feeds_detection(&entry.link, entry.link_spec_utf8) {
+                    detector.feed(&entry.link);
+                }
+            }
+            detector.detect()
+        };
+        let detected = detected.as_ref();
+
+        let entries: Vec<TarEntry> = pending
+            .into_iter()
+            .map(|entry| {
+                let decode = |raw: &[u8], spec_utf8: bool| -> ArchPath {
+                    if spec_utf8 {
+                        return decode_spec_utf8(raw);
+                    }
+                    if let Some(encoding) = hint
+                        && let Some(arch) = decode_manual(raw, encoding)
+                    {
+                        return arch;
+                    }
+                    if let Ok(text) = std::str::from_utf8(raw) {
+                        return ArchPath::from_raw(
+                            raw.to_vec(),
+                            text.to_string(),
+                            NameEncoding::Utf8,
+                            NameEncodingSource::ValidUtf8,
+                        );
+                    }
+                    if let Some(guess) = detected
+                        && let Some(arch) = decode_detected(raw, guess.name, guess.confidence)
+                    {
+                        return arch;
+                    }
+                    decode_fallback(raw)
+                };
+                let path_decoded = decode(&entry.name, entry.name_spec_utf8);
+                let kind = match entry.typeflag {
+                    b'0' | 0 | b'7' => EntryKind::File,
+                    b'5' => EntryKind::Dir,
+                    b'2' => EntryKind::Symlink {
+                        target: decode(&entry.link, entry.link_spec_utf8),
+                    },
+                    b'1' => EntryKind::Hardlink {
+                        target: decode(&entry.link, entry.link_spec_utf8),
+                    },
+                    _ => EntryKind::Other,
+                };
+                let has_payload = matches!(kind, EntryKind::File | EntryKind::Other);
+                let mut meta = EntryMeta::new(entry.id, path_decoded, kind);
+                meta.size = Some(if has_payload { entry.entry_size } else { 0 });
+                meta.mtime = Some(entry.mtime);
+                meta.method = Some(method_of(format).to_string());
+                meta.attributes.unix_mode = Some((entry.mode & 0o7777) as u32);
+                TarEntry {
+                    meta,
+                    data_offset: entry.data_offset,
+                    size: entry.entry_size,
+                }
+            })
+            .collect();
 
         let caps = match format {
             FormatId::Tar => TAR_CAPS,

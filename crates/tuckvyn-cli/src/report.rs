@@ -15,7 +15,9 @@ use tuckvyn_app::TestReport;
 /// The pre-existing summary fields (`ok`, `entries_tested`, `bytes_verified`,
 /// `failures`, `warnings`) keep their names and shapes; v0.3 adds the
 /// per-entry `entries` array and the `passed` / `failed` / `skipped` /
-/// `unsupported` counters.
+/// `unsupported` counters. The archive-level `encoding`, `encoding_source`
+/// and (for automatic detection) `encoding_confidence` fields describe how
+/// entry names were decoded.
 pub fn report_json(report: &TestReport) -> Value {
     let failures: Vec<Value> = report
         .failures
@@ -45,7 +47,7 @@ pub fn report_json(report: &TestReport) -> Value {
             })
         })
         .collect();
-    json!({
+    let mut value = json!({
         "ok": report.ok,
         "entries_tested": report.entries_tested,
         "bytes_verified": report.bytes_verified,
@@ -56,7 +58,21 @@ pub fn report_json(report: &TestReport) -> Value {
         "entries": entries,
         "failures": failures,
         "warnings": report.warnings,
-    })
+    });
+    match &report.encoding {
+        Some(summary) => {
+            value["encoding"] = json!(summary.encoding.name());
+            value["encoding_source"] = json!(summary.source.label());
+            if let Some(confidence) = summary.confidence() {
+                value["encoding_confidence"] = json!(confidence);
+            }
+        }
+        None => {
+            value["encoding"] = Value::Null;
+            value["encoding_source"] = Value::Null;
+        }
+    }
+    value
 }
 
 /// A single tab-separated cell: control characters are escaped so an entry
@@ -91,6 +107,17 @@ pub fn report_text(archive: &Path, report: &TestReport) -> String {
         "Result: {}\n",
         if report.ok { "OK" } else { "FAILED" }
     ));
+    if let Some(summary) = &report.encoding {
+        out.push_str(&format!(
+            "Encoding: {} ({}{})\n",
+            summary.encoding.name(),
+            summary.source.label(),
+            summary
+                .confidence()
+                .map(|confidence| format!(" {confidence}%"))
+                .unwrap_or_default()
+        ));
+    }
     out.push_str(&format!(
         "Entries: {} tested ({} passed, {} failed, {} skipped, {} unsupported)\n",
         report.entries_tested, report.passed, report.failed, report.skipped, report.unsupported
@@ -142,6 +169,7 @@ fn printable(value: &str) -> String {
 mod tests {
     use super::*;
     use tuckvyn_app::{TestEntryResult, TestFailure, TestStatus};
+    use tuckvyn_core::{EncodingSummary, NameEncoding, NameEncodingSource};
 
     fn sample_report() -> TestReport {
         TestReport {
@@ -211,6 +239,7 @@ mod tests {
                 },
             ],
             warnings: vec!["one warning".to_string()],
+            encoding: None,
         }
     }
 
@@ -241,6 +270,36 @@ mod tests {
         assert_eq!(value["failures"].as_array().map(Vec::len), Some(2));
         assert_eq!(value["failures"][0]["code"], json!("E_CORRUPT_ARCHIVE"));
         assert_eq!(value["warnings"], json!(["one warning"]));
+        assert_eq!(value["encoding"], Value::Null);
+        assert_eq!(value["encoding_source"], Value::Null);
+        assert!(value.get("encoding_confidence").is_none());
+    }
+
+    #[test]
+    fn encoding_is_reported_in_json_and_text_when_present() {
+        let mut automatic = sample_report();
+        automatic.encoding = Some(EncodingSummary::new(
+            NameEncoding::Gbk,
+            NameEncodingSource::Auto { confidence: 95 },
+        ));
+        let value = report_json(&automatic);
+        assert_eq!(value["encoding"], json!("GBK"));
+        assert_eq!(value["encoding_source"], json!("automatic"));
+        assert_eq!(value["encoding_confidence"], json!(95));
+        let text = report_text(Path::new("x.zip"), &automatic);
+        assert!(text.contains("\nEncoding: GBK (automatic 95%)\n"), "{text}");
+
+        let mut manual = sample_report();
+        manual.encoding = Some(EncodingSummary::new(
+            NameEncoding::Big5,
+            NameEncodingSource::Manual,
+        ));
+        let value = report_json(&manual);
+        assert_eq!(value["encoding"], json!("Big5"));
+        assert_eq!(value["encoding_source"], json!("manual"));
+        assert!(value.get("encoding_confidence").is_none());
+        let text = report_text(Path::new("x.zip"), &manual);
+        assert!(text.contains("\nEncoding: Big5 (manual)\n"), "{text}");
     }
 
     #[test]

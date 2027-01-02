@@ -22,25 +22,6 @@ use tuckvyn_core::{
 pub use reader::TarArchiveReader;
 pub use writer::TarWriter;
 
-/// Decode CP437 bytes (used for legacy, non-UTF-8 TAR names).
-pub(crate) fn decode_cp437(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len());
-    for &b in bytes {
-        if b < 0x80 {
-            out.push(b as char);
-        } else {
-            let ch = CP437_HIGH
-                .chars()
-                .nth((b - 0x80) as usize)
-                .unwrap_or('\u{FFFD}');
-            out.push(ch);
-        }
-    }
-    out
-}
-
-const CP437_HIGH: &str = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u{a0}";
-
 // ---------------------------------------------------------------------------
 // Probes and capabilities
 // ---------------------------------------------------------------------------
@@ -342,9 +323,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cp437_table_has_128_entries() {
-        assert_eq!(CP437_HIGH.chars().count(), 128);
-        assert_eq!(decode_cp437(&[0x80, 0x82, 0xE1, b'a']), "Çéßa");
+    fn cp437_decoding_is_shared_from_core() {
+        let high: Vec<u8> = (0x80u8..=0xFF).collect();
+        assert_eq!(tuckvyn_core::decode_cp437(&high).chars().count(), 128);
+        assert_eq!(
+            tuckvyn_core::decode_cp437(&[0x80, 0x82, 0xE1, b'a']),
+            "Çéßa"
+        );
     }
 
     #[test]

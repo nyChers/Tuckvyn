@@ -7,16 +7,16 @@ use std::sync::Arc;
 
 use tuckvyn_codec::{CodecProvider, OpenCtx};
 use tuckvyn_core::{
-    ArchPath, ArchiveError, ArchiveReader, Attributes, EncryptionKind, EntryId, EntryKind,
-    EntryMeta, EntryStream, FormatCapabilities, FormatId, NameEncoding, NameEncodingSource,
-    SecretBytes, TimeStamp,
+    ArchPath, ArchiveError, ArchiveReader, Attributes, EncodingGuess, EncryptionKind, EntryId,
+    EntryKind, EntryMeta, EntryStream, FormatCapabilities, FormatId, NameDetector, NameEncoding,
+    NameEncodingSource, SecretBytes, TimeStamp, decode_cp437, decode_lossy,
 };
 
 use crate::dos::dos_to_ts;
 use crate::{
     METHOD_AES, METHOD_BZIP2, METHOD_DEFLATE, METHOD_DEFLATE64, METHOD_LZMA, METHOD_STORE,
     METHOD_ZSTD, SIG_CENTRAL, SIG_EOCD, SIG_LOCAL, SIG_ZIP64_EOCD, SIG_ZIP64_LOCATOR, crc32,
-    decode_cp437, method_name, zip_capabilities,
+    method_name, zip_capabilities,
 };
 
 const SENTINEL16: u16 = 0xFFFF;
@@ -62,6 +62,72 @@ struct RawEntry {
     dos_time: u16,
     aes: Option<AesInfo>,
     is_symlink: bool,
+}
+
+/// Raw name bytes collected while parsing the central directory; decoded
+/// after every entry has been seen so that automatic detection can use the
+/// whole archive's names.
+struct PendingName {
+    name: Vec<u8>,
+    flags: u16,
+    unicode_name: Option<String>,
+}
+
+/// Decide how one ZIP entry name is displayed.
+///
+/// Order: Info-ZIP Unicode Path extra (explicit UTF-8), general purpose bit
+/// 11 (explicit UTF-8), manual override, valid UTF-8, automatic detection,
+/// CP437 fallback. A manual override never changes the raw bytes and never
+/// overrides an explicit UTF-8 marker.
+fn decode_zip_name(
+    name: &[u8],
+    flags: u16,
+    unicode_name: Option<&str>,
+    manual: Option<NameEncoding>,
+    detected: Option<&EncodingGuess>,
+) -> (String, NameEncoding, NameEncodingSource) {
+    if let Some(unicode) = unicode_name {
+        return (
+            unicode.to_string(),
+            NameEncoding::Utf8,
+            NameEncodingSource::Auto { confidence: 100 },
+        );
+    }
+    if flags & 0x0800 != 0 {
+        return (
+            String::from_utf8_lossy(name).into_owned(),
+            NameEncoding::Utf8,
+            NameEncodingSource::FlagUtf8,
+        );
+    }
+    if let Some(encoding) = manual
+        && let Some((display, _had_errors)) = decode_lossy(name, encoding)
+    {
+        return (display, encoding, NameEncodingSource::Manual);
+    }
+    if let Ok(text) = std::str::from_utf8(name) {
+        return (
+            text.to_string(),
+            NameEncoding::Utf8,
+            NameEncodingSource::ValidUtf8,
+        );
+    }
+    if let Some(guess) = detected
+        && let Some((display, _had_errors)) = decode_lossy(name, guess.name)
+    {
+        return (
+            display,
+            guess.name,
+            NameEncodingSource::Auto {
+                confidence: guess.confidence,
+            },
+        );
+    }
+    (
+        decode_cp437(name),
+        NameEncoding::Cp437,
+        NameEncodingSource::FallbackCp437,
+    )
 }
 
 /// Opened ZIP archive.
@@ -164,6 +230,7 @@ impl ZipArchiveReader {
         let mut pos = 0usize;
         let mut parsed: u64 = 0;
         let mut metas: Vec<EntryMeta> = Vec::new();
+        let mut pending_names: Vec<PendingName> = Vec::new();
         let mut raw_entries: Vec<RawEntry> = Vec::new();
         while parsed < entries_total {
             if pos + 46 > cd.len() {
@@ -270,32 +337,19 @@ impl ZipArchiveReader {
             }
 
             let actual_method = aes.map(|a| a.actual_method).unwrap_or(method);
-            let (display, encoding, source) = if let Some(u) = unicode_name {
-                (
-                    u,
-                    NameEncoding::Utf8,
-                    NameEncodingSource::Auto { confidence: 100 },
-                )
-            } else if flags & 0x0800 != 0 {
-                (
-                    String::from_utf8_lossy(&name).into_owned(),
-                    NameEncoding::Utf8,
-                    NameEncodingSource::FlagUtf8,
-                )
-            } else if let Ok(s) = std::str::from_utf8(&name) {
-                (
-                    s.to_string(),
-                    NameEncoding::Utf8,
-                    NameEncodingSource::ValidUtf8,
-                )
-            } else {
-                (
-                    decode_cp437(&name),
-                    NameEncoding::Cp437,
-                    NameEncodingSource::FallbackCp437,
-                )
-            };
-            let archive_path = ArchPath::from_raw(name.clone(), display, encoding, source);
+            // Name decoding is deferred until the whole central directory has
+            // been parsed (see the detection pass after the loop).
+            let archive_path = ArchPath::from_raw(
+                name.clone(),
+                String::new(),
+                NameEncoding::Cp437,
+                NameEncodingSource::FallbackCp437,
+            );
+            pending_names.push(PendingName {
+                name: name.clone(),
+                flags,
+                unicode_name,
+            });
 
             let host = (version_made >> 8) as u8;
             let unix_like = host == 3 || host == 19;
@@ -367,6 +421,37 @@ impl ZipArchiveReader {
                 is_symlink,
             });
             metas.push(meta);
+        }
+
+        // Second pass: decode all names now that the whole archive is known.
+        // A manual override disables automatic detection; otherwise the
+        // legacy names (unflagged, without an Info-ZIP Unicode Path extra,
+        // not valid UTF-8) are concatenated into one stream for detection.
+        let manual = ctx.decode_hint.and_then(|hint| hint.name_encoding);
+        let detected = if manual.is_some() {
+            None
+        } else {
+            let mut detector = NameDetector::new();
+            for pending in &pending_names {
+                if pending.unicode_name.is_some() || pending.flags & 0x0800 != 0 {
+                    continue;
+                }
+                if std::str::from_utf8(&pending.name).is_ok() {
+                    continue;
+                }
+                detector.feed(&pending.name);
+            }
+            detector.detect()
+        };
+        for (meta, pending) in metas.iter_mut().zip(pending_names.iter()) {
+            let (display, encoding, source) = decode_zip_name(
+                &pending.name,
+                pending.flags,
+                pending.unicode_name.as_deref(),
+                manual,
+                detected.as_ref(),
+            );
+            meta.path = ArchPath::from_raw(pending.name.clone(), display, encoding, source);
         }
 
         let mut reader = ZipArchiveReader {

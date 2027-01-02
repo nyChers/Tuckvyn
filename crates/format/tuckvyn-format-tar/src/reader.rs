@@ -544,8 +544,14 @@ impl ArchiveReader for TarArchiveReader {
     fn test(&mut self, sink: &mut dyn TestSink) -> Result<(), ArchiveError> {
         let ids: Vec<EntryId> = self.entries.iter().map(|e| e.meta.id).collect();
         for id in ids {
+            if sink.is_cancelled() {
+                return Err(ArchiveError::Cancelled);
+            }
             let meta = self.entry(id)?;
             sink.on_entry_start(&meta);
+            if sink.is_cancelled() {
+                return Err(ArchiveError::Cancelled);
+            }
             let result = (|| -> Result<(), ArchiveError> {
                 if matches!(
                     meta.kind,
@@ -556,6 +562,9 @@ impl ArchiveReader for TarArchiveReader {
                 let mut stream = self.open_entry(id)?;
                 let mut buf = vec![0u8; CHUNK];
                 loop {
+                    if sink.is_cancelled() {
+                        return Err(ArchiveError::Cancelled);
+                    }
                     match stream.read(&mut buf) {
                         Ok(0) => return Ok(()),
                         Ok(n) => sink.write(&buf[..n]),
@@ -564,6 +573,9 @@ impl ArchiveReader for TarArchiveReader {
                     }
                 }
             })();
+            if matches!(&result, Err(ArchiveError::Cancelled)) {
+                return Err(ArchiveError::Cancelled);
+            }
             sink.on_entry_result(&meta, &result);
         }
         let archive_result = self.drain_frame();

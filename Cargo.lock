@@ -2807,7 +2807,7 @@ checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
 name = "tuckvyn-acceptance"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -2819,7 +2819,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-app"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -2838,7 +2838,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-cli"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "clap",
  "serde_json",
@@ -2850,7 +2850,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-codec"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "thiserror 2.0.31",
  "tuckvyn-core",
@@ -2858,7 +2858,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-codec-common"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "adler2",
  "aes",
@@ -2880,7 +2880,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-codec-conformance"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "tuckvyn-codec",
  "tuckvyn-codec-common",
@@ -2892,7 +2892,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-codec-hp"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "libdeflater",
  "lzma-rust2",
@@ -2904,7 +2904,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-codec-rust"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "flate2",
  "ruzstd",
@@ -2915,7 +2915,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-codec-suite"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "tuckvyn-codec",
  "tuckvyn-codec-hp",
@@ -2925,7 +2925,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-core"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "chardetng",
  "encoding_rs",
@@ -2935,7 +2935,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-desktop"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "cpui",
  "tuckvyn-app",
@@ -2944,7 +2944,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-format"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "tempfile",
  "tuckvyn-codec",
@@ -2958,7 +2958,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-format-sevenz"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "sevenz-rust2",
  "tempfile",
@@ -2968,7 +2968,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-format-stream"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "lz4_flex",
  "tempfile",
@@ -2979,7 +2979,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-format-tar"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "tempfile",
  "tuckvyn-codec",
@@ -2992,7 +2992,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-format-zip"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "tempfile",
  "tuckvyn-codec",
@@ -3002,14 +3002,14 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-platform"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "tuckvyn-plugin"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "semver",
  "serde",
@@ -3023,7 +3023,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-security"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "thiserror 2.0.31",
  "tuckvyn-core",
@@ -3033,7 +3033,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-shell"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 dependencies = [
  "serde",
  "tempfile",
@@ -3043,7 +3043,7 @@ dependencies = [
 
 [[package]]
 name = "tuckvyn-testkit"
-version = "0.2.0-alpha.1"
+version = "0.3.0-beta.1"
 
 [[package]]
 name = "twox-hash"

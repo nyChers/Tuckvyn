@@ -9,9 +9,9 @@ use std::sync::Arc;
 
 use tuckvyn_codec::{CodecProvider, CreateCtx, OpenCtx};
 use tuckvyn_core::{
-    AddSource, AddSpec, ArchPath, ArchiveError, ArchiveReader, CreateSpec, EncryptionKind,
-    EncryptionSpec, EntryKind, EntryMeta, FormatCapabilities, FormatId, SecretBytes, TestSink,
-    WriteSummary,
+    AddSource, AddSpec, ArchPath, ArchiveError, ArchiveReader, CreateSpec, DecodeHint,
+    EncodingSummary, EncryptionKind, EncryptionSpec, EntryKind, EntryMeta, FormatCapabilities,
+    FormatId, NameEncoding, SecretBytes, TestSink, WriteSummary,
 };
 use tuckvyn_platform as platform;
 use tuckvyn_security::{
@@ -22,7 +22,7 @@ use tuckvyn_security::{
 use crate::registry::FormatRegistry;
 use crate::service::{
     CancelToken, ConflictPolicy, CreateRequest, ExtractEntries, ExtractOutcome, ExtractRequest,
-    Phase, Progress, TestFailure, TestReport,
+    Phase, Progress, SmartExtractOutcome, TestEntryResult, TestFailure, TestReport, TestStatus,
 };
 
 /// Default cipher used when a password is supplied for a new archive.
@@ -56,17 +56,22 @@ pub fn create_spec_for(request: &CreateRequest) -> Result<CreateSpec, ArchiveErr
     Ok(spec)
 }
 
-pub(crate) fn open_reader(
+/// Open an archive, optionally overriding the name encoding of entries that
+/// carry no encoding flag (`--encoding <label>`).
+pub(crate) fn open_reader_with_encoding(
     registry: &FormatRegistry,
     archive: &Path,
     password: Option<&SecretBytes>,
     codec: Arc<dyn CodecProvider>,
+    name_encoding: Option<NameEncoding>,
 ) -> Result<Box<dyn ArchiveReader>, ArchiveError> {
     let ctx = OpenCtx {
         password: password.filter(|p| !p.is_empty()).cloned(),
         read_only: true,
         codec,
-        decode_hint: None,
+        decode_hint: name_encoding.map(|name_encoding| DecodeHint {
+            name_encoding: Some(name_encoding),
+        }),
     };
     registry.open(archive, &ctx)
 }
@@ -77,8 +82,19 @@ pub fn list_archive(
     archive: &Path,
     password: Option<&SecretBytes>,
 ) -> Result<Vec<EntryMeta>, ArchiveError> {
+    list_archive_with_encoding(registry, archive, password, None)
+}
+
+/// List archive entries, optionally overriding the name encoding of entries
+/// that carry no encoding flag.
+pub fn list_archive_with_encoding(
+    registry: &FormatRegistry,
+    archive: &Path,
+    password: Option<&SecretBytes>,
+    name_encoding: Option<NameEncoding>,
+) -> Result<Vec<EntryMeta>, ArchiveError> {
     let codec = crate::service::codec_provider();
-    let mut reader = open_reader(registry, archive, password, codec)?;
+    let mut reader = open_reader_with_encoding(registry, archive, password, codec, name_encoding)?;
     let mut out = Vec::new();
     for item in reader.iter_entries() {
         out.push(item?);
@@ -115,6 +131,18 @@ pub fn extract_archive(
     cancel: &CancelToken,
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<ExtractOutcome, ArchiveError> {
+    extract_archive_with_encoding(registry, request, None, cancel, progress)
+}
+
+/// Extract archive entries, optionally overriding the name encoding of
+/// entries that carry no encoding flag.
+pub fn extract_archive_with_encoding(
+    registry: &FormatRegistry,
+    request: &ExtractRequest,
+    name_encoding: Option<NameEncoding>,
+    cancel: &CancelToken,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<ExtractOutcome, ArchiveError> {
     if cancel.is_cancelled() {
         return Err(ArchiveError::Cancelled);
     }
@@ -124,7 +152,13 @@ pub fn extract_archive(
     });
 
     let codec = crate::service::codec_provider();
-    let mut reader = open_reader(registry, &request.archive, request.password.as_ref(), codec)?;
+    let mut reader = open_reader_with_encoding(
+        registry,
+        &request.archive,
+        request.password.as_ref(),
+        codec,
+        name_encoding,
+    )?;
 
     progress(&Progress {
         phase: Some(Phase::Listing),
@@ -144,6 +178,105 @@ pub fn extract_archive(
         current: None,
     });
 
+    extract_listed(
+        &mut *reader,
+        &entries,
+        request,
+        &request.destination,
+        cancel,
+        progress,
+    )
+}
+
+/// Extract with smart target selection (F-06).
+///
+/// The destination is planned from the archive's own listing: a shared
+/// top-level directory extracts into `base_dir` itself (no duplicated `X/X/`
+/// level), anything else into `base_dir/<sanitized archive stem>/`. Selection,
+/// conflict policy, safety checks and progress phases are identical to
+/// [`extract_archive`].
+pub fn extract_smart(
+    registry: &FormatRegistry,
+    request: &ExtractRequest,
+    base_dir: &Path,
+    cancel: &CancelToken,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<SmartExtractOutcome, ArchiveError> {
+    extract_smart_with_encoding(registry, request, base_dir, None, cancel, progress)
+}
+
+/// Extract with smart target selection (F-06), optionally overriding the name
+/// encoding of entries that carry no encoding flag (`None` = automatic).
+pub fn extract_smart_with_encoding(
+    registry: &FormatRegistry,
+    request: &ExtractRequest,
+    base_dir: &Path,
+    name_encoding: Option<NameEncoding>,
+    cancel: &CancelToken,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<SmartExtractOutcome, ArchiveError> {
+    if cancel.is_cancelled() {
+        return Err(ArchiveError::Cancelled);
+    }
+    progress(&Progress {
+        phase: Some(Phase::Probing),
+        ..Default::default()
+    });
+
+    let codec = crate::service::codec_provider();
+    let mut reader = open_reader_with_encoding(
+        registry,
+        &request.archive,
+        request.password.as_ref(),
+        codec,
+        name_encoding,
+    )?;
+
+    progress(&Progress {
+        phase: Some(Phase::Listing),
+        ..Default::default()
+    });
+    let mut entries: Vec<EntryMeta> = Vec::new();
+    for item in reader.iter_entries() {
+        entries.push(item?);
+    }
+    let total_entries = entries.len() as u64;
+    progress(&Progress {
+        phase: Some(Phase::Listing),
+        entries_done: 0,
+        entries_total: Some(total_entries),
+        bytes_done: 0,
+        bytes_total: None,
+        current: None,
+    });
+
+    let plan = crate::smart::plan_smart_extract(&request.archive, &entries);
+    let destination = plan.target_dir(base_dir);
+    let outcome = extract_listed(
+        &mut *reader,
+        &entries,
+        request,
+        &destination,
+        cancel,
+        progress,
+    )?;
+    Ok(SmartExtractOutcome {
+        plan,
+        destination,
+        outcome,
+    })
+}
+
+/// Shared extraction tail: select entries, run the security pipeline and
+/// report the same progress phases for every entry point.
+fn extract_listed(
+    reader: &mut dyn ArchiveReader,
+    entries: &[EntryMeta],
+    request: &ExtractRequest,
+    destination: &Path,
+    cancel: &CancelToken,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<ExtractOutcome, ArchiveError> {
     let selected: Vec<&EntryMeta> = match &request.entries {
         ExtractEntries::All => entries.iter().collect(),
         ExtractEntries::Only(ids) => {
@@ -178,7 +311,7 @@ pub fn extract_archive(
         },
         ..ExtractPolicy::default()
     };
-    let mut session = ExtractSession::new(&request.destination, policy)?;
+    let mut session = ExtractSession::new(destination, policy)?;
     session.set_expected_entries(selected_total)?;
 
     let cancel_fn = || cancel.is_cancelled();
@@ -222,6 +355,7 @@ pub fn extract_archive(
         entries_skipped: stats.entries_skipped,
         bytes_written: stats.bytes_written,
         warnings: stats.warnings,
+        encoding: EncodingSummary::from_paths(entries.iter().map(|m| &m.path)),
     })
 }
 
@@ -534,11 +668,17 @@ struct ReportSink<'a> {
     bytes_verified: u64,
     failures: Vec<TestFailure>,
     warnings: Vec<String>,
+    entries: Vec<TestEntryResult>,
     entries_total: u64,
+    cancel: Option<&'a CancelToken>,
     progress: &'a mut dyn FnMut(&Progress),
 }
 
 impl TestSink for ReportSink<'_> {
+    fn is_cancelled(&self) -> bool {
+        self.cancel.is_some_and(|token| token.is_cancelled())
+    }
+
     fn on_entry_start(&mut self, meta: &EntryMeta) {
         (self.progress)(&Progress {
             phase: Some(Phase::Verifying),
@@ -556,14 +696,53 @@ impl TestSink for ReportSink<'_> {
 
     fn on_entry_result(&mut self, meta: &EntryMeta, result: &Result<(), ArchiveError>) {
         self.entries_tested += 1;
-        if let Err(e) = result {
-            let (code, message) = classify_test_error(e);
-            self.failures.push(TestFailure {
-                name: meta.path.display.clone(),
-                code,
-                message,
-            });
-        }
+        let base = TestEntryResult {
+            id: meta.id.0,
+            name: meta.path.display.clone(),
+            method: meta.method.clone(),
+            encrypted: meta.encrypted.is_some(),
+            encryption: meta.encrypted.map(|kind| kind.name().to_string()),
+            size: meta.size,
+            status: TestStatus::Passed,
+            error_code: None,
+            message: None,
+        };
+        let entry = match result {
+            Ok(()) => {
+                if matches!(meta.kind, EntryKind::File) {
+                    base
+                } else {
+                    TestEntryResult {
+                        status: TestStatus::Skipped,
+                        message: Some("not a regular file; nothing to verify".to_string()),
+                        ..base
+                    }
+                }
+            }
+            Err(e) => {
+                let (code, message) = classify_test_error(e);
+                let unsupported = matches!(
+                    e,
+                    ArchiveError::UnsupportedFeature(_) | ArchiveError::UnsupportedFormat
+                );
+                self.failures.push(TestFailure {
+                    name: meta.path.display.clone(),
+                    code: code.clone(),
+                    message: message.clone(),
+                });
+                TestEntryResult {
+                    status: if unsupported {
+                        TestStatus::Unsupported
+                    } else {
+                        TestStatus::Failed
+                    },
+                    error_code: Some(code),
+                    message: Some(message),
+                    ..base
+                }
+            }
+        };
+        self.entries.push(entry);
     }
 
     fn on_archive_result(&mut self, result: &Result<(), ArchiveError>) {
@@ -585,12 +764,73 @@ pub fn test_archive(
     password: Option<&SecretBytes>,
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<TestReport, ArchiveError> {
+    test_archive_with_cancel(registry, archive, password, None, progress)
+}
+
+/// Verify every entry's checksum / authentication, honouring an optional
+/// cancellation token and returning one result per examined entry.
+///
+/// The test pass only reads the archive: nothing is written to disk. When
+/// `cancel` fires, the pass stops as soon as possible and returns
+/// [`ArchiveError::Cancelled`] instead of a partial report.
+pub fn test_archive_with_cancel(
+    registry: &FormatRegistry,
+    archive: &Path,
+    password: Option<&SecretBytes>,
+    cancel: Option<&CancelToken>,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<TestReport, ArchiveError> {
+    test_archive_with_encoding_and_cancel(registry, archive, password, None, cancel, progress)
+}
+
+/// Verify every entry's checksum / authentication, optionally overriding the
+/// name encoding of entries that carry no encoding flag.
+pub fn test_archive_with_encoding(
+    registry: &FormatRegistry,
+    archive: &Path,
+    password: Option<&SecretBytes>,
+    name_encoding: Option<NameEncoding>,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<TestReport, ArchiveError> {
+    test_archive_with_encoding_and_cancel(
+        registry,
+        archive,
+        password,
+        name_encoding,
+        None,
+        progress,
+    )
+}
+
+/// Verify every entry's checksum / authentication with both an optional name
+/// encoding override and an optional cancellation token.
+#[allow(clippy::too_many_arguments)]
+pub fn test_archive_with_encoding_and_cancel(
+    registry: &FormatRegistry,
+    archive: &Path,
+    password: Option<&SecretBytes>,
+    name_encoding: Option<NameEncoding>,
+    cancel: Option<&CancelToken>,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<TestReport, ArchiveError> {
+    if cancel.is_some_and(|token| token.is_cancelled()) {
+        return Err(ArchiveError::Cancelled);
+    }
     progress(&Progress {
         phase: Some(Phase::Probing),
         ..Default::default()
     });
     let codec = crate::service::codec_provider();
-    let mut reader = open_reader(registry, archive, password, codec)?;
+    let mut reader = open_reader_with_encoding(registry, archive, password, codec, name_encoding)?;
+    let mut encoding: Option<EncodingSummary> = None;
+    for item in reader.iter_entries() {
+        let meta = item?;
+        let summary = EncodingSummary::new(meta.path.encoding, meta.path.source);
+        encoding = Some(match encoding {
+            Some(current) => current.merge(summary),
+            None => summary,
+        });
+    }
     let total = reader.len();
     progress(&Progress {
         phase: Some(Phase::Verifying),
@@ -605,7 +845,9 @@ pub fn test_archive(
         bytes_verified: 0,
         failures: Vec::new(),
         warnings: Vec::new(),
+        entries: Vec::new(),
         entries_total: total,
+        cancel,
         progress,
     };
     let fatal = reader.test(&mut sink);
@@ -614,10 +856,24 @@ pub fn test_archive(
         bytes_verified,
         failures,
         warnings,
+        entries,
         entries_total: _,
+        cancel: _,
         progress,
     } = sink;
     fatal?;
+    let mut passed = 0usize;
+    let mut failed = 0usize;
+    let mut skipped = 0usize;
+    let mut unsupported = 0usize;
+    for entry in &entries {
+        match entry.status {
+            TestStatus::Passed => passed += 1,
+            TestStatus::Failed => failed += 1,
+            TestStatus::Skipped => skipped += 1,
+            TestStatus::Unsupported => unsupported += 1,
+        }
+    }
     progress(&Progress {
         phase: Some(Phase::Finalizing),
         entries_done: entries_tested as u64,
@@ -632,6 +888,12 @@ pub fn test_archive(
         bytes_verified,
         failures,
         warnings,
+        entries,
+        passed,
+        failed,
+        skipped,
+        unsupported,
+        encoding,
     })
 }
 

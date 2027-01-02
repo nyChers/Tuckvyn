@@ -6,7 +6,8 @@
 //!
 //! * [`ArchiveEntry`], [`ExtractSummary`], [`PluginInfo`] and [`PluginError`]
 //!   are re-exported from `tuckvyn_app` unchanged.
-//! * [`browse_open`] returns the desktop-side [`ArchiveSession`] wrapper, which
+//! * [`browse_open_with_encoding`] returns the desktop-side [`ArchiveSession`]
+//!   wrapper, which
 //!   forwards to `tuckvyn_app::ArchiveSession` and keeps the fallible
 //!   `list_dir` / `extract_entry_with` / `extract_all_with` signatures the
 //!   workers expect.
@@ -15,7 +16,7 @@
 use std::path::Path;
 
 use tuckvyn_app::{CancelToken, Progress};
-use tuckvyn_core::{ArchiveError, FormatId};
+use tuckvyn_core::{ArchiveError, EncodingSummary, FormatId, NameEncoding, SecretBytes};
 
 pub use tuckvyn_app::{ArchiveEntry, ExtractProgress, ExtractSummary, MAX_READ_ENTRY_BYTES};
 pub use tuckvyn_app::{PluginError, PluginInfo, plugins, set_plugin_enabled};
@@ -29,6 +30,10 @@ pub use tuckvyn_app::{PluginError, PluginInfo, plugins, set_plugin_enabled};
 /// empty listing.
 pub struct ArchiveSession {
     inner: tuckvyn_app::ArchiveSession,
+    /// Whether this session was opened with a password (or the archive needed
+    /// none). The browse backend does not expose its unlock state, so the
+    /// desktop wrapper records it at open time for the drag-out gate (F-05).
+    unlocked: bool,
 }
 
 impl ArchiveSession {
@@ -40,6 +45,25 @@ impl ArchiveSession {
     /// Every entry in the archive (all directory levels).
     pub fn entries(&self) -> &[ArchiveEntry] {
         self.inner.entries()
+    }
+
+    /// Archive-level name encoding summary (encoding + source), when the
+    /// archive has entries.
+    pub fn encoding(&self) -> Option<EncodingSummary> {
+        self.inner.encoding()
+    }
+
+    /// Whether any entry of the archive is encrypted (F-05: an encrypted
+    /// archive must be unlocked before a drag-out can read it).
+    pub fn is_encrypted(&self) -> bool {
+        self.inner.is_encrypted()
+    }
+
+    /// Whether the session was opened with a password (or the archive needed
+    /// no password at all). F-05: a drag-out of an encrypted archive must be
+    /// unlocked first; `is_encrypted()` alone cannot tell whether it already is.
+    pub fn has_password(&self) -> bool {
+        self.unlocked
     }
 
     /// List the direct children of `dir` (the root is `""`). Unknown or
@@ -83,11 +107,21 @@ impl ArchiveSession {
     }
 }
 
-/// Open an archive for browsing through the real `tuckvyn_app` browse API.
-/// `password` is only required for encrypted archives; a wrong password is
-/// reported as `ArchiveError::WrongPassword` at open time.
-pub fn browse_open(archive: &Path, password: Option<&str>) -> Result<ArchiveSession, ArchiveError> {
-    tuckvyn_app::browse_open(archive, password).map(|inner| ArchiveSession { inner })
+/// Open an archive for browsing with an optional manual name-encoding
+/// override (`None` keeps automatic detection). Only display names change;
+/// the archive itself is never modified.
+pub fn browse_open_with_encoding(
+    archive: &Path,
+    password: Option<&str>,
+    name_encoding: Option<NameEncoding>,
+) -> Result<ArchiveSession, ArchiveError> {
+    let password = password.filter(|p| !p.is_empty());
+    // F-05: record whether the session was unlocked at open time so the
+    // drag-out gate can tell an unlocked encrypted archive from a locked one.
+    let unlocked = password.is_some();
+    let password = password.map(SecretBytes::from_password);
+    tuckvyn_app::browse_open_with_secret_and_encoding(archive, password.as_ref(), name_encoding)
+        .map(|inner| ArchiveSession { inner, unlocked })
 }
 
 #[cfg(test)]
@@ -136,7 +170,7 @@ mod tests {
     fn browse_open_lists_reads_and_extracts_a_real_zip() {
         let dir = temp_dir("browse");
         let archive = make_zip(&dir, "sample.zip");
-        let session = browse_open(&archive, None).unwrap();
+        let session = browse_open_with_encoding(&archive, None, None).unwrap();
         assert_eq!(session.format(), FormatId::Zip);
         // docs (directory), docs/readme.txt and notes.txt.
         assert_eq!(session.entries().len(), 3);
@@ -180,7 +214,7 @@ mod tests {
         assert!(single_dest.join("notes.txt").is_file());
         assert!(seen >= 1);
 
-        assert!(browse_open(&dir.join("nope.zip"), None).is_err());
+        assert!(browse_open_with_encoding(&dir.join("nope.zip"), None, None).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

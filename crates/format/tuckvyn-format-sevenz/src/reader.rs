@@ -388,13 +388,23 @@ impl ArchiveReader for SevenZReader {
     fn test(&mut self, sink: &mut dyn TestSink) -> Result<(), ArchiveError> {
         let entries = self.entries.clone();
         for (idx, meta) in entries.iter().enumerate() {
+            if sink.is_cancelled() {
+                return Err(ArchiveError::Cancelled);
+            }
             sink.on_entry_start(meta);
+            if sink.is_cancelled() {
+                return Err(ArchiveError::Cancelled);
+            }
             if matches!(meta.kind, EntryKind::Dir) {
                 sink.on_entry_result(meta, &Ok(()));
                 continue;
             }
             let rx = spawn_entry(&self.path, self.password.clone(), self.callback_order[idx]);
             let result = loop {
+                if sink.is_cancelled() {
+                    // Dropping `rx` stops the decoder thread at its next send.
+                    return Err(ArchiveError::Cancelled);
+                }
                 match rx.recv() {
                     Ok(Msg::Data(chunk)) => sink.write(&chunk),
                     Ok(Msg::Failed(e)) => break Err(e),
@@ -406,6 +416,9 @@ impl ArchiveReader for SevenZReader {
                     }
                 }
             };
+            if matches!(&result, Err(ArchiveError::Cancelled)) {
+                return Err(ArchiveError::Cancelled);
+            }
             sink.on_entry_result(meta, &result);
         }
         sink.on_archive_result(&Ok(()));

@@ -668,7 +668,7 @@ pub fn caps_or_skip(
 pub fn is_stream_format(format: FormatId) -> bool {
     matches!(
         format,
-        FormatId::Gz | FormatId::Bz2 | FormatId::Xz | FormatId::Zstd
+        FormatId::Gz | FormatId::Bz2 | FormatId::Xz | FormatId::Zstd | FormatId::Lz4
     )
 }
 

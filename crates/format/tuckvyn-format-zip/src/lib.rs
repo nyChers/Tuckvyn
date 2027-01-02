@@ -144,25 +144,6 @@ pub(crate) fn random_bytes(buf: &mut [u8]) -> io::Result<()> {
     f.read_exact(buf)
 }
 
-/// Decode CP437 bytes (the legacy ZIP name encoding when no UTF-8 flag is set).
-pub(crate) fn decode_cp437(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len());
-    for &b in bytes {
-        if b < 0x80 {
-            out.push(b as char);
-        } else {
-            let ch = CP437_HIGH
-                .chars()
-                .nth((b - 0x80) as usize)
-                .unwrap_or('\u{FFFD}');
-            out.push(ch);
-        }
-    }
-    out
-}
-
-const CP437_HIGH: &str = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u{a0}";
-
 fn has_suffix(path: &Path, suffixes: &[&str]) -> bool {
     let name = path
         .file_name()
@@ -262,8 +243,11 @@ mod tests {
 
     #[test]
     fn cp437_decoding() {
-        assert_eq!(decode_cp437(&[0x82, b'.', b't', b'x', b't']), "é.txt");
-        assert_eq!(decode_cp437(b"plain"), "plain");
+        assert_eq!(
+            tuckvyn_core::decode_cp437(&[0x82, b'.', b't', b'x', b't']),
+            "é.txt"
+        );
+        assert_eq!(tuckvyn_core::decode_cp437(b"plain"), "plain");
     }
 
     #[test]

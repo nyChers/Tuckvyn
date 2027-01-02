@@ -63,6 +63,16 @@ pub trait TestSink {
     fn write(&mut self, _data: &[u8]) {}
     fn on_entry_result(&mut self, _meta: &EntryMeta, _result: &Result<(), ArchiveError>) {}
     fn on_archive_result(&mut self, _result: &Result<(), ArchiveError>) {}
+
+    /// Whether the caller asked to abort the verification.
+    ///
+    /// Runners check this between entries and between chunks and return
+    /// [`ArchiveError::Cancelled`] promptly when it becomes `true`. The
+    /// default is `false`, so a sink that never cancels keeps the previous
+    /// behaviour.
+    fn is_cancelled(&self) -> bool {
+        false
+    }
 }
 
 /// A default sink that only counts entries and failures.
@@ -136,7 +146,13 @@ pub trait ArchiveReader: Send {
             ids.push((meta.id, meta));
         }
         for (id, meta) in ids {
+            if sink.is_cancelled() {
+                return Err(ArchiveError::Cancelled);
+            }
             sink.on_entry_start(&meta);
+            if sink.is_cancelled() {
+                return Err(ArchiveError::Cancelled);
+            }
             if matches!(meta.kind, EntryKind::Dir) {
                 sink.on_entry_result(&meta, &Ok(()));
                 continue;
@@ -145,6 +161,9 @@ pub trait ArchiveReader: Send {
                 let mut stream = self.open_entry(id)?;
                 let mut buf = vec![0u8; 64 * 1024];
                 loop {
+                    if sink.is_cancelled() {
+                        return Err(ArchiveError::Cancelled);
+                    }
                     match stream.read(&mut buf) {
                         Ok(0) => break,
                         Ok(n) => sink.write(&buf[..n]),
@@ -154,6 +173,9 @@ pub trait ArchiveReader: Send {
                 }
                 Ok(())
             })();
+            if matches!(&result, Err(ArchiveError::Cancelled)) {
+                return Err(ArchiveError::Cancelled);
+            }
             sink.on_entry_result(&meta, &result);
         }
         sink.on_archive_result(&Ok(()));

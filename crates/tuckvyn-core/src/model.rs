@@ -24,6 +24,10 @@ pub enum NameEncoding {
     Utf8,
     Cp437,
     Gbk,
+    /// GB18030 (a strict superset of GBK: adds four-byte sequences and
+    /// single-byte euro signs). Detected when a legacy name stream contains
+    /// GB18030-only sequences that GBK cannot produce.
+    Gb18030,
     Big5,
     ShiftJis,
     EucKr,
@@ -37,11 +41,46 @@ impl NameEncoding {
             Self::Utf8 => "UTF-8",
             Self::Cp437 => "CP437",
             Self::Gbk => "GBK",
+            Self::Gb18030 => "GB18030",
             Self::Big5 => "Big5",
             Self::ShiftJis => "Shift_JIS",
             Self::EucKr => "EUC-KR",
             Self::Other(n) => n,
             Self::Raw => "raw",
+        }
+    }
+
+    /// Encodings that can be selected as a manual override by label
+    /// (also the candidates considered by automatic detection).
+    pub const SELECTABLE: &'static [NameEncoding] = &[
+        Self::Utf8,
+        Self::Cp437,
+        Self::Gbk,
+        Self::Gb18030,
+        Self::Big5,
+        Self::ShiftJis,
+        Self::EucKr,
+    ];
+
+    /// Parse a user-supplied encoding label (case-insensitive, common
+    /// aliases accepted). The word `auto` is handled by callers that offer
+    /// automatic detection and is not an encoding itself.
+    pub fn from_label(label: &str) -> Option<Self> {
+        let key: String = label
+            .trim()
+            .chars()
+            .filter(|c| !matches!(c, ' ' | '_' | '-'))
+            .flat_map(|c| c.to_lowercase())
+            .collect();
+        match key.as_str() {
+            "utf8" | "unicode11utf8" => Some(Self::Utf8),
+            "cp437" | "437" | "ibm437" | "oem437" | "dos437" => Some(Self::Cp437),
+            "gbk" | "gb2312" | "cp936" | "936" | "ms936" | "windows936" => Some(Self::Gbk),
+            "gb18030" | "cp54936" | "54936" => Some(Self::Gb18030),
+            "big5" | "big5hkscs" | "cp950" | "950" => Some(Self::Big5),
+            "shiftjis" | "sjis" | "cp932" | "932" | "windows31j" | "ms932" => Some(Self::ShiftJis),
+            "euckr" | "cp949" | "949" | "ksc56011987" | "ksc5601" => Some(Self::EucKr),
+            _ => None,
         }
     }
 }
@@ -57,8 +96,29 @@ pub enum NameEncodingSource {
     Auto { confidence: u8 },
     /// User selected the encoding explicitly.
     Manual,
-    /// Fallback for legacy ZIP entries without a flag.
+    /// Fallback for legacy entry names without a flag or usable detection.
     FallbackCp437,
+}
+
+impl NameEncodingSource {
+    /// Machine-stable label used in JSON output and the desktop UI.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::FlagUtf8 => "flag",
+            Self::ValidUtf8 => "utf8",
+            Self::Auto { .. } => "automatic",
+            Self::Manual => "manual",
+            Self::FallbackCp437 => "fallback",
+        }
+    }
+
+    /// Confidence percentage reported by automatic detection.
+    pub const fn confidence(self) -> Option<u8> {
+        match self {
+            Self::Auto { confidence } => Some(confidence),
+            _ => None,
+        }
+    }
 }
 
 /// A path as stored in the archive: raw bytes are never rewritten, the display
@@ -120,6 +180,57 @@ pub struct EncodingIssue {
     pub entry: Option<EntryId>,
     pub raw_offset: u32,
     pub reason: &'static str,
+}
+
+/// Archive-level summary of the name encoding that was applied to decoded
+/// entry names. Archives may mix explicit UTF-8 entries with legacy names;
+/// the summary reports the most informative source: a manual override, an
+/// automatic detection, a CP437 fallback, then an explicit UTF-8 flag and
+/// finally plain UTF-8 names.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct EncodingSummary {
+    pub encoding: NameEncoding,
+    pub source: NameEncodingSource,
+}
+
+impl EncodingSummary {
+    pub const fn new(encoding: NameEncoding, source: NameEncodingSource) -> Self {
+        Self { encoding, source }
+    }
+
+    /// Confidence percentage of an automatic detection, otherwise `None`.
+    pub const fn confidence(self) -> Option<u8> {
+        self.source.confidence()
+    }
+
+    /// How informative this source is when several entries disagree.
+    const fn rank(self) -> u8 {
+        match self.source {
+            NameEncodingSource::Manual => 4,
+            NameEncodingSource::Auto { .. } => 3,
+            NameEncodingSource::FallbackCp437 => 2,
+            NameEncodingSource::FlagUtf8 => 1,
+            NameEncodingSource::ValidUtf8 => 0,
+        }
+    }
+
+    /// Combine two summaries, keeping the more informative source. Ties keep
+    /// `self`.
+    pub fn merge(self, other: Self) -> Self {
+        if other.rank() > self.rank() {
+            other
+        } else {
+            self
+        }
+    }
+
+    /// Summarise the decoded entries. `None` when there are no entries.
+    pub fn from_paths<'a>(paths: impl IntoIterator<Item = &'a ArchPath>) -> Option<Self> {
+        paths
+            .into_iter()
+            .map(|path| Self::new(path.encoding, path.source))
+            .reduce(Self::merge)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -268,6 +379,8 @@ pub enum FormatId {
     Bz2,
     Xz,
     Zstd,
+    /// LZ4 frame format (.lz4), read-only in v0.3.
+    Lz4,
     SevenZ,
     Rar,
     /// TAR container compressed with gzip (.tar.gz / .tgz).
@@ -289,6 +402,7 @@ impl FormatId {
         FormatId::Bz2,
         FormatId::Xz,
         FormatId::Zstd,
+        FormatId::Lz4,
         FormatId::Rar,
         FormatId::TarGz,
         FormatId::TarBz2,
@@ -305,6 +419,7 @@ impl FormatId {
             Self::Bz2 => "bz2",
             Self::Xz => "xz",
             Self::Zstd => "zst",
+            Self::Lz4 => "lz4",
             Self::SevenZ => "7z",
             Self::Rar => "rar",
             Self::TarGz => "tar.gz",
@@ -322,6 +437,7 @@ impl FormatId {
             Self::Bz2 => "BZ2 (bzip2)",
             Self::Xz => "XZ",
             Self::Zstd => "Zstandard",
+            Self::Lz4 => "LZ4",
             Self::SevenZ => "7Z",
             Self::Rar => "RAR",
             Self::TarGz => "TAR.GZ",
@@ -340,6 +456,7 @@ impl FormatId {
             Self::Bz2 => &["bz2"],
             Self::Xz => &["xz"],
             Self::Zstd => &["zst", "zstd"],
+            Self::Lz4 => &["lz4"],
             Self::SevenZ => &["7z"],
             Self::Rar => &["rar"],
             Self::TarGz => &["tar.gz", "tgz"],
@@ -359,6 +476,7 @@ impl FormatId {
             "bz2" | "bzip2" => Some(Self::Bz2),
             "xz" => Some(Self::Xz),
             "zst" | "zstd" => Some(Self::Zstd),
+            "lz4" => Some(Self::Lz4),
             "7z" | "sevenz" | "sevenzip" => Some(Self::SevenZ),
             "rar" => Some(Self::Rar),
             "tar.gz" | "tgz" => Some(Self::TarGz),
@@ -369,9 +487,12 @@ impl FormatId {
         }
     }
 
-    /// True for single-stream compressors wrapping one payload (gzip/bzip2/xz/zstd).
+    /// True for single-stream compressors wrapping one payload (gzip/bzip2/xz/zstd/lz4).
     pub const fn is_stream(self) -> bool {
-        matches!(self, Self::Gz | Self::Bz2 | Self::Xz | Self::Zstd)
+        matches!(
+            self,
+            Self::Gz | Self::Bz2 | Self::Xz | Self::Zstd | Self::Lz4
+        )
     }
 }
 

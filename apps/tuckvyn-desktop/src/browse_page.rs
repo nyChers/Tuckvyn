@@ -13,8 +13,11 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 
-use cpui::{Align, Edges, FileDialog, FileDialogOutcome, Style, TableColumn, Ui, Waker};
+use cpui::{
+    Align, DragEnd, DragOut, Edges, FileDialog, FileDialogOutcome, Style, TableColumn, Ui, Waker,
+};
 use tuckvyn_app::CancelToken;
+use tuckvyn_core::{EncodingSummary, NameEncoding};
 
 #[cfg(test)]
 use crate::api;
@@ -23,12 +26,14 @@ use crate::browse::{
     entry_name, extract_paths, format_unix_time, normalize_dir,
 };
 use crate::browse_worker::{
-    ExtractRequest, ExtractUpdate, ListRequest, ListedDir, OpenResult, PreviewLoaded,
-    PreviewPayload, SharedSession, spawn_extract, spawn_list, spawn_open, spawn_preview,
+    DragoutFailure, DragoutRequest, DragoutUpdate, ExtractRequest, ExtractUpdate, ListRequest,
+    ListedDir, OpenResult, PreviewLoaded, PreviewPayload, SharedSession, spawn_dragout,
+    spawn_extract, spawn_list, spawn_open, spawn_preview,
 };
+use crate::dragout::{self, DragoutCache};
 use crate::util::{
     OPEN_ARCHIVE_EXTENSIONS, default_extract_dest, describe_error, display_path, file_name_of,
-    format_label, format_size_opt, is_password_error,
+    format_label, format_size, format_size_opt, is_password_error,
 };
 use crate::worker::Notify;
 
@@ -36,6 +41,47 @@ use crate::worker::Notify;
 const DLG_BROWSE_PASSWORD: &str = "tuckvyn.browse.password";
 /// File-dialog key for "打开归档…" on the browse page.
 const FD_BROWSE_OPEN: &str = "tuckvyn.fd.browse.open";
+/// Manual name-encoding choices offered by the browser header (`auto` keeps
+/// automatic detection). Switching only recomputes display names; the archive
+/// bytes are never touched.
+const ENCODING_OPTIONS: [(&str, &str); 8] = [
+    ("auto", "自动检测"),
+    ("utf-8", "UTF-8"),
+    ("cp437", "CP437"),
+    ("gbk", "GBK"),
+    ("gb18030", "GB18030"),
+    ("big5", "Big5"),
+    ("shift_jis", "Shift_JIS"),
+    ("euc-kr", "EUC-KR"),
+];
+
+/// Human-readable encoding line: `编码: <name>（<source>）`.
+fn encoding_text(summary: Option<EncodingSummary>) -> String {
+    let Some(summary) = summary else {
+        return "编码: 未知".to_string();
+    };
+    let source = match summary.source.label() {
+        "flag" => "标志".to_string(),
+        "utf8" => "UTF-8".to_string(),
+        "automatic" => match summary.confidence() {
+            Some(confidence) => format!("自动 {confidence}%"),
+            None => "自动".to_string(),
+        },
+        "manual" => "手动".to_string(),
+        "fallback" => "默认".to_string(),
+        other => other.to_string(),
+    };
+    format!("编码: {}（{}）", summary.encoding.name(), source)
+}
+
+/// Label of one [`ENCODING_OPTIONS`] choice.
+fn encoding_choice_label(choice: &str) -> &'static str {
+    ENCODING_OPTIONS
+        .iter()
+        .find(|(value, _)| *value == choice)
+        .map(|(_, label)| *label)
+        .unwrap_or("自动检测")
+}
 
 /// What the preview area currently shows.
 enum PreviewState {
@@ -69,11 +115,40 @@ enum Action {
     Preview(String),
     ClearPreview,
     Sort(SortKey),
+    Encoding(&'static str),
     Extract { whole: bool },
     CancelExtract,
+    CancelDragout,
+    ClearDragoutCache,
+    DragEnded(DragEnd),
     SubmitPassword,
     CancelPassword,
     DismissError,
+}
+
+/// Where the drag-out cache baseline for the selected entry stands (F-05).
+#[derive(Debug, Clone, Default)]
+pub(crate) enum DragoutStage {
+    /// Nothing selected (or the selection was cleared): no drag is possible.
+    #[default]
+    Idle,
+    /// The selected entry (or directory tree) is being extracted into the
+    /// cache directory by the drag-out worker.
+    Staging {
+        target: String,
+        task_id: u64,
+        paths: Vec<String>,
+        done: usize,
+        bytes: u64,
+    },
+    /// The payload is on disk in the cache: the selected row can now be
+    /// dragged out with real filesystem paths.
+    Ready {
+        target: String,
+        task_id: u64,
+        paths: Vec<String>,
+        bytes: u64,
+    },
 }
 
 /// State of the archive browser page.
@@ -83,6 +158,7 @@ pub struct BrowsePage {
     list_rx: Option<Receiver<ListedDir>>,
     preview_rx: Option<Receiver<PreviewLoaded>>,
     extract_rx: Option<Receiver<ExtractUpdate>>,
+    dragout_rx: Option<Receiver<DragoutUpdate>>,
 
     // Open session.
     session: Option<SharedSession>,
@@ -90,6 +166,10 @@ pub struct BrowsePage {
     archive_path: Option<PathBuf>,
     archive_name: String,
     format_text: String,
+    /// Archive-level name encoding summary shown in the header.
+    encoding_text: String,
+    /// Encoding select value (`auto` or a `NameEncoding::from_label` label).
+    encoding_choice: &'static str,
     entry_count: usize,
     opening: bool,
     pending_open_path: Option<PathBuf>,
@@ -108,6 +188,14 @@ pub struct BrowsePage {
     extract: Option<ExtractState>,
     extract_cancel: Option<CancelToken>,
 
+    // Drag-out cache (F-05 cache baseline).
+    dragout_cache: DragoutCache,
+    dragout_cancel: Option<CancelToken>,
+    dragout: DragoutStage,
+    dragout_message: Option<String>,
+    /// Selected path to stage again once an encrypted archive was unlocked.
+    resume_dragout_path: Option<String>,
+
     // Password prompt.
     password: PasswordPrompt,
 
@@ -120,18 +208,36 @@ pub struct BrowsePage {
     waker: Option<Waker>,
 }
 
+/// Startup cleanup of the drag-out cache root, performed at most once per
+/// process (the first [`BrowsePage::new`]).
+fn sweep_stale_dragout_once(root: &Path) {
+    static SWEEP_ONCE: std::sync::Once = std::sync::Once::new();
+    SWEEP_ONCE.call_once(|| {
+        let _ = DragoutCache::sweep(root);
+    });
+}
+
 impl BrowsePage {
     pub fn new() -> Self {
+        // Startup cleanup (F-05): remove staged drag-out payloads left behind
+        // by a crashed or killed previous run before creating the new cache.
+        // Runs once per process so a second page in the same process (tests)
+        // never sweeps a payload that is still staged.
+        let dragout_root = dragout::default_root();
+        sweep_stale_dragout_once(&dragout_root);
         Self {
             open_rx: None,
             list_rx: None,
             preview_rx: None,
             extract_rx: None,
+            dragout_rx: None,
             session: None,
             session_id: 0,
             archive_path: None,
             archive_name: String::new(),
             format_text: String::new(),
+            encoding_text: String::new(),
+            encoding_choice: "auto",
             entry_count: 0,
             opening: false,
             pending_open_path: None,
@@ -143,6 +249,11 @@ impl BrowsePage {
             pending_preview: None,
             extract: None,
             extract_cancel: None,
+            dragout_cache: DragoutCache::new(dragout_root, dragout::DEFAULT_QUOTA_MB),
+            dragout_cancel: None,
+            dragout: DragoutStage::Idle,
+            dragout_message: None,
+            resume_dragout_path: None,
             password: PasswordPrompt::default(),
             error: None,
             status: "点击“打开归档…”选择归档，或把归档文件拖入窗口。".to_string(),
@@ -172,6 +283,8 @@ impl BrowsePage {
         if let Some(token) = self.extract_cancel.take() {
             token.cancel();
         }
+        self.clear_dragout(true);
+        self.resume_dragout_path = None;
         self.extract_rx = None;
         self.list_rx = None;
         self.preview_rx = None;
@@ -182,6 +295,8 @@ impl BrowsePage {
         self.archive_path = Some(path.clone());
         self.archive_name = file_name_of(&path);
         self.format_text.clear();
+        self.encoding_text.clear();
+        self.encoding_choice = "auto";
         self.entry_count = 0;
         self.nav = BrowserNav::new();
         self.preview = PreviewState::None;
@@ -195,7 +310,7 @@ impl BrowsePage {
         self.status = format!("正在打开 {}…", self.archive_name);
         let (tx, rx) = mpsc::channel();
         self.open_rx = Some(rx);
-        spawn_open(self.session_id, path, None, tx, self.notify());
+        spawn_open(self.session_id, path, None, None, tx, self.notify());
     }
 
     /// True while an open or directory listing request is still in flight.
@@ -222,6 +337,7 @@ impl BrowsePage {
         self.drain_list();
         self.drain_preview();
         self.drain_extract();
+        self.drain_dragout();
     }
 
     fn drain_open(&mut self) {
@@ -246,11 +362,13 @@ impl BrowsePage {
                 self.archive_name = file_name_of(&result.path);
                 self.archive_path = Some(result.path);
                 self.format_text = format_label(session.format()).to_string();
+                self.encoding_text = encoding_text(session.encoding());
                 self.entry_count = session.entries().len();
                 self.session = Some(Arc::new(Mutex::new(session)));
                 self.nav = BrowserNav::new();
                 self.preview = PreviewState::None;
                 self.extract = None;
+                self.clear_dragout(true);
                 self.last_result.clear();
                 self.request_list("");
                 self.status = format!(
@@ -266,6 +384,7 @@ impl BrowsePage {
                 } else {
                     self.password.close();
                     self.pending_open_path = None;
+                    self.resume_dragout_path = None;
                     self.error = Some(format!("打开归档失败：{message}"));
                     self.status = format!("无法打开 {}。", self.archive_name);
                 }
@@ -284,12 +403,21 @@ impl BrowsePage {
         self.status = "正在验证密码…".to_string();
         let (tx, rx) = mpsc::channel();
         self.open_rx = Some(rx);
-        spawn_open(self.session_id, path, Some(password), tx, self.notify());
+        let name_encoding = self.pending_encoding();
+        spawn_open(
+            self.session_id,
+            path,
+            Some(password),
+            name_encoding,
+            tx,
+            self.notify(),
+        );
     }
 
     fn cancel_password(&mut self) {
         self.password.cancel();
         self.pending_open_path = None;
+        self.resume_dragout_path = None;
         self.opening = false;
         // Invalidate any in-flight open attempt so its result is ignored.
         self.session_id = self.session_id.wrapping_add(1).max(1);
@@ -297,10 +425,66 @@ impl BrowsePage {
         self.status = "已取消输入密码。".to_string();
     }
 
+    /// Manual encoding currently selected in the header (`None` = automatic).
+    fn pending_encoding(&self) -> Option<NameEncoding> {
+        if self.encoding_choice == "auto" {
+            None
+        } else {
+            NameEncoding::from_label(self.encoding_choice)
+        }
+    }
+
+    /// Reopen the current archive with another name encoding. Only the
+    /// display names change; the archive bytes are never modified. Encrypted
+    /// archives prompt for a password again, keeping the chosen encoding.
+    fn reopen_with_encoding(&mut self, choice: &'static str) {
+        let Some(path) = self.archive_path.clone() else {
+            return;
+        };
+        let name_encoding = if choice == "auto" {
+            None
+        } else {
+            match NameEncoding::from_label(choice) {
+                Some(encoding) => Some(encoding),
+                None => return,
+            }
+        };
+        self.encoding_choice = choice;
+        self.session_id = self.session_id.wrapping_add(1).max(1);
+        if let Some(token) = self.extract_cancel.take() {
+            token.cancel();
+        }
+        self.extract_rx = None;
+        self.list_rx = None;
+        self.preview_rx = None;
+        self.pending_list = None;
+        self.pending_preview = None;
+        self.preview = PreviewState::None;
+        self.extract = None;
+        self.opening = true;
+        self.pending_open_path = Some(path.clone());
+        self.password.open(self.archive_name.clone());
+        self.password.visible = false;
+        self.error = None;
+        self.status = format!("正在以 {} 重新读取归档…", encoding_choice_label(choice));
+        let (tx, rx) = mpsc::channel();
+        self.open_rx = Some(rx);
+        spawn_open(
+            self.session_id,
+            path,
+            None,
+            name_encoding,
+            tx,
+            self.notify(),
+        );
+    }
+
     pub(crate) fn request_list(&mut self, dir: &str) {
         let Some(session) = self.session.clone() else {
             return;
         };
+        // Changing directory clears the selection: drop the staged drag-out payload.
+        self.clear_dragout(true);
         let dir = normalize_dir(dir);
         self.nav.go_dir(&dir);
         self.pending_list = Some((self.session_id, dir.clone()));
@@ -342,6 +526,16 @@ impl BrowsePage {
                 self.nav.go_dir(&dir);
                 self.nav.set_entries(entries, self.sort_key);
                 self.status = format!("{}：{count} 项", dir_label(&dir));
+                if let Some(path) = self.resume_dragout_path.take() {
+                    // The archive was just unlocked with a password: stage the
+                    // entry the user wanted to drag out before the prompt.
+                    if self.nav.entries.iter().any(|entry| entry.path == path) {
+                        self.prepare_dragout(&path);
+                    } else {
+                        self.status =
+                            format!("已解锁 {}；请重新选中要拖出的条目。", self.archive_name);
+                    }
+                }
             }
             Err(message) => {
                 self.error = Some(format!("读取目录失败：{message}"));
@@ -512,11 +706,305 @@ impl BrowsePage {
         }
     }
 
+    // -----------------------------------------------------------------------
+    // Drag-out cache (F-05 cache baseline)
+    // -----------------------------------------------------------------------
+
+    /// The drag-out cache, for tests and cache accounting.
+    #[cfg(test)]
+    pub(crate) fn dragout_cache(&self) -> &DragoutCache {
+        &self.dragout_cache
+    }
+
+    /// Change the drag-out cache quota in MiB (clamped to 256 MiB – 8 GiB);
+    /// least-recently-used tasks are evicted when the cache no longer fits.
+    pub fn set_drag_quota_mb(&mut self, quota_mb: u64) {
+        self.dragout_cache.set_quota_mb(quota_mb);
+        let task_id = match &self.dragout {
+            DragoutStage::Staging { task_id, .. } | DragoutStage::Ready { task_id, .. } => {
+                Some(*task_id)
+            }
+            DragoutStage::Idle => None,
+        };
+        if let Some(task_id) = task_id
+            && !self.dragout_cache.contains(task_id)
+        {
+            // The shrinking quota evicted the staged payload.
+            self.clear_dragout(true);
+            self.status = "拖出缓存上限已调小，已缓存的拖出内容已被清理。".to_string();
+        }
+    }
+
+    /// Stop staging, cancel the worker and remove the staged cache directory.
+    fn clear_dragout(&mut self, clear_message: bool) {
+        if let Some(token) = self.dragout_cancel.take() {
+            token.cancel();
+        }
+        self.dragout_rx = None;
+        let task_id = match &self.dragout {
+            DragoutStage::Staging { task_id, .. } | DragoutStage::Ready { task_id, .. } => {
+                Some(*task_id)
+            }
+            DragoutStage::Idle => None,
+        };
+        if let Some(task_id) = task_id {
+            self.dragout_cache.discard_task(task_id);
+        }
+        self.dragout = DragoutStage::Idle;
+        if clear_message {
+            self.dragout_message = None;
+        }
+    }
+
+    /// Start staging `path` (a file, or a directory with its whole tree) into
+    /// the bounded drag-out cache so the row can be dragged out with real
+    /// paths. Encrypted archives are unlocked first: the password prompt opens
+    /// before any drag can start, never in the middle of a drag gesture.
+    pub(crate) fn prepare_dragout(&mut self, path: &str) {
+        self.clear_dragout(true);
+        let Some(session) = self.session.clone() else {
+            return;
+        };
+        let entries = {
+            let Ok(guard) = session.lock() else {
+                self.dragout_message = Some("无法准备拖出：归档会话不可用。".to_string());
+                return;
+            };
+            if guard.is_encrypted() && !guard.has_password() {
+                self.resume_dragout_path = Some(path.to_string());
+                // The password dialog submits through the same open path as a
+                // locked archive: point it at the archive already being browsed.
+                self.pending_open_path = self.archive_path.clone();
+                self.status = format!("{} 已加密，请先输入密码解锁后再拖出。", self.archive_name);
+                self.password.open(self.archive_name.clone());
+                self.password.visible = true;
+                return;
+            }
+            guard.entries().to_vec()
+        };
+        let targets = dragout::drag_entries(&entries, path);
+        if targets.is_empty() {
+            self.dragout_message = Some(format!("无法拖出：归档里找不到 {}。", entry_name(path)));
+            return;
+        }
+        let declared = dragout::declared_bytes(&entries, &targets);
+        let task = match self
+            .dragout_cache
+            .prepare_task(self.session_id, declared.unwrap_or(0))
+        {
+            Ok(task) => task,
+            Err(error) => {
+                let message = format!("无法拖出 {}：{error}", entry_name(path));
+                self.dragout_message = Some(message.clone());
+                self.status = message;
+                return;
+            }
+        };
+        let task_id = task.id;
+        let task_dir = task.dir.clone();
+        self.dragout = DragoutStage::Staging {
+            target: path.to_string(),
+            task_id,
+            paths: targets.clone(),
+            done: 0,
+            bytes: declared.unwrap_or(0),
+        };
+        self.dragout_message = None;
+        self.status = format!("正在准备拖出缓存：{}…", entry_name(path));
+        let cancel = CancelToken::new();
+        self.dragout_cancel = Some(cancel.clone());
+        let (tx, rx) = mpsc::channel();
+        self.dragout_rx = Some(rx);
+        spawn_dragout(
+            session,
+            DragoutRequest {
+                task_id,
+                targets,
+                task_dir,
+            },
+            cancel,
+            tx,
+            self.notify(),
+        );
+    }
+
+    fn cancel_dragout(&mut self) {
+        let had_payload = !matches!(self.dragout, DragoutStage::Idle);
+        self.clear_dragout(true);
+        if had_payload {
+            self.status = "已取消拖出，缓存已清理。".to_string();
+        }
+    }
+
+    fn clear_dragout_cache(&mut self) {
+        if let Some(token) = self.dragout_cancel.take() {
+            token.cancel();
+        }
+        self.dragout_rx = None;
+        self.dragout = DragoutStage::Idle;
+        self.dragout_message = None;
+        let removed = self.dragout_cache.clear();
+        self.status = format!("已清理拖出缓存（{removed} 项）。");
+    }
+
+    fn drain_dragout(&mut self) {
+        let mut updates = Vec::new();
+        if let Some(rx) = self.dragout_rx.as_ref() {
+            while let Ok(update) = rx.try_recv() {
+                updates.push(update);
+            }
+        }
+        let mut finished = false;
+        for update in updates {
+            match update {
+                DragoutUpdate::Progress(progress) => {
+                    if let DragoutStage::Staging { done, bytes, .. } = &mut self.dragout {
+                        *done = progress.entries_done as usize;
+                        if progress.bytes_done > *bytes {
+                            *bytes = progress.bytes_done;
+                        }
+                    }
+                }
+                DragoutUpdate::Finished(result) => {
+                    finished = true;
+                    match result {
+                        Ok(done) => {
+                            let staging = match &self.dragout {
+                                DragoutStage::Staging {
+                                    target,
+                                    task_id,
+                                    paths,
+                                    ..
+                                } if *task_id == done.task_id => {
+                                    Some((target.clone(), *task_id, paths.clone()))
+                                }
+                                _ => None,
+                            };
+                            let Some((target, task_id, paths)) = staging else {
+                                continue;
+                            };
+                            let Some(dir) =
+                                self.dragout_cache.dir_of(task_id).map(Path::to_path_buf)
+                            else {
+                                self.dragout = DragoutStage::Idle;
+                                self.dragout_message = Some(format!(
+                                    "无法拖出 {}：缓存任务已被清理。",
+                                    entry_name(&target)
+                                ));
+                                continue;
+                            };
+                            let actual = dragout::dir_size(&dir);
+                            match self.dragout_cache.commit_task(task_id, actual) {
+                                Ok(()) => {
+                                    let count = paths.len();
+                                    self.dragout = DragoutStage::Ready {
+                                        target: target.clone(),
+                                        task_id,
+                                        paths,
+                                        bytes: actual,
+                                    };
+                                    self.dragout_message = None;
+                                    self.status = format!(
+                                        "已准备好拖出 {}（{} 项，{}）：把选中的行拖到资源管理器即可复制。",
+                                        entry_name(&target),
+                                        count,
+                                        format_size(actual)
+                                    );
+                                }
+                                Err(error) => {
+                                    self.dragout_cache.discard_task(task_id);
+                                    self.dragout = DragoutStage::Idle;
+                                    let message =
+                                        format!("无法拖出 {}：{error}", entry_name(&target));
+                                    self.dragout_message = Some(message.clone());
+                                    self.status = message;
+                                }
+                            }
+                        }
+                        Err(failure) => {
+                            let staging = match &self.dragout {
+                                DragoutStage::Staging {
+                                    target, task_id, ..
+                                } => Some((target.clone(), *task_id)),
+                                _ => None,
+                            };
+                            let Some((target, task_id)) = staging else {
+                                continue;
+                            };
+                            self.dragout_cache.discard_task(task_id);
+                            self.dragout = DragoutStage::Idle;
+                            match failure {
+                                DragoutFailure::Cancelled => {
+                                    self.dragout_message = None;
+                                    self.status = "已取消拖出，缓存已清理。".to_string();
+                                }
+                                DragoutFailure::PasswordRequired => {
+                                    // The archive is encrypted after all: ask for
+                                    // the password first, then stage again.
+                                    self.resume_dragout_path = Some(target.clone());
+                                    self.pending_open_path = self.archive_path.clone();
+                                    self.password.open(self.archive_name.clone());
+                                    self.password.visible = true;
+                                    self.status = format!(
+                                        "{} 已加密，请先输入密码解锁后再拖出。",
+                                        self.archive_name
+                                    );
+                                }
+                                DragoutFailure::Failed(message) => {
+                                    let message =
+                                        format!("无法拖出 {}：{message}", entry_name(&target));
+                                    self.dragout_message = Some(message.clone());
+                                    self.status = message;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if finished {
+            self.dragout_rx = None;
+            self.dragout_cancel = None;
+        }
+    }
+
+    /// Real filesystem paths to hand to `DragOut::files` when `path`'s row is
+    /// dragged: the staged top-level path (a directory arrives with its tree)
+    /// when the row is the ready target. `None` means the row is not draggable
+    /// yet (nothing selected, still staging, or over quota).
+    pub(crate) fn drag_payload_for(&self, path: &str) -> Option<Vec<PathBuf>> {
+        let DragoutStage::Ready {
+            target, task_id, ..
+        } = &self.dragout
+        else {
+            return None;
+        };
+        if target != path {
+            return None;
+        }
+        let dir = self.dragout_cache.dir_of(*task_id)?;
+        let cached = dragout::cached_path(dir, target);
+        if cached.exists() {
+            Some(vec![cached])
+        } else {
+            None
+        }
+    }
+
     fn apply_action(&mut self, action: Action, base_dir: &Path) {
         match action {
             Action::Open(path) => self.open_internal(path),
-            Action::List(dir) => self.request_list(&dir),
-            Action::Select(path) => self.nav.selected = path,
+            Action::List(dir) => {
+                self.resume_dragout_path = None;
+                self.request_list(&dir);
+            }
+            Action::Select(path) => {
+                self.nav.selected = path.clone();
+                match path {
+                    Some(path) => self.prepare_dragout(&path),
+                    None => self.clear_dragout(true),
+                }
+            }
             Action::Preview(path) => self.request_preview(&path),
             Action::ClearPreview => {
                 self.preview = PreviewState::None;
@@ -527,8 +1015,41 @@ impl BrowsePage {
                 self.sort_key = key;
                 self.nav.resort(key);
             }
+            Action::Encoding(choice) => {
+                if choice != self.encoding_choice {
+                    self.reopen_with_encoding(choice);
+                }
+            }
             Action::Extract { whole } => self.start_extract(whole, base_dir),
             Action::CancelExtract => self.cancel_extract(),
+            Action::CancelDragout => self.cancel_dragout(),
+            Action::ClearDragoutCache => self.clear_dragout_cache(),
+            Action::DragEnded(end) => match end {
+                DragEnd::Dropped => {
+                    if let DragoutStage::Ready {
+                        target, task_id, ..
+                    } = &self.dragout
+                    {
+                        let target = target.clone();
+                        let task_id = *task_id;
+                        self.dragout_cache.touch(task_id);
+                        let dir = self
+                            .dragout_cache
+                            .dir_of(task_id)
+                            .map(display_path)
+                            .unwrap_or_default();
+                        self.status =
+                            format!("已拖出 {}（缓存路径：{dir}）。", entry_name(&target));
+                        self.last_result =
+                            format!("已拖出 {}，目标程序已接收副本。", entry_name(&target));
+                    }
+                }
+                DragEnd::Cancelled => {
+                    self.status = "已取消拖出（没有程序接收）；缓存已保留，可再次拖动选中的行，或点击“取消拖出”清理。"
+                        .to_string();
+                }
+                _ => {}
+            },
             Action::SubmitPassword => match self.password.submit() {
                 PasswordAction::Submit(password) => self.submit_password(password),
                 PasswordAction::Stay => {}
@@ -647,13 +1168,25 @@ impl BrowsePage {
                     });
                 }
             } else {
-                // Info line.
-                ui.text(format!(
-                    "{} · {} · {} 个条目",
-                    self.archive_name, self.format_text, self.entry_count
-                ))
-                .text_sm()
-                .muted();
+                // Info line with the name encoding and a manual override.
+                ui.container(Style::row().w_fill().gap(8.0).items_center())
+                    .children(|ui| {
+                        ui.text(format!(
+                            "{} · {} · {} 个条目 · {}",
+                            self.archive_name,
+                            self.format_text,
+                            self.entry_count,
+                            self.encoding_text
+                        ))
+                        .text_sm()
+                        .muted();
+                        ui.spacer();
+                        ui.text("编码").text_sm().muted();
+                        let mut encoding_choice = self.encoding_choice;
+                        if ui.select(&mut encoding_choice, &ENCODING_OPTIONS).changed() {
+                            actions.push(Action::Encoding(encoding_choice));
+                        }
+                    });
 
                 // Breadcrumb + up + sort.
                 let crumbs = self.nav.breadcrumbs();
@@ -706,6 +1239,14 @@ impl BrowsePage {
                     let mut selected = previous_selected
                         .as_ref()
                         .and_then(|path| entries.iter().position(|entry| &entry.path == path));
+                    let drag_targets: Vec<(String, Vec<PathBuf>)> = entries
+                        .iter()
+                        .filter_map(|entry| {
+                            self.drag_payload_for(&entry.path)
+                                .map(|paths| (entry.path.clone(), paths))
+                        })
+                        .collect();
+                    let mut drag_end: Option<DragEnd> = None;
                     let response = ui
                         .table(&columns, entries.len())
                         .h(240.0)
@@ -713,11 +1254,26 @@ impl BrowsePage {
                         .show(|row, index| {
                             if let Some(entry) = entries.get(index) {
                                 let name = entry_name(&entry.path);
-                                if entry.is_dir {
-                                    row.text(format!("{name}/")).truncate();
-                                } else {
-                                    row.text(name).truncate();
-                                }
+                                let row_response = row.response();
+                                let drag_paths = drag_targets
+                                    .iter()
+                                    .find(|(target, _)| *target == entry.path)
+                                    .map(|(_, paths)| paths.clone());
+                                row.cell(|ui| {
+                                    if entry.is_dir {
+                                        ui.text(format!("{name}/")).truncate();
+                                    } else {
+                                        ui.text(name).truncate();
+                                    }
+                                    // Drag-out cache baseline: only the row whose
+                                    // payload is staged hands real paths to CPUI.
+                                    if let Some(paths) = drag_paths
+                                        && let Some(end) =
+                                            ui.drag_out(&row_response, || DragOut::files(paths))
+                                    {
+                                        drag_end = Some(end);
+                                    }
+                                });
                                 row.text(format_size_opt(entry.size)).tabular_nums(true);
                                 row.text(format_size_opt(entry.packed_size))
                                     .tabular_nums(true);
@@ -731,6 +1287,9 @@ impl BrowsePage {
                                 }
                             }
                         });
+                    if let Some(end) = drag_end {
+                        actions.push(Action::DragEnded(end));
+                    }
                     let new_selected = selected
                         .and_then(|index| entries.get(index))
                         .map(|entry| entry.path.clone());
@@ -796,6 +1355,66 @@ impl BrowsePage {
                             ui.text(format!("提取到：{dest}")).text_sm().muted();
                         }
                     });
+
+                // Drag-out row (F-05 cache baseline): staged payload + cache usage.
+                ui.container(Style::row().w_fill().gap(8.0).items_center())
+                    .children(|ui| {
+                        match &self.dragout {
+                            DragoutStage::Idle => {
+                                ui.text("拖出：选中条目后会自动准备拖出缓存，再把选中的行拖到资源管理器。")
+                                    .text_sm()
+                                    .muted();
+                            }
+                            DragoutStage::Staging {
+                                target,
+                                paths,
+                                done,
+                                ..
+                            } => {
+                                ui.spinner();
+                                ui.text(format!(
+                                    "正在准备拖出缓存：{}（{}/{} 项）…",
+                                    entry_name(target),
+                                    (*done).min(paths.len()),
+                                    paths.len()
+                                ))
+                                .text_sm();
+                                if ui.button("取消拖出").small().clicked() {
+                                    actions.push(Action::CancelDragout);
+                                }
+                            }
+                            DragoutStage::Ready {
+                                target,
+                                paths,
+                                bytes,
+                                ..
+                            } => {
+                                ui.badge("可拖出").success();
+                                ui.text(format!(
+                                    "{}：{} 项已缓存（{}），把选中的行拖到资源管理器即可复制。",
+                                    entry_name(target),
+                                    paths.len(),
+                                    format_size(*bytes)
+                                ))
+                                .text_sm();
+                                if ui.button("取消拖出").small().clicked() {
+                                    actions.push(Action::CancelDragout);
+                                }
+                            }
+                        }
+                        ui.spacer();
+                        ui.text(self.dragout_cache.usage_text()).text_sm().muted();
+                        if ui.button("清理缓存").small().clicked() {
+                            actions.push(Action::ClearDragoutCache);
+                        }
+                    });
+                if let Some(message) = self.dragout_message.as_deref() {
+                    ui.container(Style::row().w_fill().gap(6.0).items_center())
+                        .children(|ui| {
+                            ui.badge("拖出").danger();
+                            ui.text(message).text_sm();
+                        });
+                }
 
                 // Extraction progress / outcome.
                 if let Some(state) = self.extract.as_ref() {
@@ -1269,9 +1888,343 @@ mod tests {
         page.apply_open(OpenResult {
             session_id: 6,
             path: archive.clone(),
-            result: api::browse_open(&archive, None),
+            result: api::browse_open_with_encoding(&archive, None, None),
         });
         assert!(page.session.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn encoding_fixture(relative: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/encoding")
+            .join(relative)
+    }
+
+    fn wait_listed(page: &mut BrowsePage, expected: &str) -> bool {
+        wait_until(page, Duration::from_secs(10), |page| {
+            page.session.is_some()
+                && !page.opening
+                && page.pending_list.is_none()
+                && page
+                    .listed_entries()
+                    .iter()
+                    .any(|entry| entry.path == expected)
+        })
+    }
+
+    #[test]
+    fn encoding_text_names_the_encoding_and_its_source() {
+        use tuckvyn_core::NameEncodingSource;
+
+        assert_eq!(encoding_text(None), "编码: 未知");
+        assert_eq!(
+            encoding_text(Some(EncodingSummary::new(
+                NameEncoding::Utf8,
+                NameEncodingSource::FlagUtf8
+            ))),
+            "编码: UTF-8（标志）"
+        );
+        assert_eq!(
+            encoding_text(Some(EncodingSummary::new(
+                NameEncoding::Utf8,
+                NameEncodingSource::ValidUtf8
+            ))),
+            "编码: UTF-8（UTF-8）"
+        );
+        assert_eq!(
+            encoding_text(Some(EncodingSummary::new(
+                NameEncoding::Gbk,
+                NameEncodingSource::Auto { confidence: 95 }
+            ))),
+            "编码: GBK（自动 95%）"
+        );
+        assert_eq!(
+            encoding_text(Some(EncodingSummary::new(
+                NameEncoding::Gbk,
+                NameEncodingSource::Manual
+            ))),
+            "编码: GBK（手动）"
+        );
+        assert_eq!(
+            encoding_text(Some(EncodingSummary::new(
+                NameEncoding::Cp437,
+                NameEncodingSource::FallbackCp437
+            ))),
+            "编码: CP437（默认）"
+        );
+
+        assert_eq!(encoding_choice_label("auto"), "自动检测");
+        assert_eq!(encoding_choice_label("gbk"), "GBK");
+        assert_eq!(encoding_choice_label("gb18030"), "GB18030");
+        assert_eq!(encoding_choice_label("shift_jis"), "Shift_JIS");
+        assert_eq!(encoding_choice_label("missing"), "自动检测");
+        for (value, label) in ENCODING_OPTIONS {
+            if value == "auto" {
+                continue;
+            }
+            let parsed = NameEncoding::from_label(value)
+                .unwrap_or_else(|| panic!("encoding option {value} must parse ({label})"));
+            assert_eq!(parsed.name(), label);
+        }
+    }
+
+    #[test]
+    fn automatic_detection_is_shown_and_can_be_overridden_in_the_browse_page() {
+        let archive = encoding_fixture("zip/gbk_hard.zip");
+        let original_bytes = std::fs::read(&archive).expect("read fixture bytes");
+        let mut page = BrowsePage::new();
+        page.open_internal(archive.clone());
+
+        // A short legacy name cannot be detected with confidence; the
+        // CP437 fallback is shown and its mis-decoded name is visible.
+        assert!(wait_listed(&mut page, "╓╨.txt"));
+        assert_eq!(page.encoding_choice, "auto");
+        assert_eq!(page.encoding_text, "编码: CP437（默认）");
+        assert!(page.error.is_none());
+        assert_eq!(page.archive_name, "gbk_hard.zip");
+
+        // Manual override: only the display name changes.
+        page.apply_action(Action::Encoding("gbk"), Path::new(""));
+        assert_eq!(page.encoding_choice, "gbk");
+        assert!(page.opening);
+        assert!(page.status.contains("GBK"));
+        assert!(wait_listed(&mut page, "中.txt"));
+        assert_eq!(page.encoding_text, "编码: GBK（手动）");
+
+        // Switching back to automatic restores the detected fallback.
+        page.apply_action(Action::Encoding("auto"), Path::new(""));
+        assert_eq!(page.encoding_choice, "auto");
+        assert!(wait_listed(&mut page, "╓╨.txt"));
+        assert_eq!(page.encoding_text, "编码: CP437（默认）");
+
+        // Choosing the already active encoding does not reopen the archive.
+        let session_before = page.session_id;
+        page.apply_action(Action::Encoding("auto"), Path::new(""));
+        assert_eq!(page.session_id, session_before);
+
+        assert_eq!(
+            std::fs::read(&archive).expect("read fixture bytes again"),
+            original_bytes,
+            "encoding switches must never modify the archive"
+        );
+    }
+
+    #[test]
+    fn automatic_detection_reports_confidence_for_mixed_archives() {
+        let archive = encoding_fixture("zip/gbk_mixed.zip");
+        let mut page = BrowsePage::new();
+        page.open_internal(archive);
+        assert!(wait_listed(&mut page, "项目报告-2026年第一季度.docx"));
+        assert_eq!(page.encoding_text, "编码: GBK（自动 95%）");
+        assert_eq!(page.encoding_choice, "auto");
+    }
+
+    /// A page whose drag-out cache lives under `dir/cache`, so drag-out tests
+    /// never touch the shared default cache root.
+    fn page_with_cache(dir: &Path) -> BrowsePage {
+        let mut page = BrowsePage::new();
+        page.dragout_cache = DragoutCache::new(dir.join("cache"), dragout::DEFAULT_QUOTA_MB);
+        page
+    }
+
+    fn make_encrypted_zip(dir: &Path, name: &str, password: &str) -> PathBuf {
+        let src = dir.join("enc-src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("secret.txt"), b"top secret payload").unwrap();
+        let archive = dir.join(name);
+        let service = ArchiveService::new();
+        let token = CancelToken::new();
+        let mut request = CreateRequest::new(vec![src.join("secret.txt")], &archive, FormatId::Zip);
+        request.method = MethodChoice::Auto;
+        request.level = CompressionLevel::Fast;
+        request.password = crate::util::secret_from_input(password);
+        let mut progress = |_snapshot: &Progress| {};
+        service
+            .create_archive(&request, &token, &mut progress)
+            .expect("create encrypted zip fixture");
+        archive
+    }
+
+    #[test]
+    fn selecting_an_entry_stages_a_real_path_in_the_bounded_cache() {
+        let dir = temp_dir("dragout");
+        let archive = make_zip(&dir, "sample.zip");
+        let mut page = page_with_cache(&dir);
+        page.open_internal(archive.clone());
+        assert!(wait_until(&mut page, Duration::from_secs(5), |page| {
+            page.session.is_some() && page.pending_list.is_none() && !page.nav.entries.is_empty()
+        }));
+
+        // Selecting a directory stages the directory and its whole tree in the
+        // cache; the row becomes draggable only once staging is Ready.
+        assert!(page.drag_payload_for("docs").is_none());
+        page.apply_action(Action::Select(Some("docs".to_string())), &dir);
+        assert!(matches!(page.dragout, DragoutStage::Staging { .. }));
+        assert!(
+            !page.password.visible,
+            "an unlocked archive never prompts mid-staging"
+        );
+        assert!(
+            wait_until(&mut page, Duration::from_secs(5), |page| {
+                matches!(page.dragout, DragoutStage::Ready { .. })
+            }),
+            "drag-out staging did not finish: {}",
+            page.status
+        );
+        let payload = page
+            .drag_payload_for("docs")
+            .expect("docs row is draggable");
+        assert_eq!(payload.len(), 1);
+        let cached_dir = &payload[0];
+        assert!(
+            cached_dir.is_dir(),
+            "a dragged directory is a real directory"
+        );
+        assert_eq!(
+            std::fs::read(cached_dir.join("readme.txt")).unwrap(),
+            b"hello from real archive\n"
+        );
+        assert!(cached_dir.starts_with(dir.join("cache")));
+        // The cache never writes next to the archive or into the extraction dir.
+        assert!(!dir.join("docs").exists());
+        assert!(page.drag_payload_for("notes.txt").is_none());
+        assert_eq!(page.dragout_cache().task_count(), 1);
+        assert!(page.dragout_cache().used_bytes() > 0);
+        assert!(
+            page.status.contains("已准备好拖出 docs"),
+            "status: {}",
+            page.status
+        );
+        // docs/ stages the directory itself plus its readme.txt.
+        assert!(page.status.contains("2 项"), "status: {}", page.status);
+
+        // Dropped on Explorer: report the cache path and keep the payload.
+        page.apply_action(Action::DragEnded(DragEnd::Dropped), &dir);
+        assert!(
+            page.status.contains("已拖出 docs"),
+            "status: {}",
+            page.status
+        );
+        assert!(page.last_result.contains("已拖出 docs"));
+        assert!(matches!(page.dragout, DragoutStage::Ready { .. }));
+
+        // Drag cancelled: the cache stays for another attempt.
+        page.apply_action(Action::DragEnded(DragEnd::Cancelled), &dir);
+        assert!(
+            page.status.contains("已取消拖出"),
+            "status: {}",
+            page.status
+        );
+        assert!(matches!(page.dragout, DragoutStage::Ready { .. }));
+
+        // Selecting a file replaces the staged task and removes the old one.
+        page.apply_action(Action::Select(Some("notes.txt".to_string())), &dir);
+        assert!(wait_until(&mut page, Duration::from_secs(5), |page| {
+            matches!(&page.dragout, DragoutStage::Ready { target, .. } if target == "notes.txt")
+        }));
+        assert_eq!(page.dragout_cache().task_count(), 1);
+        assert!(
+            !cached_dir.exists(),
+            "the previous task directory is removed"
+        );
+        let payload = page
+            .drag_payload_for("notes.txt")
+            .expect("notes row is draggable");
+        assert_eq!(std::fs::read(&payload[0]).unwrap(), b"notes\n");
+        assert!(page.drag_payload_for("docs").is_none());
+
+        // "清理缓存" removes the payload and returns to Idle.
+        page.apply_action(Action::ClearDragoutCache, &dir);
+        assert!(matches!(page.dragout, DragoutStage::Idle));
+        assert_eq!(page.dragout_cache().task_count(), 0);
+        assert!(!payload[0].exists());
+        assert!(
+            page.status.contains("已清理拖出缓存"),
+            "status: {}",
+            page.status
+        );
+        assert!(page.drag_payload_for("notes.txt").is_none());
+
+        // "取消拖出" also cancels a staging attempt and cleans up.
+        page.apply_action(Action::Select(Some("notes.txt".to_string())), &dir);
+        page.apply_action(Action::CancelDragout, &dir);
+        assert!(matches!(page.dragout, DragoutStage::Idle));
+        assert_eq!(page.dragout_cache().task_count(), 0);
+        assert!(
+            page.status.contains("已取消拖出"),
+            "status: {}",
+            page.status
+        );
+        // The worker may still deliver a late result: it must be ignored.
+        std::thread::sleep(Duration::from_millis(60));
+        page.drain();
+        assert!(matches!(page.dragout, DragoutStage::Idle));
+        assert_eq!(page.dragout_cache().task_count(), 0);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn encrypted_archive_must_be_unlocked_before_a_drag_out() {
+        let dir = temp_dir("dragout-enc");
+        let password = "pw-dragout-123";
+        let archive = make_encrypted_zip(&dir, "locked.zip", password);
+        let mut page = page_with_cache(&dir);
+        page.open_internal(archive.clone());
+        assert!(wait_until(&mut page, Duration::from_secs(5), |page| {
+            page.session.is_some() && page.pending_list.is_none() && !page.nav.entries.is_empty()
+        }));
+        // ZIP metadata is readable without a password, so listing worked...
+        assert!(!page.password.visible);
+
+        // ...but selecting the encrypted entry for drag-out asks for the
+        // password first and stages nothing.
+        page.apply_action(Action::Select(Some("secret.txt".to_string())), &dir);
+        assert!(
+            page.password.visible,
+            "drag-out must prompt for the password"
+        );
+        assert_eq!(page.resume_dragout_path.as_deref(), Some("secret.txt"));
+        assert!(matches!(page.dragout, DragoutStage::Idle));
+        assert_eq!(page.dragout_cache().task_count(), 0);
+        assert!(page.drag_payload_for("secret.txt").is_none());
+        assert!(page.status.contains("已加密"), "status: {}", page.status);
+
+        // Cancelling the prompt leaves nothing staged and forgets the request.
+        page.apply_action(Action::CancelPassword, &dir);
+        assert!(!page.password.visible);
+        assert_eq!(page.resume_dragout_path, None);
+        assert_eq!(page.dragout_cache().task_count(), 0);
+
+        // Unlock with the right password: the pending drag-out is staged
+        // automatically once the unlocked session is listed, without a second
+        // prompt in the middle of the drag.
+        page.apply_action(Action::Select(Some("secret.txt".to_string())), &dir);
+        assert!(page.password.visible);
+        page.password.input = password.to_string();
+        page.apply_action(Action::SubmitPassword, &dir);
+        assert!(
+            wait_until(&mut page, Duration::from_secs(5), |page| {
+                matches!(&page.dragout, DragoutStage::Ready { target, .. } if target == "secret.txt")
+            }),
+            "unlock + staging did not finish: {}",
+            page.status
+        );
+        assert!(
+            !page.password.visible,
+            "no password prompt during the drag itself"
+        );
+        let payload = page
+            .drag_payload_for("secret.txt")
+            .expect("unlocked entry is draggable");
+        assert_eq!(std::fs::read(&payload[0]).unwrap(), b"top secret payload");
+        assert!(payload[0].starts_with(dir.join("cache")));
+        assert!(
+            !dir.join("secret.txt").exists(),
+            "plaintext stays in the cache only"
+        );
+        assert_eq!(page.dragout_cache().task_count(), 1);
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

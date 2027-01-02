@@ -1,0 +1,19 @@
+[package]
+name = "tuckvyn-shell"
+description = "Tuckvyn user-level shell integration: context-menu verbs, file associations and desktop actions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+thiserror.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Registry"] }
+
+[dev-dependencies]
+tempfile = "3"

@@ -2,7 +2,7 @@
 
 > 一个以安全、快速、克制为信条的跨平台桌面归档管理器，用 Rust 构建。
 
-Tuckvyn 希望把“解压/压缩”这件小事做得足够可靠：默认就安全，操作反馈清晰，界面响应迅速，中文体验自然，并且在 Windows、macOS 与 Linux 上保持一致的心智模型。项目当前处于 **v0.1 内部 alpha 阶段**（`0.1.0-alpha.1`，2027-01-02）：两轮研究、架构设计与评审已定稿，v0.1 内核、CLI 与基于 CPUI 的最小桌面壳已落地，支持 ZIP / TAR(.gz) / GZ / 7z 的读写与基础加密；实测结论与未验证项见 [v0.1 验收测试报告](docs/v0.1-test-report.md)。
+Tuckvyn 希望把“解压/压缩”这件小事做得足够可靠：默认就安全，操作反馈清晰，界面响应迅速，中文体验自然，并且在 Windows、macOS 与 Linux 上保持一致的心智模型。项目当前处于 **v0.3 beta 阶段**（`0.3.0-beta.1`，2027-01-02）：v0.1 内核与 CLI、v0.2 归档浏览与插件体系、v0.3 体验基线（Shell 集成、智能解压、编码检测与手动覆盖、测试报告、深色主题与高 DPI、拖出缓存、LZ4 只读）已落地；实测结论与未验证项见 [v0.3 验收测试报告](docs/v0.3-test-report.md)（历史版本见 [v0.2 报告](docs/v0.2-test-report.md) 与 [v0.1 报告](docs/v0.1-test-report.md)）。
 
 ## 愿景
 
@@ -16,10 +16,10 @@ Tuckvyn 希望把“解压/压缩”这件小事做得足够可靠：默认就�
 
 - 已完成两轮产品与市场研究、PRD/MVP、总体架构、安全与格式策略、技术选型、双模式设计、功能规划、AI 交付计划与多轮评审；第二轮设计评审 P0/P1/P2 全部关闭。
 - 2027-01-02 增补 **v2.1**：编解码核心复用分层与 `Tuckvyn-*` 模块命名同步，范围、工时与性能门槛不变。
-- **v0.1.0-alpha.1 已实现**（18 个工作区成员 + 验收套件）：统一编解码 API 与 HP / 纯 Rust 两套 provider、ZIP / TAR / TAR.GZ / GZ / 7z 读写、安全解压管道（路径校验、配额、临时目录、原子提交）、8 个子命令的 CLI、CPUI 单窗口桌面壳；双变体工作区测试各 209 条通过，验收报告列出的未执行项与能力差异均已显式登记。
-- v0.1 的已知边界：RAR 未注册；BZ2 / XZ / ZST 及 TAR.BZ2 / TAR.XZ / TAR.ZST 为只读；纯 Rust 变体的 Zstd 编码不可用（显式跳过）；无 7z 外部可执行文件时的外部互操作未验证；GUI 无自动化 UI 测试；无安装包、文件关联与 Shell 右键；未在 GitHub Actions runner 上实跑 CI。
-- 下一步进入 v0.2：补全公开 alpha 所需格式与 RAR 只读、加密完善、纯 Rust 预览构建与外部验证，详见 [版本路线](docs/design/08-ai-delivery-plan.md)。
-- 详细设计见 [最终总览](docs/00-final-overview.md) 与 [设计文档索引](docs/design/README.md)；实测与缺陷记录见 [v0.1 验收测试报告](docs/v0.1-test-report.md) 与 [CHANGELOG.md](CHANGELOG.md)。
+- **v0.3.0-beta.1 已实现**：在 v0.1（统一编解码 API、HP / 纯 Rust 两套 provider、ZIP / TAR / TAR.GZ / GZ / 7z 读写、安全解压管道、CPUI 桌面壳）与 v0.2（归档浏览 `browse`/`cat`、内置与外部插件体系、7z AES-256 互操作修复、TAR GBK 名称修复）基础上，新增：`extract --smart` 智能解压；`--encoding auto|<label>` 名称编码检测（ZIP/TAR，GBK/GB18030/Big5/Shift_JIS/EUC-KR 候选）与手动覆盖；`test --report-json/--report-txt` 逐条测试报告；Windows 用户级 Shell 右键与打开方式（`shell install|uninstall|status|run`，不劫持默认关联）、Linux XDG / macOS 模板；桌面端深色/浅色/跟随系统主题与高 DPI 文本缩放、拖出解压缓存（默认 1 GiB 配额 LRU）；LZ4 frame 只读（单条目、XXH32 与首帧头校验）。
+- 已知边界：RAR 未注册；BZ2 / XZ / ZST 及 TAR.* 为只读；LZ4 仅读取、无写入；纯 Rust 变体的 Zstd 编码不可用（显式跳过）；7z 仅自生成/自测试覆盖（外部互操作矩阵见 v0.2 报告）；插件 CLI 未覆盖全部协议错误码；Shell 集成与拖出缓存以 Windows 11 实测为主，macOS / Linux 仅代码与单测覆盖；无安装包与代码签名；未在 GitHub Actions runner 上实跑 CI。
+- 下一步 v0.4：文本/十六进制预览、MOTW、批量增强、并行与背压队列、三平台安装包与签名、可访问性首测，详见 [版本路线](docs/design/08-ai-delivery-plan.md)。
+- 详细设计见 [最终总览](docs/00-final-overview.md) 与 [设计文档索引](docs/design/README.md)；实测与缺陷记录见 [v0.3 验收测试报告](docs/v0.3-test-report.md)、[v0.2 验收测试报告](docs/v0.2-test-report.md)、[v0.1 验收测试报告](docs/v0.1-test-report.md) 与 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 快速开始
 
@@ -39,7 +39,14 @@ cargo build --release -p tuckvyn-cli --no-default-features --features mode-rust
 cargo run -p tuckvyn-desktop
 ```
 
-CLI 子命令：`create` / `list` / `extract` / `test` / `info` / `formats` / `version`；退出码 `0` 成功、`1` 操作失败、`2` 用法错误、`3` 部分条目失败。密码优先通过 `--password-stdin` 或环境变量 `TUCKVYN_PASSWORD` 提供（旧拼写 `TUCKUYN_PASSWORD` 作为 deprecated 别名仍兼容：显式 `--password`/`--password-stdin` > `TUCKVYN_PASSWORD` > `TUCKUYN_PASSWORD`），避免落在 shell 历史与进程列表中。
+CLI 子命令：`create` / `list` / `extract` / `test` / `info` / `formats` / `version` / `browse` / `cat` / `plugins` / `shell`，以及 `extract-smart`（由 `extract --smart` 取代探测路径）；退出码 `0` 成功、`1` 操作失败、`2` 用法错误、`3` 部分条目失败。常用新选项：`extract --smart`、`list|browse|extract|test --encoding auto|gbk|cp437|utf-8|...`、`test --report-json FILE --report-txt FILE`（详见 `tuckvyn <cmd> --help` 与 v0.3 发布说明）。密码优先通过 `--password-stdin` 或环境变量 `TUCKVYN_PASSWORD` 提供（旧拼写 `TUCKUYN_PASSWORD` 作为 deprecated 别名仍兼容；显式 `--password`/`--password-stdin` > `TUCKVYN_PASSWORD` > `TUCKUYN_PASSWORD`），避免落在 shell 历史与进程列表中。环境变量统一前缀 `TUCKVYN_*`，旧 `TUCKUYN_*` 为兼容别名。
+
+```powershell
+# 智能解压与编码检测（v0.3）
+target\release\tuckvyn.exe extract archive.zip --smart -C .\out --encoding auto
+target\release\tuckvyn.exe test archive.zip --report-json report.json --report-txt report.txt
+target\release\tuckvyn.exe shell status
+```
 
 ## 功能 TODO
 
@@ -54,7 +61,7 @@ CLI 子命令：`create` / `list` / `extract` / `test` / `info` / `formats` / `v
 ### 格式支持
 
 - [x] ZIP 读写（store / deflate / zstd、ZIP64、AES-256 加密、ZipCrypto 读取）与结构测试（v0.1）；[ ] ZIP 分卷读写
-- [x] TAR / TAR.GZ / GZ 读写，TAR.BZ2 / TAR.XZ / TAR.ZST / BZ2 / XZ / ZST 只读（v0.1）；[ ] BZ2/XZ/ZST/LZ4 写入与 LZ4 支持
+- [x] TAR / TAR.GZ / GZ 读写，TAR.BZ2 / TAR.XZ / TAR.ZST / BZ2 / XZ / ZST 只读（v0.1）；[x] LZ4 frame 只读（v0.3）；[ ] BZ2/XZ/ZST/LZ4 写入
 - [x] 7z 读写（LZMA2、AES-256）与损坏/加密语料测试（v0.1）；[ ] 7z 包内编辑
 - [ ] RAR 只读（含固实、分卷、加密头场景的兼容性验证）
 - [ ] 有限 ZIP 结构修复
@@ -63,16 +70,17 @@ CLI 子命令：`create` / `list` / `extract` / `test` / `info` / `formats` / `v
 ### 桌面体验
 
 - [x] CPUI 单窗口最小桌面壳：创建 / 列表 / 解压 / 测试基础操作与进度显示（v0.1）
-- [ ] 文本/十六进制预览、编码自动检测
-- [ ] 智能解压、拖出解压、拖入创建
-- [ ] Shell 右键与文件关联（Windows 为主，macOS Finder 扩展按平台条件推进）
-- [ ] 深色模式、高 DPI、无障碍、键盘操作与中文界面
+- [ ] 文本/十六进制预览；[x] 归档条目名称编码自动检测与手动覆盖（v0.3）
+- [x] 智能解压（v0.3）；[x] 拖出解压缓存基线（v0.3）；[ ] 拖入创建
+- [x] Shell 右键与打开方式基础集成（Windows 用户级 verbs、Linux XDG、macOS 模板，v0.3）；[ ] macOS Finder 扩展等完整集成
+- [x] 深色/浅色/跟随系统主题、高 DPI 文本缩放（v0.3）；[ ] 无障碍、完整键盘操作
 - [ ] 图片预览、批量操作、哈希清单、便携模式
 - [ ] 流式拖出、包内编辑等低临时空间路径（按安全门槛逐步开放）
 
 ### 自动化与扩展
 
-- [x] 命令行接口：`create` / `list` / `extract` / `test` / `info` / `formats` / `version`、`--json`、退出码契约（v0.1）；[ ] 批量任务
+- [x] 命令行接口：`create` / `list` / `extract` / `test` / `info` / `formats` / `version`、`--json`、退出码契约（v0.1）；`browse` / `cat`（v0.2）；`plugins` / `shell` 与 `extract --smart`、`--encoding`、测试报告导出（v0.3）；[ ] 批量任务
+- [x] 插件体系：内置插件 + 外部插件（`plugin.toml` 清单、JSON-Lines 协议 v1、`plugins list|enable|disable|test`，v0.2）
 - [ ] 只读与可选写入的 MCP 接口
 - [ ] 自解压归档读取、媒体元数据等远期能力
 
@@ -115,7 +123,7 @@ CLI 子命令：`create` / `list` / `extract` / `test` / `info` / `formats` / `v
 - [设计索引](docs/design/README.md)：设计主干与一页结论
 - [AI 交付计划](docs/design/08-ai-delivery-plan.md)：版本路线、WBS、日历与预算假设
 - [技术预研](docs/design/tech-research.md)：编解码与平台能力证据、Spike 清单
-- [v0.1 验收测试报告](docs/v0.1-test-report.md)：双变体实测数字、性能基线、安全语料、缺陷与未验证项
+- [v0.3 验收测试报告](docs/v0.3-test-report.md) / [v0.2 验收测试报告](docs/v0.2-test-report.md) / [v0.1 验收测试报告](docs/v0.1-test-report.md)：双变体实测数字、性能基线、安全语料、缺陷与未验证项
 - [CHANGELOG](CHANGELOG.md)：版本变更记录
 
 ## 参与与边界

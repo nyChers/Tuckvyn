@@ -99,7 +99,7 @@ fn version_info_and_formats_reports_agree() {
     let v = unwrap_json(&version, &v, area);
     let version_text = v["version"].as_str().expect("version string");
     assert_eq!(
-        version_text, "0.2.0-alpha.1",
+        version_text, "0.3.0-beta.1",
         "[{area}] unexpected version {version_text:?}"
     );
     assert_eq!(

@@ -17,7 +17,7 @@ use tuckvyn_format_zip::ZipFormat;
 
 /// Display order declared by `FormatId::ALL`, restricted to the formats
 /// registered in this build (RAR has no factory).
-const EXPECTED_ORDER: [FormatId; 11] = [
+const EXPECTED_ORDER: [FormatId; 12] = [
     FormatId::Zip,
     FormatId::SevenZ,
     FormatId::Tar,
@@ -25,6 +25,7 @@ const EXPECTED_ORDER: [FormatId; 11] = [
     FormatId::Bz2,
     FormatId::Xz,
     FormatId::Zstd,
+    FormatId::Lz4,
     FormatId::TarGz,
     FormatId::TarBz2,
     FormatId::TarXz,
@@ -95,6 +96,7 @@ fn registry_lists_all_formats_in_display_order() {
         FormatId::Bz2,
         FormatId::Xz,
         FormatId::Zstd,
+        FormatId::Lz4,
     ] {
         let caps = reg.capabilities(id).unwrap();
         assert!(caps.can_read, "{id:?}");
@@ -127,6 +129,9 @@ fn registry_lists_all_formats_in_display_order() {
     assert!(zip.supports_aes256_write);
     let targz = reg.capabilities(FormatId::TarGz).unwrap();
     assert!(targz.write_methods == [Method::Deflate]);
+    let lz4 = reg.capabilities(FormatId::Lz4).unwrap();
+    assert!(!lz4.can_write);
+    assert!(lz4.read_methods == [Method::Lz4]);
 }
 
 #[test]
@@ -203,6 +208,7 @@ fn read_only_formats_reject_creation_with_unsupported_feature() {
         FormatId::Bz2,
         FormatId::Xz,
         FormatId::Zstd,
+        FormatId::Lz4,
         FormatId::Rar,
     ] {
         let temp = dir.path().join("out.partial");
@@ -356,10 +362,12 @@ fn read_only_compressed_formats_open_through_registry() {
     let bz2_stream = compress(codec.bzip2_encoder(6).unwrap(), &payload);
     let xz_stream = compress(codec.xz_encoder(XzOpts { preset: 1 }).unwrap(), &payload);
     let zst_stream = compress(codec.zstd_encoder(3).unwrap(), &payload);
+    let lz4_stream = compress(codec.lz4_frame_encoder().unwrap(), &payload);
     for (name, bytes, expected_format) in [
         ("data.txt.bz2", bz2_stream, FormatId::Bz2),
         ("data.txt.xz", xz_stream, FormatId::Xz),
         ("data.txt.zst", zst_stream, FormatId::Zstd),
+        ("data.txt.lz4", lz4_stream, FormatId::Lz4),
     ] {
         let archive = write_file(dir.path(), name, &bytes);
         assert_eq!(reg.probe(&archive).unwrap().id(), expected_format, "{name}");
@@ -416,6 +424,11 @@ fn probe_prefers_magic_bytes_over_extension() {
             vec![0x28, 0xB5, 0x2F, 0xFD, 0, 0, 0, 0],
             FormatId::Zstd,
         ),
+        (
+            "blob.bin",
+            vec![0x04, 0x22, 0x4D, 0x18, 0, 0, 0, 0],
+            FormatId::Lz4,
+        ),
         ("blob.bin", tar_header.clone(), FormatId::Tar),
         // A misleading extension loses against real magic.
         (
@@ -467,6 +480,7 @@ fn probe_falls_back_to_extension() {
         ("fake.bz2", FormatId::Bz2),
         ("fake.xz", FormatId::Xz),
         ("fake.zst", FormatId::Zstd),
+        ("fake.lz4", FormatId::Lz4),
         ("fake.tar.gz", FormatId::TarGz),
         ("fake.tgz", FormatId::TarGz),
         ("fake.tar.bz2", FormatId::TarBz2),

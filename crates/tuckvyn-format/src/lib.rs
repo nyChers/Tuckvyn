@@ -14,7 +14,7 @@ use tuckvyn_core::{
     ProbeScore,
 };
 use tuckvyn_format_sevenz::SevenZFormat;
-use tuckvyn_format_stream::{Bz2Format, GzFormat, XzFormat, ZstdFormat};
+use tuckvyn_format_stream::{Bz2Format, GzFormat, Lz4Format, XzFormat, ZstdFormat};
 use tuckvyn_format_tar::{TarBz2Format, TarFormat, TarGzFormat, TarXzFormat, TarZstFormat};
 use tuckvyn_format_zip::ZipFormat;
 
@@ -159,6 +159,7 @@ pub fn default_factories() -> Vec<Arc<dyn FormatFactory>> {
         Arc::new(Bz2Format),
         Arc::new(XzFormat),
         Arc::new(ZstdFormat),
+        Arc::new(Lz4Format),
         Arc::new(TarGzFormat),
         Arc::new(TarBz2Format),
         Arc::new(TarXzFormat),

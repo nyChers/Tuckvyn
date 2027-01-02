@@ -2,6 +2,42 @@
 
 所有重要变更记录于此；格式参考 Keep a Changelog，版本遵循语义化版本。
 
+## [0.3.0-beta.1] - 2027-01-02
+
+v0.3 beta：体验基线——智能解压、名称编码检测与手动覆盖、逐条测试报告、用户级 Shell 集成、主题/高 DPI/拖出缓存与 LZ4 只读；验收同时发现并修复了 TAR 自动编码检测的一处回归（D-v03-1）。
+
+### Added
+
+- **智能解压（F-06，task-37）**：`extract --smart`；所有条目共享同一顶层目录时直接解到目标目录，否则解到 `<目标目录>/<归档名>/`；应用层 `tuckvyn_app::smart::{plan_smart_extract, SmartExtractPlan, SmartExtractReason, sanitize_folder_name, archive_folder_name}` 与 `ArchiveService::extract_smart`；`--smart --json` 增 `smart` / `destination` / `reason` / `top_level_dir`；与普通解压共用安全管道。
+- **名称编码检测与手动覆盖（F-07，task-36）**：`NameEncoding` 增 `Gb18030`；ZIP/TAR legacy 名按「结构线索 → UTF-8 有效性 → 自动检测（GBK/GB18030/Big5/Shift_JIS/EUC-KR，阈值 75）→ CP437 回退」；`list|browse|extract|test --encoding auto|<label>`（别名如 `cp936`、`932`）；JSON 增 `encoding` / `encoding_source` / `encoding_confidence`；`info --json` 带 `encoding`；桌面端编码下拉。
+- **测试报告（F-08，task-37）**：`TestReport` 增 `entries: Vec<TestEntryResult>` 与 `passed` / `failed` / `skipped` / `unsupported`；`test --report-json FILE`（与 `--json` 同一稳定文档）与 `--report-txt FILE`；新增 `TestSink::is_cancelled` / `test_archive_with_cancel`。
+- **Shell 集成基础（F-03，task-38）**：新 crate `tuckvyn-shell` 与 CLI `shell install|uninstall|status|run`；Windows 用户级 `HKCU\Software\Classes` 写入 `*\shell\Tuckvyn` 四个 verbs（`extract-here`、`extract-smart`、`open`、`compress-zip`）与 `OpenWithProgids`（不劫持默认关联）、多选聚合（`%TEMP%\tuckvyn-shell-agg`，settle 400 ms、最长等 3000 ms）；Linux 输出 XDG `.desktop`/`mimeapps`/图标，macOS 输出 `Info.plist` 模板；`--root` 仅用于测试隔离。
+- **桌面端（F-13/F-05，task-39）**：主题 `system | light | dark` 持久化并跟随 CPUI；`TextScale::System` 与 zh-CN 字体回退链；拖出解压缓存 `<temp>/Tuckvyn/dragout/s<会话>/t<任务>/...`，配额 LRU 默认 1 GiB（可调 256 MiB–8 GiB）；桌面测试 81 条。
+- **LZ4 只读（task-40）**：`tuckvyn-codec-common::lz4_codec` 基于 `lz4_flex`（仅解码）；`tuckvyn-format-stream` 新增 `Lz4Format`（frame 头校验：魔数/FLG/BD/首帧头校验和/字典标志，块后 XXH32）；`FormatId::Lz4` 注册；`list/browse/info/test/extract/cat` 可用；`create` 返回 `E_UNSUPPORTED_FEATURE`；旧 legacy 帧与字典帧明确拒绝。
+- **验收与文档**：`smart_extract.rs`、`test_report.rs` 等验收测试与 ZIP/TAR 编码语料自测（ZIP 自动 127/132=96.21%，TAR 116/119=97.48%，手动 100%）；新增 [v0.3 验收测试报告](docs/v0.3-test-report.md)、[v0.3 互操作报告](docs/v0.3-interop-report.md)、[v0.3 发布说明](docs/v0.3-release-notes.md)；`.gitattributes` 增 `* text=auto eol=lf`（保留 LZ4 夹具 `-text`）；`dist/tuckvyn-0.3.0-beta.1` 手工可运行包（hp/rust CLI + 桌面 exe + 样本 + README.txt）。
+- workspace 版本升至 `0.3.0-beta.1`（`Cargo.lock` 21 个包同步），验收套件版本断言同步。
+
+### Fixed
+
+- **TAR 自动编码检测回归（D-v03-1，验收发现）**：Bandizip TAR 中 GBK 名（含假名/希腊字母）被 `tuckvyn-core` `NameDetector` 判为 Big5 且严格解码通过（乱码），导致外部矩阵 `ext-bandizip-tar-extract` / `ext-bandizip-tar-gz-extract` 失败；修复方案见 task-43 完成报告与 [v0.3 验收测试报告](docs/v0.3-test-report.md) §7。
+- **7z AES-256 与 TAR GBK 外部互操作**沿用 v0.2 修复；`tuckvyn-codec-conformance` 的 `tuckvyn-codec` 误列普通依赖导致 manifest warning（D-v03-3），移到 dev-dependencies。
+
+### Verified
+
+- 双变体 `cargo test --workspace --locked`（rust 加 `--no-default-features --features mode-rust --target-dir target/rust-variant`）：验收基线（dev b33c647）各 **519 passed / 0 failed / 1 ignored**；修复 D-v03-1 后 Lead 在合并结果（dev 34b2129）上复跑，各 78 targets、**522 passed / 0 failed / 1 ignored**。
+- `scripts/interop-acceptance.ps1 -Mode all`：hp 与 rust 各 **68 passed / 0 failed / 1 ignored / 9 skip-reasons**、CLI 冒烟 32/32、overall PASS（dev b33c647）。
+- 新增功能端到端脚本（`target/v03/e2e/run-e2e.ps1`）：双变体各 **80/80 PASS**；LZ4 外部读取冒烟各 **51 PASS / 0 FAIL / 1 SKIP**。
+- 外部互操作矩阵（185 行，7-Zip 26.07 + Bandizip 7.36 + lz4 1.10.0 + bsdtar）：验收时 **183 PASS / 2 FAIL**（D-v03-1）；修复后 Lead 复跑 hp 与 rust 各 **185 PASS / 0 FAIL / 0 SKIP**，两变体 CLI 自报 `0.3.0-beta.1`。
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`：双变体 exit 0；`cargo fmt --all -- --check` exit 0；D-v03-4（命令层 `--encoding` 非法值以 `E_USAGE`/exit 1 退出，clap 解析错误 exit 2）与 D-v03-5（`create -o` 不自动创建父目录，报 `E_IO`）登记为行为约定。
+
+### Known limitations
+
+- 仅 Windows 11 x64 实测；macOS/Linux 的 Shell 集成（XDG、Info.plist 模板）未实机运行；GitHub Actions runner 未实跑。
+- 桌面端真实交互未自动化：拖拽落盘、125%/150%/200% 截图对比、系统主题切换事件仅由进程存活冒烟与无头渲染单测覆盖。
+- LZ4 仅只读，旧 legacy 帧与字典帧拒绝，仅校验首帧头；RAR 未注册；BZ2/XZ/ZST 及 TAR.* 只读；纯 Rust Zstd 编码不可用；无分卷、7z 包内编辑、密码本、文本/十六进制预览、批量任务、安装包/签名/自动更新。
+- 插件 CLI 端到端未覆盖 `E_PLUGIN_PROTOCOL` / `E_PLUGIN_TIMEOUT` / `E_PLUGIN_FAILED`。
+- 发行包为手工构建的可运行目录，非安装器，未签名；本版提交仍在本地（SSH 推送待远端解析）。
+
 ## [0.2.0-alpha.1] - 2027-01-02
 
 v0.2 alpha：新增归档浏览与插件体系，修复 7z AES-256 与 TAR GBK 外部互操作，完成双变体全量验收（Windows 11 x64 实测）。

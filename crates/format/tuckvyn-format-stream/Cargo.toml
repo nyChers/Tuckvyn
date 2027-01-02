@@ -1,6 +1,6 @@
 [package]
 name = "tuckvyn-format-stream"
-description = "Tuckvyn single-stream compression formats (gz/bz2/xz/zst)"
+description = "Tuckvyn single-stream compression formats (gz/bz2/xz/zst/lz4)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,4 +14,7 @@ tuckvyn-codec.workspace = true
 
 [dev-dependencies]
 tempfile = "3"
+# Test-only: build LZ4 frames with explicit frame flags (checksums, block
+# size/mode) and cross-check the reader against the reference encoder.
+lz4_flex = { version = "1.0.1", features = ["frame"] }
 tuckvyn-codec-hp = { workspace = true, features = ["full"] }

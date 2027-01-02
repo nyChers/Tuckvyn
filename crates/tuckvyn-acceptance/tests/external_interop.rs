@@ -972,9 +972,127 @@ fn external_fixture_manifest_is_consistent() {
             "encrypted fixture format {format}"
         );
     }
+
+    // task-34: Store + AES-256 wrong-password negative checks. Two producers
+    // (7-Zip and Tuckvyn) x two operations (test and extract).
+    let negative = manifest
+        .get("negative_checks")
+        .and_then(Value::as_array)
+        .expect("negative_checks array");
+    assert_eq!(negative.len(), 4, "negative check count");
+    let mut negative_ids = BTreeSet::new();
+    let mut negative_archives = BTreeSet::new();
+    for n in negative {
+        let id = str_field(n, "id");
+        assert!(
+            negative_ids.insert(id.to_string()),
+            "duplicate negative id {id}"
+        );
+        let archive = str_field(n, "archive");
+        negative_archives.insert(archive.to_string());
+        let a = by_path
+            .get(archive)
+            .unwrap_or_else(|| panic!("{id}: unknown archive {archive}"));
+        assert_eq!(
+            a.get("method").and_then(Value::as_str),
+            Some("store"),
+            "{id}: negative check must target a Store 7z archive"
+        );
+        let op = str_field(n, "operation");
+        assert!(
+            matches!(op, "test" | "extract"),
+            "{id}: negative operation {op:?}"
+        );
+        assert_eq!(
+            str_field(n, "expected_code"),
+            "E_WRONG_PASSWORD",
+            "{id}: expected code"
+        );
+        assert!(
+            opt_str(n, "password").is_some_and(|p| !p.is_empty()),
+            "{id}: negative password"
+        );
+        if op == "extract" {
+            assert_eq!(
+                n.get("expect_no_files").and_then(Value::as_bool),
+                Some(true),
+                "{id}: extract negative must expect no output"
+            );
+        }
+    }
+    for archive in [
+        "encrypted/7zip-7z-aes-store-altpass.7z",
+        "encrypted/tuckvyn-7z-aes-store-altpass.7z",
+    ] {
+        assert!(
+            negative_archives.contains(archive),
+            "missing Store wrong-password negative rows for {archive}"
+        );
+    }
     assert_eq!(encrypted_formats.len(), 9, "distinct encrypted formats");
 }
 
+/// Replays a Store + AES-256 wrong-password negative row. A wrong password on
+/// a Store (copied, not compressed) encrypted stream is indistinguishable from
+/// tampered ciphertext; task-34 maps both to E_WRONG_PASSWORD (7-Zip reports
+/// "Wrong password?" for both). Extraction must not leave any output behind.
+fn check_negative_check(n: &Value, errors: &mut Vec<String>) {
+    let id = str_field(n, "id");
+    let rel = str_field(n, "archive");
+    let archive = fixtures_dir().join(rel);
+    let archive_s = archive.to_string_lossy().into_owned();
+    let password = opt_str(n, "password").unwrap_or("");
+    let expected_code = str_field(n, "expected_code");
+    let password_arg = format!("--password={password}");
+    match str_field(n, "operation") {
+        "test" => {
+            let args = ["test", archive_s.as_str(), "--json", password_arg.as_str()];
+            let out = run_cli(&args, None);
+            assert_no_panic(&format!("{id}/test"), &out, errors);
+            let code = out.status.unwrap_or(-1);
+            let text = combined(&out);
+            if !matches!(code, 1 | 3) || !text.contains(expected_code) {
+                errors.push(format!(
+                    "[{id}] test expected wrong-password rejection (exit 1/3 + {expected_code}), got: {}",
+                    out.describe()
+                ));
+            }
+        }
+        "extract" => {
+            let tmp = tempfile::tempdir().expect("tempdir for negative extract");
+            let dest = tmp.path().join("out");
+            fs::create_dir_all(&dest).expect("create negative extract dest");
+            let dest_s = dest.to_string_lossy().into_owned();
+            let args = [
+                "extract",
+                archive_s.as_str(),
+                "-C",
+                dest_s.as_str(),
+                "--json",
+                password_arg.as_str(),
+            ];
+            let out = run_cli(&args, None);
+            assert_no_panic(&format!("{id}/extract"), &out, errors);
+            let code = out.status.unwrap_or(-1);
+            let text = combined(&out);
+            if !matches!(code, 1 | 3) || !text.contains(expected_code) {
+                errors.push(format!(
+                    "[{id}] extract expected wrong-password rejection (exit 1/3 + {expected_code}), got: {}",
+                    out.describe()
+                ));
+            }
+            let (files, dirs) = collect_tree(&dest);
+            if !files.is_empty() || !dirs.is_empty() {
+                errors.push(format!(
+                    "[{id}] wrong-password extract wrote output: files={:?} dirs={:?}",
+                    files.keys().collect::<Vec<_>>(),
+                    dirs
+                ));
+            }
+        }
+        other => errors.push(format!("[{id}] unknown negative operation {other:?}")),
+    }
+}
 // ---------------------------------------------------------------------------
 // Ignored test: replay every fixture against the Tuckvyn CLI.
 // ---------------------------------------------------------------------------
@@ -1003,6 +1121,22 @@ fn external_fixture_matrix_matches_documented_behaviour() {
                 .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_string()))
                 .unwrap_or_else(|| "non-string panic".to_string());
             errors.push(format!("[{id}] test helper panicked: {msg}"));
+        }
+    }
+    if let Some(negative) = manifest.get("negative_checks").and_then(Value::as_array) {
+        for n in negative {
+            let id = str_field(n, "id").to_string();
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                check_negative_check(n, &mut errors)
+            }));
+            if let Err(payload) = result {
+                let msg = payload
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_string()))
+                    .unwrap_or_else(|| "non-string panic".to_string());
+                errors.push(format!("[{id}] negative check helper panicked: {msg}"));
+            }
         }
     }
     assert!(

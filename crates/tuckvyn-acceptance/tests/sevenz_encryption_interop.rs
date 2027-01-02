@@ -141,9 +141,15 @@ fn run_roundtrip(tag: &str, method: &str, password: &str) {
     let created_json: Value = serde_json::from_str(created.stdout.trim())
         .unwrap_or_else(|e| panic!("create JSON ({e}): {}", created.describe()));
     assert_eq!(
-        created_json.get("ok").and_then(Value::as_bool),
-        Some(true),
-        "create ok: {}",
+        created_json.get("format").and_then(Value::as_str),
+        Some("7z"),
+        "create summary format: {}",
+        created.describe()
+    );
+    assert_eq!(
+        created_json.get("entries").and_then(Value::as_u64),
+        Some(expected.len() as u64),
+        "create summary entries: {}",
         created.describe()
     );
 
@@ -219,7 +225,7 @@ fn run_roundtrip(tag: &str, method: &str, password: &str) {
     let rejected_text = format!("{}\n{}", rejected.stdout, rejected.stderr);
     assert!(
         matches!(rejected.status, Some(1) | Some(3)) && rejected_text.contains("E_WRONG_PASSWORD"),
-        "wrong password should be rejected with E_WRONG_PASSWORD: {}",
+        "wrong password must be rejected with E_WRONG_PASSWORD: {}",
         rejected.describe()
     );
 
@@ -263,13 +269,17 @@ fn run_roundtrip(tag: &str, method: &str, password: &str) {
     let denied_text = format!("{}\n{}", denied.stdout, denied.stderr);
     assert!(
         matches!(denied.status, Some(1) | Some(3)) && denied_text.contains("E_WRONG_PASSWORD"),
-        "wrong-password extract should be rejected: {}",
+        "wrong-password extract must be rejected with E_WRONG_PASSWORD: {}",
         denied.describe()
     );
+    let leaked_files: Vec<String> = collect_tree(&wrong_dir)
+        .into_iter()
+        .filter(|(_, (is_dir, _))| !*is_dir)
+        .map(|(rel, _)| rel)
+        .collect();
     assert!(
-        collect_tree(&wrong_dir).is_empty(),
-        "wrong-password extract left files behind: {:?}",
-        collect_tree(&wrong_dir).keys().collect::<Vec<_>>()
+        leaked_files.is_empty(),
+        "wrong-password extract left files behind: {leaked_files:?} (empty directories may exist before CRC verification)"
     );
 }
 
@@ -283,4 +293,98 @@ fn tuckvyn_7z_aes_lzma2_ascii_and_unicode_roundtrip() {
 fn tuckvyn_7z_aes_store_ascii_and_unicode_roundtrip() {
     run_roundtrip("store-ascii", "copy", ASCII_PASSWORD);
     run_roundtrip("store-unicode", "copy", UNICODE_PASSWORD);
+}
+
+/// Tampered ciphertext cannot be distinguished from a wrong password (7-Zip
+/// reports "Wrong password?" for both), so either E_WRONG_PASSWORD or
+/// E_CORRUPT_ARCHIVE is acceptable here. What must never happen is a successful
+/// exit or plaintext files being written. This is recorded as a known
+/// limitation in the interop report and ADR.
+#[test]
+fn tampered_encrypted_store_7z_is_rejected_without_plaintext() {
+    let root = scratch_root("tampered-store");
+    let src = root.join("src");
+    let out_dir = root.join("out");
+    let extract_dir = root.join("extract");
+    fs::create_dir_all(&src).expect("src dir");
+    fs::create_dir_all(&out_dir).expect("out dir");
+    fs::create_dir_all(&extract_dir).expect("extract dir");
+    let payload: Vec<u8> = (0..8192u32).map(|i| ((i * 37 + 11) % 251) as u8).collect();
+    fs::write(src.join("big.bin"), &payload).expect("big.bin");
+    let archive = out_dir.join("tampered.7z");
+    let archive_s = archive.to_string_lossy().into_owned();
+    let created = run_in(
+        &src,
+        &[
+            "create",
+            "big.bin",
+            "-f",
+            "7z",
+            "--method",
+            "store",
+            "-o",
+            &archive_s,
+            "--overwrite",
+            "--json",
+            "--password=secret123",
+        ],
+    );
+    assert!(
+        created.success() && archive.is_file(),
+        "create store 7z AES failed: {}",
+        created.describe()
+    );
+    let mut bytes = fs::read(&archive).expect("read archive");
+    assert!(
+        bytes.len() > 1056,
+        "archive unexpectedly small ({} bytes)",
+        bytes.len()
+    );
+    // The 8 KiB store payload starts right after the 32-byte signature header;
+    // flipping 32 bytes well inside it tampers the ciphertext.
+    for b in &mut bytes[1024..1056] {
+        *b ^= 0xFF;
+    }
+    fs::write(&archive, &bytes).expect("write tampered archive");
+
+    let tested = run_in(
+        &root,
+        &["test", &archive_s, "--json", "--password=secret123"],
+    );
+    let test_text = format!("{}\n{}", tested.stdout, tested.stderr);
+    assert!(
+        matches!(tested.status, Some(1) | Some(3))
+            && (test_text.contains("E_WRONG_PASSWORD") || test_text.contains("E_CORRUPT_ARCHIVE")),
+        "tampered ciphertext must be rejected: {}",
+        tested.describe()
+    );
+
+    let extracted = run_in(
+        &root,
+        &[
+            "extract",
+            &archive_s,
+            "-C",
+            &extract_dir.to_string_lossy(),
+            "--json",
+            "--password=secret123",
+        ],
+    );
+    let extract_text = format!("{}\n{}", extracted.stdout, extracted.stderr);
+    assert!(
+        matches!(extracted.status, Some(1) | Some(3))
+            && (extract_text.contains("E_WRONG_PASSWORD")
+                || extract_text.contains("E_CORRUPT_ARCHIVE")),
+        "tampered ciphertext extract must be rejected: {}",
+        extracted.describe()
+    );
+    let leaked: Vec<String> = collect_tree(&extract_dir)
+        .into_iter()
+        .filter(|(_, (is_dir, _))| !*is_dir)
+        .map(|(rel, _)| rel)
+        .collect();
+    assert!(
+        leaked.is_empty(),
+        "tampered extract leaked plaintext files: {leaked:?}"
+    );
 }

@@ -65,7 +65,7 @@
       "password": null,
       "method": null,
       "size": 26270,
-      "sha256": "1591690E9D10614B6D37CE321779DA4647600969EE9717158CAA752B0E5CE9E0",
+      "sha256": "F48D55A75A7BFB5C957526E2061A68745868C63F9FBD968CC021ACD1DC7685B2",
       "tuckvyn": {
         "list": "pass",
         "list_names": "exact",
@@ -254,7 +254,7 @@
       "password": null,
       "method": null,
       "size": 10056,
-      "sha256": "64CBFC6757A47008CC31C5995EFAE4EC6DCB24D917138310044B711A42F2BB89",
+      "sha256": "5B491F019CA93C7C40C520FDD70C5ADEF57627AAF02F0B00D4DFBE3E599C6D54",
       "tuckvyn": {
         "list": "pass",
         "list_names": "exact",
@@ -821,7 +821,7 @@
       "password": null,
       "method": null,
       "size": 8920,
-      "sha256": "245701AF64E85A13DE152F8187B8C6B7DCAE34A3FBB8C198D0A24656DA236A5E",
+      "sha256": "EE1179B13886E21137E58C1C9F8210142E3635731F674F9AA52C2D05F253A018",
       "tuckvyn": {
         "list": "pass",
         "list_names": "content-only",
@@ -884,7 +884,7 @@
       "password": null,
       "method": null,
       "size": 8831,
-      "sha256": "1C5494E77F8C239996B95DBBE3F387565F0078B8AD4A0CE97997D7E4A63AD4F0",
+      "sha256": "7D1D1741AF02B528261385232D8B1AA2343342BC453CBAB7017D444CD5604AFD",
       "tuckvyn": {
         "list": "pass",
         "list_names": "exact",
@@ -1094,7 +1094,7 @@
       "password": "secret123",
       "method": "lzma2",
       "size": 8870,
-      "sha256": "EBAF4EC752505991DC378E8C1F1A9FADA2529A91B843AD7FAC4CAB99DA0533F8",
+      "sha256": "69917F2C3486FA3200EA5F255346F3F7644CCF7743B4541CB101D0C6DECC41BC",
       "tuckvyn": {
         "list": "pass",
         "list_names": "exact",
@@ -1157,7 +1157,7 @@
       "password": "secret123",
       "method": "lzma2",
       "size": 8911,
-      "sha256": "C21B6697A336171429BA0C99088622549656463B5DE836C8A4F91BF6CF00BCEE",
+      "sha256": "D711DCC2B19EE6AFF0404C687962C3E9823736AB7715F1C5CD5C84CA7BEF68A8",
       "tuckvyn": {
         "list": "pass",
         "list_names": "exact",
@@ -1220,7 +1220,7 @@
       "password": "secret123",
       "method": "lzma2",
       "size": 8911,
-      "sha256": "94D24652CAC234D6FAEFBBCC709586956809DB4E43A6944B06D4AB6338D6333A",
+      "sha256": "C5308B9A589113C2469BFD1BCE3CFD88B06574EC5C889F70ED57C2D2AC3A9190",
       "tuckvyn": {
         "list": "pass",
         "list_names": "exact",
@@ -1282,8 +1282,8 @@
       "truncated_percent": 0,
       "password": "secret123",
       "method": "lzma2",
-      "size": 9014,
-      "sha256": "23E8B91A76EBD5EDA29A6D41147696FDE972D1F80A56824524E6AE59A339949B",
+      "size": 9013,
+      "sha256": "600B6CB308B6FC3BE67B56586F149171F8ED513EE3EE7E4773A9F50570A81B36",
       "tuckvyn": {
         "list": "pass",
         "list_names": "exact",
@@ -1346,7 +1346,7 @@
       "password": "secret123",
       "method": null,
       "size": 10217,
-      "sha256": "6DCD703992846147873C6EA96936381500E5A1A7AA60A47360EBB9964B9BF577",
+      "sha256": "7100A70AA7C03846A29CE268F1B15066ABDCB05AD8F530CC9432DB0498C1C170",
       "tuckvyn": {
         "list": "pass",
         "list_names": "exact",
@@ -1409,7 +1409,7 @@
       "password": "secret123",
       "method": null,
       "size": 10060,
-      "sha256": "F5B0DF46D238BEB6301C335D3BAA2A7F5ABDA96357E61325D078FCF649DB8F63",
+      "sha256": "EABBC29B593B7D509030ADD19B31265F608755325EA613F043C593A7DDCB1B1C",
       "tuckvyn": {
         "list": "pass",
         "list_names": "exact",
@@ -1472,7 +1472,7 @@
       "password": "secret123",
       "method": null,
       "size": 9989,
-      "sha256": "88CB61F7390558C0D7173235CE3A1028B018BEB38ABF01D0DD6B924EDAB6B791",
+      "sha256": "B84231286FB337BFF4F47E71438C3E5306332D88432D9982D56D55FAB0287C31",
       "tuckvyn": {
         "list": "pass",
         "list_names": "exact",
@@ -1535,7 +1535,7 @@
       "password": "secret123",
       "method": null,
       "size": 10116,
-      "sha256": "4363B1F6EFDF4E698A5BDB2EA41DDC1A570D80FB36E290F23C0E65391120C42D",
+      "sha256": "E79223AF279A3A17C84D03BD20C0456551E3D5A64F6929D94B36D2E1169CE6EE",
       "tuckvyn": {
         "list": "pass",
         "list_names": "exact",
@@ -1598,7 +1598,7 @@
       "password": "密码π-Interop!",
       "method": "lzma2",
       "size": 8870,
-      "sha256": "971A576C86CB5F8B6D9758AD44F2A5CCA6A1F9FFCC754633E62BC843EB2C07B7",
+      "sha256": "2CD35528357DFFF20B131B55C21991C029609A02079F58AA959BCC83F313E42C",
       "tuckvyn": {
         "list": "pass",
         "list_names": "exact",
@@ -1661,7 +1661,7 @@
       "password": "密码π-Interop!",
       "method": "lzma2",
       "size": 8911,
-      "sha256": "9DA52B2C624F2A209C3EF821453A9D1B991B0926A317D59B655DFCFCD7447C98",
+      "sha256": "6AD718E4DCDCD8E5D73BD227FA7A40F4DDC13C1F3AA2DA7C327965A0FD07C964",
       "tuckvyn": {
         "list": "pass",
         "list_names": "exact",
@@ -1723,8 +1723,8 @@
       "truncated_percent": 0,
       "password": "密码π-Interop!",
       "method": "lzma2",
-      "size": 8911,
-      "sha256": "CBEB0B047A4000633F34BDCDDCB265F41EBDB696DD47891567313293BA36FF01",
+      "size": 8895,
+      "sha256": "1BD4161060C0B372AE4DD48FFCF8CBD8866B9451F0C2BB074AC610326588AAC2",
       "tuckvyn": {
         "list": "pass",
         "list_names": "exact",
@@ -1787,7 +1787,7 @@
       "password": "密码π-Interop!",
       "method": "lzma2",
       "size": 9014,
-      "sha256": "51421B30ABCCCD644AE0DAE34E4DCF5E5B46B3E7C9014CC40C977A075BE17E85",
+      "sha256": "E5D3148A756D50F9E64915BF1A8E4B1FD7E09170557F661F45B061D61990958E",
       "tuckvyn": {
         "list": "pass",
         "list_names": "exact",
@@ -1850,7 +1850,7 @@
       "password": "Tuckvyn-7z-AES_2027!",
       "method": "store",
       "size": 25134,
-      "sha256": "AA1E0346893C551DB9656B62BB40C21735EA8EACACC60F22DCD47A1D9AB4533D",
+      "sha256": "D1BC7BC33143F2AC715DE50D13765D9928F0A0D5B559BF65229F10BC1F238D13",
       "tuckvyn": {
         "list": "pass",
         "list_names": "exact",
@@ -1912,8 +1912,8 @@
       "truncated_percent": 0,
       "password": "Tuckvyn-7z-AES_2027!",
       "method": "store",
-      "size": 25188,
-      "sha256": "D2B57214A639F64B6AF8CE0E9F1D9C1309A288C47BBA90ACA6524B27A266E356",
+      "size": 25189,
+      "sha256": "58F69F3BD7A20D74F645BEB47AD0F79643E80BAADCB3BBBB01729257DCD6D63C",
       "tuckvyn": {
         "list": "pass",
         "list_names": "exact",
@@ -2056,7 +2056,7 @@
       "password": null,
       "method": null,
       "size": 8028,
-      "sha256": "9D90889A1EF60997254E3EE1A0F11588316AE48C83EB5A79EFE8B035527E0CC0",
+      "sha256": "DB641F6FBAE3B212D67F22A2E1A41B608900A26CE84500230E05E3619334B6D8",
       "tuckvyn": {
         "list": "reject-corrupt",
         "extract": "reject-corrupt",
@@ -2176,7 +2176,7 @@
       "password": null,
       "method": null,
       "size": 7947,
-      "sha256": "6A79615694C718F74BF7E759780668EFEAD77738D3F4B020F75F0962049970DA",
+      "sha256": "C7FD3F944DE17AF3DE0A541E84B4C99A1391FCBDD73300A9F7040A3E40CFC20D",
       "tuckvyn": {
         "list": "reject-corrupt",
         "extract": "reject-corrupt",
@@ -2205,6 +2205,40 @@
       },
       "expected_files": [],
       "expected_dirs": []
+    }
+  ],
+  "negative_checks": [
+    {
+      "id": "neg-tv-7z-aes-store-wrong-password-test",
+      "archive": "encrypted/7zip-7z-aes-store-altpass.7z",
+      "operation": "test",
+      "password": "tuckvyn-wrong-password",
+      "expected_code": "E_WRONG_PASSWORD",
+      "expect_no_files": false
+    },
+    {
+      "id": "neg-tv-7z-aes-store-wrong-password-extract",
+      "archive": "encrypted/7zip-7z-aes-store-altpass.7z",
+      "operation": "extract",
+      "password": "tuckvyn-wrong-password",
+      "expected_code": "E_WRONG_PASSWORD",
+      "expect_no_files": true
+    },
+    {
+      "id": "neg-tv-tv-7z-aes-store-wrong-password-test",
+      "archive": "encrypted/tuckvyn-7z-aes-store-altpass.7z",
+      "operation": "test",
+      "password": "tuckvyn-wrong-password",
+      "expected_code": "E_WRONG_PASSWORD",
+      "expect_no_files": false
+    },
+    {
+      "id": "neg-tv-tv-7z-aes-store-wrong-password-extract",
+      "archive": "encrypted/tuckvyn-7z-aes-store-altpass.7z",
+      "operation": "extract",
+      "password": "tuckvyn-wrong-password",
+      "expected_code": "E_WRONG_PASSWORD",
+      "expect_no_files": true
     }
   ]
 }

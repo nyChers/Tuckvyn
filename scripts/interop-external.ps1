@@ -1464,6 +1464,13 @@ Test-TuckvynRejectsRow -Id 'neg-tv-tv-7z-aes-wrong-password-test' -Direction 'Tu
 Test-ExternalRejectsRow -Id 'neg-7zip-tv-7z-aes-wrong-password-test' -Direction 'Tuckvyn → 7-Zip（错误口令）' -Format '7z AES-256' -Consumer '7zip' -Archive (Join-Path $archivesDir 'encrypted/tuckvyn-7z-aes.7z') -Password $wrongPassword -ExpectedPattern 'Wrong password|Data Error' -Timeout 30
 Test-ExternalRejectsRow -Id 'neg-bandizip-tv-7z-aes-wrong-password-test' -Direction 'Tuckvyn → Bandizip（错误口令）' -Format '7z AES-256' -Consumer 'bandizip' -Archive (Join-Path $archivesDir 'encrypted/tuckvyn-7z-aes.7z') -Password $wrongPassword -ExpectedPattern 'Invalid Password|Wrong password' -Timeout 20
 
+# task-34 追加：Store + AES-256 错口令负向行（裁决 A：统一报 E_WRONG_PASSWORD、
+# 无普通文件/空目录残留）。密文损坏与口令错误不可区分，属于已知限制，见 ADR。
+Test-TuckvynRejectsRow -Id 'neg-tv-7z-aes-store-wrong-password-test' -Direction '7-Zip → Tuckvyn（Store 错误口令）' -Format '7z AES-256 (Store)' -Archive (Join-Path $archivesDir 'encrypted/7zip-7z-aes-store-altpass.7z') -Password $wrongPassword -Operation 'test'
+Test-TuckvynRejectsRow -Id 'neg-tv-7z-aes-store-wrong-password-extract' -Direction '7-Zip → Tuckvyn（Store 错误口令）' -Format '7z AES-256 (Store)' -Archive (Join-Path $archivesDir 'encrypted/7zip-7z-aes-store-altpass.7z') -Password $wrongPassword -Operation 'extract'
+Test-TuckvynRejectsRow -Id 'neg-tv-tv-7z-aes-store-wrong-password-test' -Direction 'Tuckvyn → Tuckvyn（Store 错误口令）' -Format '7z AES-256 (Store)' -Archive (Join-Path $archivesDir 'encrypted/tuckvyn-7z-aes-store-altpass.7z') -Password $wrongPassword -Operation 'test'
+Test-TuckvynRejectsRow -Id 'neg-tv-tv-7z-aes-store-wrong-password-extract' -Direction 'Tuckvyn → Tuckvyn（Store 错误口令）' -Format '7z AES-256 (Store)' -Archive (Join-Path $archivesDir 'encrypted/tuckvyn-7z-aes-store-altpass.7z') -Password $wrongPassword -Operation 'extract'
+
 # ---------------------------------------------------------------------------
 # 4. Truncated external archives (10% cut) -> Tuckvyn must reject cleanly
 # ---------------------------------------------------------------------------
@@ -1636,6 +1643,15 @@ if ($UpdateFixtures) {
         }
     }
 
+    # task-34：Store + AES-256 错口令负向检查（external_interop.rs 默认校验结构、
+    # --ignored 逐条重放）。错误码统一为 E_WRONG_PASSWORD；密文损坏与口令错误
+    # 不可区分属于已知限制（ADR）。
+    $negativeChecks = @(
+        [ordered]@{ id = 'neg-tv-7z-aes-store-wrong-password-test'; archive = 'encrypted/7zip-7z-aes-store-altpass.7z'; operation = 'test'; password = $wrongPassword; expected_code = 'E_WRONG_PASSWORD'; expect_no_files = $false }
+        [ordered]@{ id = 'neg-tv-7z-aes-store-wrong-password-extract'; archive = 'encrypted/7zip-7z-aes-store-altpass.7z'; operation = 'extract'; password = $wrongPassword; expected_code = 'E_WRONG_PASSWORD'; expect_no_files = $true }
+        [ordered]@{ id = 'neg-tv-tv-7z-aes-store-wrong-password-test'; archive = 'encrypted/tuckvyn-7z-aes-store-altpass.7z'; operation = 'test'; password = $wrongPassword; expected_code = 'E_WRONG_PASSWORD'; expect_no_files = $false }
+        [ordered]@{ id = 'neg-tv-tv-7z-aes-store-wrong-password-extract'; archive = 'encrypted/tuckvyn-7z-aes-store-altpass.7z'; operation = 'extract'; password = $wrongPassword; expected_code = 'E_WRONG_PASSWORD'; expect_no_files = $true }
+    )
     $manifest = [ordered]@{
         schema          = 1
         generated_by    = 'scripts/interop-external.ps1 -UpdateFixtures'
@@ -1647,6 +1663,7 @@ if ($UpdateFixtures) {
             dirs  = @($expectedFixture.Dirs)
         }
         archives        = @($manifestArchives)
+        negative_checks = @($negativeChecks)
     }
     $manifestJson = $manifest | ConvertTo-Json -Depth 12
     [IO.File]::WriteAllText((Join-Path $fixturesDir 'manifest.json'), $manifestJson + "`n", [System.Text.UTF8Encoding]::new($false))
@@ -1670,17 +1687,21 @@ if ($RunRustTest) {
     try {
         $baseArgs = @('test', '-p', 'tuckvyn-acceptance') + $featArgs
         foreach ($suite in @('external_interop', 'sevenz_encryption_interop')) {
-            Write-Step "cargo $($baseArgs -join ' ') --test $suite -- --ignored --nocapture"
-            $rt = Invoke-Proc -Exe 'cargo' -Argv ($baseArgs + @('--test', $suite, '--', '--ignored', '--nocapture')) -Cwd $root -EvidenceId "rust-$suite" -Timeout 1200
-            if ($rt.Code -eq 0) {
-                $st = 'PASS'
-            } else {
-                $st = "FAIL (exit=$($rt.Code))"
-                $rustOk = $false
+            foreach ($variant in @(@{ Name = 'default'; Extra = @() }, @{ Name = 'ignored'; Extra = @('--ignored') })) {
+                $label = "$suite-$($variant.Name)"
+                $argv = $baseArgs + @('--test', $suite, '--') + $variant.Extra + @('--nocapture')
+                Write-Step "cargo $($argv -join ' ')"
+                $rt = Invoke-Proc -Exe 'cargo' -Argv $argv -Cwd $root -EvidenceId "rust-$label" -Timeout 1200
+                if ($rt.Code -eq 0) {
+                    $st = 'PASS'
+                } else {
+                    $st = "FAIL (exit=$($rt.Code))"
+                    $rustOk = $false
+                }
+                $rustParts += "${suite}($($variant.Name))=$st"
+                $rustTestDetails += [ordered]@{ suite = $suite; variant = $variant.Name; mode = $Mode; status = $st; exit_code = $rt.Code; command = $rt.Cmd; evidence = (Get-RelPath $rt.Log) }
+                Write-Host "rust ${suite} ($($variant.Name), $Mode): $st"
             }
-            $rustParts += "${suite}=$st"
-            $rustTestDetails += [ordered]@{ suite = $suite; mode = $Mode; status = $st; exit_code = $rt.Code; command = $rt.Cmd; evidence = (Get-RelPath $rt.Log) }
-            Write-Host "rust ${suite} test ($Mode): $st"
         }
     } finally {
         if ($null -eq $prevCli) { Remove-Item Env:TUCKVYN_CLI_BIN -ErrorAction SilentlyContinue } else { $env:TUCKVYN_CLI_BIN = $prevCli }
@@ -1818,7 +1839,7 @@ if ($UpdateReport) {
     }
     [void]$rb.AppendLine("| **合计** | **$($counts.PASS)** | **$($counts.FAIL)** | **$($counts.SKIP)** | **$($script:Rows.Count)** |")
     [void]$rb.AppendLine('')
-    [void]$rb.AppendLine("附加验证：Rust 固定样本回归 → **$rustTestStatus**。hp 与 mode-rust 两个变体各自执行四组测试，证据日志位于各自工作目录的 ``evidence/`` 下：``rust-external-interop-manifest.log``（external_interop 默认：manifest 结构与覆盖）、``rust-external-interop.log``（external_interop --ignored：全部固定归档重放）、``rust-sevenz-encryption-interop-manifest.log``（7z AES 覆盖断言）、``rust-sevenz-encryption-interop.log``（7z AES 正确/错误密码）。")
+    [void]$rb.AppendLine("附加验证：Rust 固定样本回归 → **$rustTestStatus**。hp 与 mode-rust 两个变体各自执行四组 cargo test（每个 suite 的 default 与 --ignored 各一次），证据日志位于各自工作目录的 ``evidence/`` 下：``rust-external_interop-default.log``（external_interop 默认：manifest 结构与覆盖）、``rust-external_interop-ignored.log``（external_interop --ignored：全部固定归档重放）、``rust-sevenz_encryption_interop-default.log``（7z AES 真实 CLI 往返默认测试）、``rust-sevenz_encryption_interop-ignored.log``（该 suite 无 ignored 用例，应为 0 passed）。")
     [void]$rb.AppendLine('')
     [void]$rb.AppendLine('状态口径：PASS = 该操作达到互操作验收标准；FAIL = 实际执行后未达到标准（产品缺陷/外部限制，均带具体错误）；SKIP = 工具缺失或前置创建失败（原因逐行列出，不是通过）。')
     [void]$rb.AppendLine('')
@@ -1857,14 +1878,15 @@ if ($UpdateReport) {
     [void]$rb.AppendLine('- **根因**：`sevenz-rust2` 0.30.0 的 KDF 期望 UTF-16LE 口令字节；旧代码把 CLI 传入的 UTF-8 口令字节经 `Password::from_raw` 直接送入 KDF，而 7-Zip/Bandizip 按 UTF-16LE 派生密钥。于是 7-Zip/Bandizip 生成的 AES-256 7z 被 Tuckvyn 判 `E_WRONG_PASSWORD`，Tuckvyn 生成的归档被外部工具判密码错误。修复前已用 `7z l -slt` 确认双方 `Method` 均为 `LZMA2:.. 7zAES:19`，排除 coder 顺序/头布局；缺陷仅在口令编码。')
     [void]$rb.AppendLine('- **修复**：`crates/format/tuckvyn-format-sevenz/src/password.rs` 新增 `from_secret_bytes`：合法 UTF-8 用 `Password::new`（转 UTF-16LE），非法 UTF-8 回退 `Password::from_raw`；`reader.rs`/`writer.rs` 改用该入口。决策与替代方案见 `docs/design/adr-sevenz-encryption.md`。')
     [void]$rb.AppendLine("- **修复前后**：修复前（task-28 运行，提交 ``9244fc2``）：PASS=125 FAIL=16 SKIP=0 合计 141，其中 7z AES 相关 12 行 FAIL（E1 2 行 + E2 3 行 + E3 3 行 + E4 4 行）、Bandizip TAR/TGZ Unicode 4 行 FAIL。修复后（本次运行）：PASS=$($counts.PASS) FAIL=$($counts.FAIL) SKIP=$($counts.SKIP) 合计 $($script:Rows.Count)；加密段 $($encRows.Count) 行中 PASS=$encPass FAIL=$encFail SKIP=$encSkip；7z AES 相关 $($aes7zRows.Count) 行中 PASS=$aes7zPass FAIL=$aes7zFail。")
-    [void]$rb.AppendLine('- **验证矩阵**：7-Zip、Bandizip、Tuckvyn 三方创建 → Tuckvyn 读取/解包/测试、Tuckvyn 创建 → 7-Zip/Bandizip 测试/解包；LZMA2 与 Store；默认 ASCII 口令 `secret123`、Unicode 口令 `密码π-Interop!`、替代 ASCII 口令 `Tuckvyn-7z-AES_2027!`；7-Zip `-mhe=on` 加密头；错误密码负向（Tuckvyn `test`/`extract` 退出码 1 或 3 且含 `E_WRONG_PASSWORD`、解包目录无残留；7-Zip/Bandizip 非零退出并输出密码错误）。逐行证据见第 8 节 encryption 表。')
+    [void]$rb.AppendLine('- **验证矩阵**：7-Zip、Bandizip、Tuckvyn 三方创建 → Tuckvyn 读取/解包/测试、Tuckvyn 创建 → 7-Zip/Bandizip 测试/解包；LZMA2 与 Store；默认 ASCII 口令 `secret123`、Unicode 口令 `密码π-Interop!`、替代 ASCII 口令 `Tuckvyn-7z-AES_2027!`；7-Zip `-mhe=on` 加密头；错误密码负向（Tuckvyn `test`/`extract` 退出码 1 或 3；LZMA2 与 Store 均报 `E_WRONG_PASSWORD`，错误解包不残留任何文件或空目录；7-Zip/Bandizip 非零退出并输出密码错误）。task-34 追加 4 条 Store+AES 错口令负向行（7-Zip/Tuckvyn 生产者 × test/extract），逐行证据见第 8 节 encryption 表。')
+    [void]$rb.AppendLine('- **已知限制（错口令与密文损坏不可区分）**：`sevenz-rust2` 对 Store 错密钥返回 `MaybeBadPassword(ChecksumVerificationFailed)`，对 LZMA2 错密钥返回解码 io 错误；二者与密文被篡改在密码学上不可区分，7-Zip 对两种情况同样提示 `Wrong password?`。task-34（Lead 裁决 A）把 `MaybeBadPassword` 包裹的所有 io 错误统一映射为 `WrongPassword`（`E_WRONG_PASSWORD`，消息 `wrong password`），`MaybeBadPassword` 之外的未知错误仍为 `CorruptArchive`。因此对已加密 7z 随机翻转密文字节可能报 `E_WRONG_PASSWORD` 而非 `E_CORRUPT_ARCHIVE`；两者都非零退出且不产出明文，由 `sevenz_encryption_interop.rs::tampered_encrypted_store_7z_is_rejected_without_plaintext`（允许二者之一）与 4 条 Store 错口令负向行（要求 `E_WRONG_PASSWORD` 且无残留）覆盖，详见 `docs/design/adr-sevenz-encryption.md`。')
     [void]$rb.AppendLine('- **限制**：Tuckvyn 不写加密头（能力表 `supports_encrypted_headers=false`），`-mhe=on` 只验证外部创建 → Tuckvyn 读取；Tuckvyn 创建的是普通头 AES-256 7z。未改变 7z KDF 迭代数，也未构造仅部分条目加密的 7z。ZIP AES-256/ZipCrypto 行为未变（见 3.4）。')
     [void]$rb.AppendLine('')
     [void]$rb.AppendLine('### 3.3 已修复（task-35，dev 5c7815e）：Bandizip 7.36 TAR/TAR.GZ 的 GBK 文件名')
     [void]$rb.AppendLine('')
     [void]$rb.AppendLine('- Bandizip 写入的 tar 头无 PAX/UTF-8 标记，文件名字节为 GBK/CP936。task-35 之前 Tuckvyn 按 CP437 解码得到乱码名，`list` 不一致且 `extract` 跳过 Unicode 条目；本分支已 rebase 到含 task-35 的 dev，Tuckvyn 通过宿主 ANSI 代码页解码 GBK，中文/日文/希腊字母名恢复正常。')
     [void]$rb.AppendLine('- 仍有一个外部有损点：Bandizip 自己把 GBK 无法表示的希腊字母 `ά` 写成 `?`（归档内字节即 `unicode-你好-世界-日本語-Ελληνικ?.txt`，不是 Tuckvyn 解码错误）。Tuckvyn `list` 按 content-only 断言条目数（10）；`test` 通过；`extract` 在 Windows 上安全拒绝该单条（exit 3、`E_SECURITY_WINDOWS_NAME_INVALID`、`entries_skipped=1`），其余 9 个文件与 4 个目录逐字节还原（known-name-skip）。manifest 两行期望保持 `content-only` + `known-name-skip`；本分支 manifest 中这两行 notes 为空字符串，notes 说明由 task-32 随 dev-impl-e 补充并在合入后生效。')
-    [void]$rb.AppendLine('- 结果：修复前 Bandizip TAR/TGZ 4 行 FAIL（ext-bandizip-tar/tar-gz 的 list/extract）在本轮全部 PASS（按上述 content-only/known-name-skip 口径），矩阵 PASS=181 FAIL=0 SKIP=0。')
+    [void]$rb.AppendLine('- 结果：修复前 Bandizip TAR/TGZ 4 行 FAIL（ext-bandizip-tar/tar-gz 的 list/extract）在本轮全部 PASS（按上述 content-only/known-name-skip 口径），矩阵 PASS=$($counts.PASS) FAIL=$($counts.FAIL) SKIP=$($counts.SKIP)。')
     [void]$rb.AppendLine('')
     [void]$rb.AppendLine('### 3.4 ZIP ZipCrypto / ZIP AES-256 状态')
     [void]$rb.AppendLine('')
@@ -1926,7 +1948,7 @@ if ($UpdateReport) {
             $mfStore = @($mfArchives | Where-Object { $_.method -eq 'store' }).Count
             [void]$rb.AppendLine("- 位置：``crates/tuckvyn-acceptance/fixtures/external/``；共 $($fxFiles.Count) 个文件，总计 $fxTotal 字节，单文件最大 $fxMax 字节（均 < 2 MiB）。")
             [void]$rb.AppendLine("- 紧凑语料：``hello.txt``、Unicode 文件、空文件、空目录、``nested/a/b/deep.txt``、16 KiB 可压缩文件、8 KiB 确定性随机文件；完整矩阵使用 5 MiB + 5 MiB 大文件语料。")
-            [void]$rb.AppendLine("- ``manifest.json`` 记录每个归档的生产者、格式、加密/截断属性、口令（``password``）、7z 压缩方法（``method``）、SHA-256、预期 Tuckvyn 行为与期望文件树（FNV-1a 64 便于 Rust 测试无额外依赖校验）；顶层 ``passwords`` 汇总 default/unicode/alternate。")
+            [void]$rb.AppendLine("- ``manifest.json`` 记录每个归档的生产者、格式、加密/截断属性、口令（``password``）、7z 压缩方法（``method``）、SHA-256、预期 Tuckvyn 行为与期望文件树（FNV-1a 64 便于 Rust 测试无额外依赖校验）；顶层 ``passwords`` 汇总 default/unicode/alternate；顶层 ``negative_checks`` 列出 4 条 Store+AES 错口令负向检查（archive/operation/password/expected_code/expect_no_files），默认测试校验其结构、``--ignored`` 逐条重放。")
             [void]$rb.AppendLine("- 样本分组：共 $($mfArchives.Count) 个归档 —— ``plain/{bandizip,7zip,tuckvyn}/``（6 格式 × 3 生产者 = $mfPlain 个）、``encrypted/``（$mfEnc 个：7z AES-256 $mf7zAes 个，含 Store $mfStore 个、Unicode 口令与加密头；ZIP AES-256 $mfZipAes 个；ZIP ZipCrypto $mfZipCrypto 个）、``truncated/``（$mfTrunc 个截断 10% 样本）。")
         } catch {
             [void]$rb.AppendLine("- 读取 manifest.json 失败：$($_.Exception.Message)")
@@ -1935,7 +1957,7 @@ if ($UpdateReport) {
         [void]$rb.AppendLine('- 未找到 fixtures/external/manifest.json（使用 -UpdateFixtures 生成）。')
     }
     [void]$rb.AppendLine('')
-    [void]$rb.AppendLine('Rust 回归测试：`crates/tuckvyn-acceptance/tests/external_interop.rs`（manifest 结构与覆盖的默认测试；`--ignored` 对全部固定归档重放 list/extract/test 并核对预期）与 `crates/tuckvyn-acceptance/tests/sevenz_encryption_interop.rs`（真实 CLI 往返：LZMA2/Store × ASCII/Unicode 口令的创建→list→test→extract，含空文件/空目录/嵌套/Unicode 名与错误口令 `E_WRONG_PASSWORD` 拒绝；默认测试直接运行，无 ignored）。两文件均由 `pwsh scripts/interop-external.ps1 -RunRustTest` 在 hp 与 mode-rust 下自动执行。')
+    [void]$rb.AppendLine('Rust 回归测试：`crates/tuckvyn-acceptance/tests/external_interop.rs`（默认测试校验 manifest 结构、覆盖与 `negative_checks` 4 条 Store+AES 错口令负向的结构；`--ignored` 对全部固定归档重放 list/extract/test 并逐条重放负向检查，要求 exit 1/3 + `E_WRONG_PASSWORD` 且无残留）与 `crates/tuckvyn-acceptance/tests/sevenz_encryption_interop.rs`（真实 CLI 往返：LZMA2/Store × ASCII/Unicode 口令的创建→list→test→extract，含空文件/空目录/嵌套/Unicode 名；错误口令 `E_WRONG_PASSWORD` 拒绝；新增密文篡改 32 字节测试，允许 `E_WRONG_PASSWORD` 或 `E_CORRUPT_ARCHIVE` 且不产出明文；默认测试直接运行，无 ignored）。两文件均由 `pwsh scripts/interop-external.ps1 -RunRustTest` 在 hp 与 mode-rust 下自动执行：脚本对每个 suite 分别执行 default 与 `--ignored` 两轮（共四组），不再只跑 `--ignored` 而漏掉非 ignored 用例。')
     [void]$rb.AppendLine('')
     [void]$rb.AppendLine('## 7. 未验证项与限制')
     [void]$rb.AppendLine('')
@@ -1945,6 +1967,7 @@ if ($UpdateReport) {
     [void]$rb.AppendLine('- 7z 加密的其他组合（仅加密部分条目、非默认 KDF 迭代数、Bandizip 创建加密头）未逐一覆盖；未测试多卷、自解压、符号链接/设备文件、超过 4 GiB 的 ZIP64 边界；这些不在本任务矩阵范围内。')
     [void]$rb.AppendLine('- 口令编码覆盖：ASCII 默认口令、含非 ASCII 的 Unicode 口令（CLI UTF-8 → KDF UTF-16LE）、替代 ASCII 口令，以及错误口令负向；未覆盖空口令、超长口令或非法 UTF-8 字节（库级回退有单测）。')
     [void]$rb.AppendLine('- 本轮已修复 7z AES-256 口令编码缺陷（3.2）；Bandizip TAR/TGZ 的 GBK 解码已由 task-35 修复（3.3），仅剩 Bandizip 自身写入的 `?` 名称按已知外部有损输入安全拒绝。')
+    [void]$rb.AppendLine('- 已知限制：已加密 7z 的密文损坏与口令错误不可区分（7-Zip 同样提示 Wrong password?）。Store 或 LZMA2 错口令统一报 ``E_WRONG_PASSWORD``；对已加密归档翻转密文字节可能报 ``E_WRONG_PASSWORD`` 而非 ``E_CORRUPT_ARCHIVE``，两者均非零退出且不产出明文（见 3.2 与 ADR）。')
     [void]$rb.AppendLine('')
     [void]$rb.AppendLine('## 8. 详细矩阵（逐行证据）')
     [void]$rb.AppendLine('')

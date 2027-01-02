@@ -989,23 +989,14 @@ fn run_extract(
     let mut printer = PhasePrinter::new();
     let (destination, outcome, plan) = if smart {
         let result = service
-            .extract_smart_with_encoding(
-                &request,
-                &base_dir,
-                name_encoding,
-                &cancel,
-                &mut |p| printer.on(p),
-            )
+            .extract_smart_with_encoding(&request, &base_dir, name_encoding, &cancel, &mut |p| {
+                printer.on(p)
+            })
             .map_err(|e| CliFailure::from_archive(&e))?;
         (result.destination, result.outcome, Some(result.plan))
     } else {
         let outcome = service
-            .extract_archive_with_encoding(
-                &request,
-                name_encoding,
-                &cancel,
-                &mut |p| printer.on(p),
-            )
+            .extract_archive_with_encoding(&request, name_encoding, &cancel, &mut |p| printer.on(p))
             .map_err(|e| CliFailure::from_archive(&e))?;
         (request.destination.clone(), outcome, None)
     };

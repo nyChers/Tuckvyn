@@ -585,3 +585,162 @@ fn info_json_reports_encoding_without_an_override_flag() {
     assert_eq!(v["encoding"], "UTF-8");
     assert_eq!(v["encoding_source"], "utf8");
 }
+
+/// F-06 smart extraction and F-07 `--encoding` must compose: the smart plan
+/// chooses the destination, the encoding override chooses the entry names, and
+/// the JSON document carries both sets of fields.
+#[test]
+fn extract_smart_combines_with_encoding_override() {
+    let tmp = tempfile::tempdir().unwrap();
+
+    // Manual override + smart destination for a single legacy-name TAR.
+    let base = tmp.path().join("smart-manual");
+    let v = json(&tuckvyn(&[
+        "extract",
+        &p("tar/gbk_hard.tar"),
+        "-C",
+        base.to_str().unwrap(),
+        "--smart",
+        "--encoding",
+        "gbk",
+        "--json",
+    ]));
+    assert_eq!(v["smart"], true, "{v}");
+    assert_eq!(v["reason"], "scattered-entries", "{v}");
+    assert_eq!(v["top_level_dir"], Value::Null, "{v}");
+    assert_eq!(v["encoding"], "GBK", "{v}");
+    assert_eq!(v["encoding_source"], "manual", "{v}");
+    assert!(v.get("encoding_confidence").is_none(), "{v}");
+    let destination = PathBuf::from(v["destination"].as_str().unwrap());
+    assert_eq!(destination, base.join("gbk_hard"), "{v}");
+    assert_eq!(v["entries_written"], 1, "{v}");
+    assert_eq!(
+        fs::read(destination.join("中.txt")).unwrap(),
+        payload("中.txt")
+    );
+    assert!(!destination.join("╓╨.txt").exists());
+
+    // Automatic detection + smart destination for a mixed legacy ZIP: the
+    // scatter rule creates `<base>/<archive stem>/` and names stay decoded.
+    let base = tmp.path().join("smart-auto");
+    let v = json(&tuckvyn(&[
+        "extract",
+        &p("zip/gbk_mixed.zip"),
+        "-C",
+        base.to_str().unwrap(),
+        "--smart",
+        "--json",
+    ]));
+    assert_eq!(v["smart"], true, "{v}");
+    assert_eq!(v["reason"], "scattered-entries", "{v}");
+    assert_eq!(v["encoding"], "GBK", "{v}");
+    assert_eq!(v["encoding_source"], "automatic", "{v}");
+    assert_eq!(v["encoding_confidence"], 95, "{v}");
+    let destination = PathBuf::from(v["destination"].as_str().unwrap());
+    assert_eq!(destination, base.join("gbk_mixed"), "{v}");
+    assert_eq!(v["entries_written"], GBK_MIXED.len() as u64, "{v}");
+    for name in GBK_MIXED {
+        assert_eq!(
+            fs::read(destination.join(name)).unwrap_or_else(|e| panic!("{name}: {e}")),
+            payload(name),
+            "payload of {name}"
+        );
+    }
+
+    // Without --smart the pre-v0.3 JSON shape stays untouched (no smart
+    // fields) while the encoding fields are still reported.
+    let plain = tmp.path().join("plain");
+    let v = json(&tuckvyn(&[
+        "extract",
+        &p("tar/gbk_hard.tar"),
+        "-C",
+        plain.to_str().unwrap(),
+        "--encoding",
+        "gbk",
+        "--json",
+    ]));
+    assert!(
+        v.get("smart").is_none(),
+        "plain extract must not claim smart: {v}"
+    );
+    assert!(v.get("reason").is_none(), "{v}");
+    assert!(v.get("destination").is_none(), "{v}");
+    assert_eq!(v["encoding"], "GBK", "{v}");
+    assert_eq!(v["encoding_source"], "manual", "{v}");
+    assert_eq!(fs::read(plain.join("中.txt")).unwrap(), payload("中.txt"));
+}
+
+/// F-08 report exports (`--report-json` / `--report-txt`) must agree with the
+/// `test --json` output and include the archive-level encoding fields and the
+/// decoded per-entry names.
+#[test]
+fn test_report_exports_carry_encoding_fields() {
+    let tmp = tempfile::tempdir().unwrap();
+    let report_json_path = tmp.path().join("report.json");
+    let report_txt_path = tmp.path().join("report.txt");
+    let out = tuckvyn(&[
+        "test",
+        &p("tar/gbk_mixed.tar"),
+        "--json",
+        "--report-json",
+        report_json_path.to_str().unwrap(),
+        "--report-txt",
+        report_txt_path.to_str().unwrap(),
+    ]);
+    let stdout_v = json(&out);
+    let exported: Value =
+        serde_json::from_str(&fs::read_to_string(&report_json_path).unwrap()).unwrap();
+    assert_eq!(
+        exported, stdout_v,
+        "exported report JSON must equal the stdout document"
+    );
+    assert_eq!(exported["encoding"], "GBK", "{exported}");
+    assert_eq!(exported["encoding_source"], "automatic", "{exported}");
+    assert_eq!(exported["encoding_confidence"], 95, "{exported}");
+    // F-08 per-entry fields stay intact alongside the encoding.
+    let entries = exported["entries"].as_array().expect("entries array");
+    assert_eq!(entries.len(), 8, "{exported}");
+    assert!(
+        entries.iter().all(|e| e["status"] == "passed"),
+        "{exported}"
+    );
+    assert!(
+        entries.iter().any(|e| e["name"] == GBK_MIXED[0]),
+        "{exported}"
+    );
+    assert_eq!(exported["passed"], 8, "{exported}");
+    assert_eq!(exported["failed"], 0, "{exported}");
+    let text = fs::read_to_string(&report_txt_path).unwrap();
+    assert!(text.contains("Result: OK"), "{text}");
+    assert!(text.contains("\nEncoding: GBK (automatic 95%)\n"), "{text}");
+    assert!(text.contains(&format!("{}\t", GBK_MIXED[0])), "{text}");
+
+    // A manual override on the hard ZIP flows into both report formats.
+    let report_json_path = tmp.path().join("manual.json");
+    let report_txt_path = tmp.path().join("manual.txt");
+    let manual = tuckvyn(&[
+        "test",
+        &p("zip/gbk_hard.zip"),
+        "--encoding",
+        "gbk",
+        "--report-json",
+        report_json_path.to_str().unwrap(),
+        "--report-txt",
+        report_txt_path.to_str().unwrap(),
+    ]);
+    assert!(
+        manual.status.success(),
+        "tuckvyn failed: {}",
+        stderr(&manual)
+    );
+    let exported: Value =
+        serde_json::from_str(&fs::read_to_string(&report_json_path).unwrap()).unwrap();
+    assert_eq!(exported["ok"], true, "{exported}");
+    assert_eq!(exported["encoding"], "GBK", "{exported}");
+    assert_eq!(exported["encoding_source"], "manual", "{exported}");
+    assert!(exported.get("encoding_confidence").is_none(), "{exported}");
+    assert_eq!(exported["entries"][0]["name"], "中.txt", "{exported}");
+    let text = fs::read_to_string(&report_txt_path).unwrap();
+    assert!(text.contains("\nEncoding: GBK (manual)\n"), "{text}");
+    assert!(text.contains("中.txt\t"), "{text}");
+}

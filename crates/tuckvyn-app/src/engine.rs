@@ -780,14 +780,7 @@ pub fn test_archive_with_cancel(
     cancel: Option<&CancelToken>,
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<TestReport, ArchiveError> {
-    test_archive_with_encoding_and_cancel(
-        registry,
-        archive,
-        password,
-        None,
-        cancel,
-        progress,
-    )
+    test_archive_with_encoding_and_cancel(registry, archive, password, None, cancel, progress)
 }
 
 /// Verify every entry's checksum / authentication, optionally overriding the

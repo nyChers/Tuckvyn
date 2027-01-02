@@ -1084,158 +1084,163 @@ impl App for DesktopApp {
             } else if self.page == Page::Plugins {
                 self.plugins_page.ui(ui);
             } else {
-            // ---------- manager page ----------
-            // Toolbar.
-            ui.container(Style::row().w_fill().gap(8.0).items_center())
-                .children(|ui| {
-                    if ui.button("打开…").primary().disabled(busy).clicked() {
-                        effects.push(Effect::OpenArchiveDialog);
-                    }
-                    if ui
-                        .button("解压…")
-                        .disabled(busy || self.archive.is_none())
-                        .clicked()
-                    {
-                        effects.push(Effect::OpenExtractDialog);
-                    }
-                    if ui.button("新建…").disabled(busy).clicked() {
-                        effects.push(Effect::OpenCreateDialog);
-                    }
-                    if ui
-                        .button("测试")
-                        .disabled(busy || self.archive.is_none())
-                        .clicked()
-                    {
-                        effects.push(Effect::OpenTestDialog);
-                    }
-                    if ui.button("关于").clicked() {
-                        effects.push(Effect::OpenAboutDialog);
-                    }
-                });
+                // ---------- manager page ----------
+                // Toolbar.
+                ui.container(Style::row().w_fill().gap(8.0).items_center())
+                    .children(|ui| {
+                        if ui.button("打开…").primary().disabled(busy).clicked() {
+                            effects.push(Effect::OpenArchiveDialog);
+                        }
+                        if ui
+                            .button("解压…")
+                            .disabled(busy || self.archive.is_none())
+                            .clicked()
+                        {
+                            effects.push(Effect::OpenExtractDialog);
+                        }
+                        if ui.button("新建…").disabled(busy).clicked() {
+                            effects.push(Effect::OpenCreateDialog);
+                        }
+                        if ui
+                            .button("测试")
+                            .disabled(busy || self.archive.is_none())
+                            .clicked()
+                        {
+                            effects.push(Effect::OpenTestDialog);
+                        }
+                        if ui.button("关于").clicked() {
+                            effects.push(Effect::OpenAboutDialog);
+                        }
+                    });
 
-            // Archive summary or hint.
-            match self.archive.as_ref() {
-                Some(view) => {
-                    ui.text(format!("{} — {}", view.file_name, display_path(&view.path)))
-                        .text_sm()
-                        .muted();
-                    ui.text(view.summary()).text_sm().muted();
+                // Archive summary or hint.
+                match self.archive.as_ref() {
+                    Some(view) => {
+                        ui.text(format!("{} — {}", view.file_name, display_path(&view.path)))
+                            .text_sm()
+                            .muted();
+                        ui.text(view.summary()).text_sm().muted();
+                    }
+                    None => {
+                        ui.text("拖入压缩包即可打开；拖入其他文件或文件夹可新建压缩包。")
+                            .text_sm()
+                            .muted();
+                    }
                 }
-                None => {
-                    ui.text("拖入压缩包即可打开；拖入其他文件或文件夹可新建压缩包。")
-                        .text_sm()
-                        .muted();
-                }
-            }
 
-            // Entry table (or empty state).
-            ui.container(Style::column().w_fill().h_fill())
-                .children(|ui| {
-                    if let Some(view) = self.archive.as_ref() {
-                        let columns = [
-                            TableColumn::new("名称").w_fill(),
-                            TableColumn::new("大小").w(110).align(Align::End),
-                            TableColumn::new("压缩后").w(110).align(Align::End),
-                            TableColumn::new("方法").w(100),
-                            TableColumn::new("加密").w(96).align(Align::Center),
-                        ];
-                        if view.rows.is_empty() {
+                // Entry table (or empty state).
+                ui.container(Style::column().w_fill().h_fill())
+                    .children(|ui| {
+                        if let Some(view) = self.archive.as_ref() {
+                            let columns = [
+                                TableColumn::new("名称").w_fill(),
+                                TableColumn::new("大小").w(110).align(Align::End),
+                                TableColumn::new("压缩后").w(110).align(Align::End),
+                                TableColumn::new("方法").w(100),
+                                TableColumn::new("加密").w(96).align(Align::Center),
+                            ];
+                            if view.rows.is_empty() {
+                                ui.container(
+                                    Style::column()
+                                        .w_fill()
+                                        .h_fill()
+                                        .gap(6.0)
+                                        .items_center()
+                                        .justify_center(),
+                                )
+                                .children(|ui| {
+                                    ui.text("这个压缩包中没有条目。").font_semibold();
+                                    ui.text(view.file_name.to_string()).text_sm().muted();
+                                });
+                            } else {
+                                let mut selected = self.selected;
+                                let rows = &view.rows;
+                                let _ = ui
+                                    .table(&columns, rows.len())
+                                    .h_fill()
+                                    .selected(&mut selected)
+                                    .show(|row, index| {
+                                        if let Some(entry) = rows.get(index) {
+                                            row.text(&entry.name).truncate();
+                                            row.text(&entry.size).tabular_nums(true);
+                                            row.text(&entry.compressed).tabular_nums(true);
+                                            row.text(&entry.method);
+                                            row.text(&entry.encrypted);
+                                        }
+                                    });
+                                self.selected = selected.filter(|i| *i < view.rows.len());
+                                if let Some(index) = self.selected
+                                    && let Some(entry) = view.rows.get(index)
+                                {
+                                    ui.text(entry.detail()).text_sm().muted();
+                                }
+                            }
+                        } else {
                             ui.container(
                                 Style::column()
                                     .w_fill()
                                     .h_fill()
-                                    .gap(6.0)
+                                    .gap(8.0)
                                     .items_center()
                                     .justify_center(),
                             )
                             .children(|ui| {
-                                ui.text("这个压缩包中没有条目。").font_semibold();
-                                ui.text(view.file_name.to_string()).text_sm().muted();
+                                ui.empty("尚未打开压缩包")
+                                    .description("点击“打开…”选择压缩包，或把压缩包拖入窗口。")
+                                    .children(|ui| {
+                                        if ui
+                                            .button("打开压缩包…")
+                                            .primary()
+                                            .disabled(busy)
+                                            .clicked()
+                                        {
+                                            effects.push(Effect::OpenArchiveDialog);
+                                        }
+                                    });
                             });
-                        } else {
-                            let mut selected = self.selected;
-                            let rows = &view.rows;
-                            let _ = ui
-                                .table(&columns, rows.len())
-                                .h_fill()
-                                .selected(&mut selected)
-                                .show(|row, index| {
-                                    if let Some(entry) = rows.get(index) {
-                                        row.text(&entry.name).truncate();
-                                        row.text(&entry.size).tabular_nums(true);
-                                        row.text(&entry.compressed).tabular_nums(true);
-                                        row.text(&entry.method);
-                                        row.text(&entry.encrypted);
-                                    }
-                                });
-                            self.selected = selected.filter(|i| *i < view.rows.len());
-                            if let Some(index) = self.selected
-                                && let Some(entry) = view.rows.get(index)
-                            {
-                                ui.text(entry.detail()).text_sm().muted();
-                            }
-                        }
-                    } else {
-                        ui.container(
-                            Style::column()
-                                .w_fill()
-                                .h_fill()
-                                .gap(8.0)
-                                .items_center()
-                                .justify_center(),
-                        )
-                        .children(|ui| {
-                            ui.empty("尚未打开压缩包")
-                                .description("点击“打开…”选择压缩包，或把压缩包拖入窗口。")
-                                .children(|ui| {
-                                    if ui.button("打开压缩包…").primary().disabled(busy).clicked()
-                                    {
-                                        effects.push(Effect::OpenArchiveDialog);
-                                    }
-                                });
-                        });
-                    }
-                });
-
-            // Progress row (only while a job runs).
-            let job_title = self.job.as_ref().map(|job| job.title);
-            if let Some(title) = job_title {
-                ui.container(Style::row().w_fill().gap(8.0).items_center())
-                    .children(|ui| {
-                        ui.text(format!("{title}…")).text_sm();
-                        let fraction = self.progress.as_ref().and_then(progress_fraction);
-                        ui.progress(fraction).w_fill();
-                        let cancel_disabled = self
-                            .job
-                            .as_ref()
-                            .is_some_and(|job| job.cancelling || !job.can_cancel);
-                        let cancel_label = if self.job.as_ref().is_some_and(|job| job.cancelling) {
-                            "正在取消…"
-                        } else {
-                            "取消"
-                        };
-                        if ui
-                            .button(cancel_label)
-                            .small()
-                            .disabled(cancel_disabled)
-                            .clicked()
-                        {
-                            effects.push(Effect::CancelJob);
                         }
                     });
-                if !self.progress_text.is_empty() {
-                    ui.text(&self.progress_text).text_sm().muted();
+
+                // Progress row (only while a job runs).
+                let job_title = self.job.as_ref().map(|job| job.title);
+                if let Some(title) = job_title {
+                    ui.container(Style::row().w_fill().gap(8.0).items_center())
+                        .children(|ui| {
+                            ui.text(format!("{title}…")).text_sm();
+                            let fraction = self.progress.as_ref().and_then(progress_fraction);
+                            ui.progress(fraction).w_fill();
+                            let cancel_disabled = self
+                                .job
+                                .as_ref()
+                                .is_some_and(|job| job.cancelling || !job.can_cancel);
+                            let cancel_label =
+                                if self.job.as_ref().is_some_and(|job| job.cancelling) {
+                                    "正在取消…"
+                                } else {
+                                    "取消"
+                                };
+                            if ui
+                                .button(cancel_label)
+                                .small()
+                                .disabled(cancel_disabled)
+                                .clicked()
+                            {
+                                effects.push(Effect::CancelJob);
+                            }
+                        });
+                    if !self.progress_text.is_empty() {
+                        ui.text(&self.progress_text).text_sm().muted();
+                    }
                 }
-            }
 
-            // Last result text.
-            if !self.last_result.is_empty() {
-                ui.text("最近结果").text_sm().font_semibold();
-                ui.text(&self.last_result).text_sm();
-            }
+                // Last result text.
+                if !self.last_result.is_empty() {
+                    ui.text("最近结果").text_sm().font_semibold();
+                    ui.text(&self.last_result).text_sm();
+                }
 
-            // Status line.
-            ui.text(&self.status).text_sm().muted();
+                // Status line.
+                ui.text(&self.status).text_sm().muted();
             }
         });
 
@@ -2425,14 +2430,19 @@ mod tests {
         )
         .expect("write readme");
         std::fs::write(src.join("hello.txt"), "hello tuckvyn\n").expect("write hello");
-        std::fs::write(src.join("notes.txt"), "notes for the smoke archive\n").expect("write notes");
+        std::fs::write(src.join("notes.txt"), "notes for the smoke archive\n")
+            .expect("write notes");
         let archive = dir.join("smoke.zip");
 
         // Build a real ZIP through the application service.
         let service = ArchiveService::new();
         let token = CancelToken::new();
         let mut request = CreateRequest::new(
-            vec![src.join("docs"), src.join("hello.txt"), src.join("notes.txt")],
+            vec![
+                src.join("docs"),
+                src.join("hello.txt"),
+                src.join("notes.txt"),
+            ],
             &archive,
             FormatId::Zip,
         );
@@ -2496,12 +2506,23 @@ mod tests {
         //    more than one distinct colour (a blank frame would fail).
         for png in [&root_png, &preview_png, &plugins_png] {
             let bytes = std::fs::read(png).expect("read smoke screenshot");
-            assert_eq!(&bytes[..8], &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]);
-            assert!(bytes.len() > 50_000, "screenshot too small: {} bytes", bytes.len());
+            assert_eq!(
+                &bytes[..8],
+                &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]
+            );
+            assert!(
+                bytes.len() > 50_000,
+                "screenshot too small: {} bytes",
+                bytes.len()
+            );
         }
         let snapshot = target.snapshot();
         let distinct: std::collections::HashSet<u32> = snapshot.pixels.iter().copied().collect();
-        assert!(distinct.len() > 8, "rendered frame looks blank: {} colours", distinct.len());
+        assert!(
+            distinct.len() > 8,
+            "rendered frame looks blank: {} colours",
+            distinct.len()
+        );
         println!(
             "smoke screenshots: {} | {} | {}",
             root_png.display(),

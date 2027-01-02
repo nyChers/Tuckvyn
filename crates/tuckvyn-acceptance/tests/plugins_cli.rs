@@ -94,10 +94,7 @@ fn plugins_cli(root: &Path, args: &[&str]) -> CliOutput {
     let mut cmd = cli(args);
     cmd.env("TUCKUYN_PLUGIN_CONFIG_DIR", root)
         .env("TUCKUYN_PLUGINS_DIR", root.join("plugins"))
-        .env(
-            "TUCKUYN_BUILTIN_PLUGINS_DIRS",
-            root.join("bundled"),
-        )
+        .env("TUCKUYN_BUILTIN_PLUGINS_DIRS", root.join("bundled"))
         .stdin(Stdio::null());
     let out = cmd.output().expect("run tuckvyn CLI");
     CliOutput {
@@ -276,7 +273,9 @@ fn plugins_list_reports_builtins_and_discovered_externals_in_json_and_text() {
     install_plugin(
         &broken,
         "escape",
-        &EXT_MANIFEST.replace(EXT_ID, "escape").replace("\"plugin.bin\"", "\"../outside.exe\""),
+        &EXT_MANIFEST
+            .replace(EXT_ID, "escape")
+            .replace("\"plugin.bin\"", "\"../outside.exe\""),
     );
     // Absolute entry.
     install_plugin(
@@ -323,8 +322,18 @@ fn plugins_list_reports_builtins_and_discovered_externals_in_json_and_text() {
         ],
         "built-ins first, then external plugins sorted by id; broken directories must be skipped: {json_text}"
     );
-    for invalid in ["broken-manifest", "no-manifest", "wrong-dir", "escape", "absolute", "builtin.fake"] {
-        assert!(!ids.iter().any(|id| id == invalid), "invalid plugin {invalid} must not be listed: {ids:?}");
+    for invalid in [
+        "broken-manifest",
+        "no-manifest",
+        "wrong-dir",
+        "escape",
+        "absolute",
+        "builtin.fake",
+    ] {
+        assert!(
+            !ids.iter().any(|id| id == invalid),
+            "invalid plugin {invalid} must not be listed: {ids:?}"
+        );
     }
 
     let plugins = value["plugins"].as_array().expect("plugins array");
@@ -358,7 +367,10 @@ fn plugins_list_reports_builtins_and_discovered_externals_in_json_and_text() {
             assert_eq!(plugin["source"], "builtin", "{plugin}");
             assert_eq!(plugin["kind"], "archive", "{plugin}");
             assert_ne!(plugin["capabilities"], "none", "{plugin}");
-            assert!(plugin["version"].as_str().is_some_and(|v| !v.is_empty()), "{plugin}");
+            assert!(
+                plugin["version"].as_str().is_some_and(|v| !v.is_empty()),
+                "{plugin}"
+            );
             plugin["version"].as_str().unwrap()
         })
         .collect();
@@ -377,7 +389,10 @@ fn plugins_list_reports_builtins_and_discovered_externals_in_json_and_text() {
     assert_eq!(ext["version"], "1.2.3");
     assert_eq!(ext["kind"], "archive");
     assert_eq!(ext["capabilities"], "read,list,extract");
-    assert_eq!(ext["enabled"], false, "external plugins start disabled: {ext}");
+    assert_eq!(
+        ext["enabled"], false,
+        "external plugins start disabled: {ext}"
+    );
     assert_eq!(ext["abi_ok"], true, "{ext}");
     assert_eq!(
         ext["source"],
@@ -422,12 +437,30 @@ fn plugins_list_reports_builtins_and_discovered_externals_in_json_and_text() {
         "one header line plus one line per plugin:\n{text}"
     );
     let header = lines[0];
-    assert!(header.starts_with("ID"), "header starts with ID: {header:?}");
-    for column in ["ID", "NAME", "VERSION", "KIND", "ENABLED", "ABI", "SOURCE", "CAPABILITIES"] {
-        assert!(header.contains(column), "header missing {column}: {header:?}");
+    assert!(
+        header.starts_with("ID"),
+        "header starts with ID: {header:?}"
+    );
+    for column in [
+        "ID",
+        "NAME",
+        "VERSION",
+        "KIND",
+        "ENABLED",
+        "ABI",
+        "SOURCE",
+        "CAPABILITIES",
+    ] {
+        assert!(
+            header.contains(column),
+            "header missing {column}: {header:?}"
+        );
     }
     for line in &lines {
-        assert!(!line.ends_with(' '), "table rows must not have trailing spaces: {line:?}");
+        assert!(
+            !line.ends_with(' '),
+            "table rows must not have trailing spaces: {line:?}"
+        );
     }
     let row_for = |id: &str| -> &str {
         lines
@@ -449,7 +482,10 @@ fn plugins_list_reports_builtins_and_discovered_externals_in_json_and_text() {
     assert!(ext_row.contains("user:"), "{ext_row}");
     assert!(ext_row.contains("read,list,extract"), "{ext_row}");
     let abi_row = row_for(ABI_OLD_ID);
-    assert!(abi_row.contains("mismatch"), "ABI column reports mismatch: {abi_row}");
+    assert!(
+        abi_row.contains("mismatch"),
+        "ABI column reports mismatch: {abi_row}"
+    );
     assert!(abi_row.contains("no"), "{abi_row}");
     let bundled_row = row_for(BUNDLED_ID);
     assert!(bundled_row.contains("bundled:"), "{bundled_row}");
@@ -471,7 +507,10 @@ fn plugins_enable_disable_persist_and_report_stable_errors() {
     assert!(!config.exists(), "no plugins.json before the first change");
 
     // External plugins start disabled.
-    let value = parse_json(&plugins_cli(root, &["plugins", "list", "--json"]), "list initial");
+    let value = parse_json(
+        &plugins_cli(root, &["plugins", "list", "--json"]),
+        "list initial",
+    );
     assert_eq!(find_plugin(&value, EXT_ID)["enabled"], false);
 
     // --- enable (text) persists plugins.json ---------------------------------
@@ -498,7 +537,10 @@ fn plugins_enable_disable_persist_and_report_stable_errors() {
         json!({ "sample-ext": true }),
         "only enabled external ids are persisted: {config_json}"
     );
-    let value = parse_json(&plugins_cli(root, &["plugins", "list", "--json"]), "list after enable");
+    let value = parse_json(
+        &plugins_cli(root, &["plugins", "list", "--json"]),
+        "list after enable",
+    );
     assert_eq!(find_plugin(&value, EXT_ID)["enabled"], true);
 
     // --- enable --json ---------------------------------------------------------
@@ -521,8 +563,15 @@ fn plugins_enable_disable_persist_and_report_stable_errors() {
         "plugins.json after disable",
     );
     assert_eq!(config_json["version"], json!(1));
-    assert_eq!(config_json["enabled"], json!({}), "disabled ids are removed: {config_json}");
-    let value = parse_json(&plugins_cli(root, &["plugins", "list", "--json"]), "list after disable");
+    assert_eq!(
+        config_json["enabled"],
+        json!({}),
+        "disabled ids are removed: {config_json}"
+    );
+    let value = parse_json(
+        &plugins_cli(root, &["plugins", "list", "--json"]),
+        "list after disable",
+    );
     assert_eq!(find_plugin(&value, EXT_ID)["enabled"], false);
 
     // --- enable --json then disable --json -------------------------------------
@@ -538,7 +587,11 @@ fn plugins_enable_disable_persist_and_report_stable_errors() {
     let toggled = parse_json(&out, "disable --json");
     assert_eq!(toggled, json!({ "id": "sample-ext", "enabled": false }));
     assert_eq!(sorted_keys(&toggled), vec!["enabled", "id"], "{toggled}");
-    assert_ne!(before, read_config_bytes(root), "disable rewrites plugins.json");
+    assert_ne!(
+        before,
+        read_config_bytes(root),
+        "disable rewrites plugins.json"
+    );
     assert_eq!(
         parse_json(
             &CliOutput {
@@ -554,10 +607,22 @@ fn plugins_enable_disable_persist_and_report_stable_errors() {
     // --- built-ins are immutable ------------------------------------------------
     let config_before = read_config_bytes(root);
     for (args, ctx) in [
-        (vec!["plugins", "enable", "builtin.zip"], "enable builtin.zip"),
-        (vec!["plugins", "disable", "builtin.zip"], "disable builtin.zip"),
-        (vec!["plugins", "enable", "builtin.tar"], "enable builtin.tar"),
-        (vec!["plugins", "disable", "builtin.7z"], "disable builtin.7z"),
+        (
+            vec!["plugins", "enable", "builtin.zip"],
+            "enable builtin.zip",
+        ),
+        (
+            vec!["plugins", "disable", "builtin.zip"],
+            "disable builtin.zip",
+        ),
+        (
+            vec!["plugins", "enable", "builtin.tar"],
+            "enable builtin.tar",
+        ),
+        (
+            vec!["plugins", "disable", "builtin.7z"],
+            "disable builtin.7z",
+        ),
     ] {
         let out = plugins_cli(root, &args);
         expect_error(&out, "E_PLUGIN_BUILTIN", ctx);
@@ -575,10 +640,19 @@ fn plugins_enable_disable_persist_and_report_stable_errors() {
 
     // --- unknown ids -----------------------------------------------------------
     for (args, ctx) in [
-        (vec!["plugins", "enable", "no-such-plugin"], "enable unknown"),
-        (vec!["plugins", "disable", "no-such-plugin"], "disable unknown"),
+        (
+            vec!["plugins", "enable", "no-such-plugin"],
+            "enable unknown",
+        ),
+        (
+            vec!["plugins", "disable", "no-such-plugin"],
+            "disable unknown",
+        ),
         (vec!["plugins", "test", "no-such-plugin"], "test unknown"),
-        (vec!["plugins", "test", "no-such-plugin", "--json"], "test unknown --json"),
+        (
+            vec!["plugins", "test", "no-such-plugin", "--json"],
+            "test unknown --json",
+        ),
     ] {
         let out = plugins_cli(root, &args);
         expect_error(&out, "E_PLUGIN_NOT_FOUND", ctx);
@@ -607,7 +681,10 @@ fn plugins_enable_disable_persist_and_report_stable_errors() {
         config_before,
         "an ABI-mismatched plugin must never be recorded as enabled"
     );
-    let value = parse_json(&plugins_cli(root, &["plugins", "list", "--json"]), "list after rejected enable");
+    let value = parse_json(
+        &plugins_cli(root, &["plugins", "list", "--json"]),
+        "list after rejected enable",
+    );
     let abi_old = find_plugin(&value, ABI_OLD_ID);
     assert_eq!(abi_old["abi_ok"], false, "{abi_old}");
     assert_eq!(abi_old["enabled"], false, "{abi_old}");
@@ -703,18 +780,40 @@ fn plugins_test_checks_builtin_routing_and_json_shape() {
     );
 
     // --- probe a real archive: correct built-in routes it -----------------------
-    let out = plugins_cli(root, &["plugins", "test", "builtin.zip", "--archive", archive.to_str().unwrap(), "--json"]);
+    let out = plugins_cli(
+        root,
+        &[
+            "plugins",
+            "test",
+            "builtin.zip",
+            "--archive",
+            archive.to_str().unwrap(),
+            "--json",
+        ],
+    );
     expect_ok(&out, "test builtin.zip --archive probe.zip");
     let report = parse_json(&out, "test builtin.zip --archive probe.zip");
-    assert_eq!(sorted_keys(&report), vec!["id", "message", "ok"], "{report}");
+    assert_eq!(
+        sorted_keys(&report),
+        vec!["id", "message", "ok"],
+        "{report}"
+    );
     assert_eq!(report["id"], "builtin.zip");
     assert_eq!(report["ok"], true);
     assert_eq!(
-        report["message"],
-        "archive detected as zip and routed to builtin.zip",
+        report["message"], "archive detected as zip and routed to builtin.zip",
         "{report}"
     );
-    let out = plugins_cli(root, &["plugins", "test", "builtin.zip", "--archive", archive.to_str().unwrap()]);
+    let out = plugins_cli(
+        root,
+        &[
+            "plugins",
+            "test",
+            "builtin.zip",
+            "--archive",
+            archive.to_str().unwrap(),
+        ],
+    );
     expect_ok(&out, "test builtin.zip --archive text");
     assert_eq!(
         out.stdout.trim(),
@@ -722,7 +821,17 @@ fn plugins_test_checks_builtin_routing_and_json_shape() {
     );
 
     // --- probe a real archive: wrong built-in reports ok:false, exit 3 ----------
-    let out = plugins_cli(root, &["plugins", "test", "builtin.tar", "--archive", archive.to_str().unwrap(), "--json"]);
+    let out = plugins_cli(
+        root,
+        &[
+            "plugins",
+            "test",
+            "builtin.tar",
+            "--archive",
+            archive.to_str().unwrap(),
+            "--json",
+        ],
+    );
     assert_eq!(
         out.status,
         Some(3),
@@ -735,17 +844,36 @@ fn plugins_test_checks_builtin_routing_and_json_shape() {
         out.describe()
     );
     let report = parse_json(&out, "test builtin.tar --archive probe.zip");
-    assert_eq!(sorted_keys(&report), vec!["id", "message", "ok"], "{report}");
+    assert_eq!(
+        sorted_keys(&report),
+        vec!["id", "message", "ok"],
+        "{report}"
+    );
     assert_eq!(report["id"], "builtin.tar");
     assert_eq!(report["ok"], false);
     assert_eq!(
-        report["message"],
-        "archive detected as zip and routed to builtin.zip, not builtin.tar",
+        report["message"], "archive detected as zip and routed to builtin.zip, not builtin.tar",
         "{report}"
     );
     for wrong in ["builtin.gz", "builtin.7z"] {
-        let out = plugins_cli(root, &["plugins", "test", wrong, "--archive", archive.to_str().unwrap(), "--json"]);
-        assert_eq!(out.status, Some(3), "[{wrong}] {}\n{}", out.describe(), out.describe());
+        let out = plugins_cli(
+            root,
+            &[
+                "plugins",
+                "test",
+                wrong,
+                "--archive",
+                archive.to_str().unwrap(),
+                "--json",
+            ],
+        );
+        assert_eq!(
+            out.status,
+            Some(3),
+            "[{wrong}] {}\n{}",
+            out.describe(),
+            out.describe()
+        );
         let report = parse_json(&out, &format!("test {wrong} --archive probe.zip"));
         assert_eq!(report["id"], wrong, "{report}");
         assert_eq!(report["ok"], false, "{report}");
@@ -755,7 +883,16 @@ fn plugins_test_checks_builtin_routing_and_json_shape() {
             "{report}"
         );
     }
-    let out = plugins_cli(root, &["plugins", "test", "builtin.tar", "--archive", archive.to_str().unwrap()]);
+    let out = plugins_cli(
+        root,
+        &[
+            "plugins",
+            "test",
+            "builtin.tar",
+            "--archive",
+            archive.to_str().unwrap(),
+        ],
+    );
     assert_eq!(out.status, Some(3), "{}", out.describe());
     assert_eq!(
         out.stdout.trim(),
@@ -846,14 +983,19 @@ fn plugins_reject_hostile_manifests_and_bad_protocol_peers() {
     // Unparsable TOML.
     let broken = plugins.join("broken-toml");
     fs::create_dir_all(&broken).expect("broken dir");
-    fs::write(broken.join("plugin.toml"), "id = \"broken-toml\"\n[capabilities\n").expect("broken toml");
+    fs::write(
+        broken.join("plugin.toml"),
+        "id = \"broken-toml\"\n[capabilities\n",
+    )
+    .expect("broken toml");
     // An empty capability set is semantically invalid.
     install_plugin(
         &plugins,
         "no-caps",
-        &EXT_MANIFEST
-            .replace(EXT_ID, "no-caps")
-            .replace("read = true, list = true, extract = true", "read = false, list = false, extract = false"),
+        &EXT_MANIFEST.replace(EXT_ID, "no-caps").replace(
+            "read = true, list = true, extract = true",
+            "read = false, list = false, extract = false",
+        ),
     );
     // A non-semver version.
     install_plugin(
@@ -882,7 +1024,13 @@ fn plugins_reject_hostile_manifests_and_bad_protocol_peers() {
     let ids = plugin_ids(&value);
     assert_eq!(
         ids,
-        vec!["builtin.zip", "builtin.tar", "builtin.gz", "builtin.7z", CRASH_ID],
+        vec![
+            "builtin.zip",
+            "builtin.tar",
+            "builtin.gz",
+            "builtin.7z",
+            CRASH_ID
+        ],
         "only the four built-ins and the valid external plugin may be listed: {value}"
     );
     for rejected in [
@@ -901,9 +1049,17 @@ fn plugins_reject_hostile_manifests_and_bad_protocol_peers() {
             "hostile/invalid plugin {rejected} must not be listed: {ids:?}"
         );
         let out = plugins_cli(root, &["plugins", "enable", rejected]);
-        expect_error(&out, "E_PLUGIN_NOT_FOUND", &format!("enable rejected plugin {rejected}"));
+        expect_error(
+            &out,
+            "E_PLUGIN_NOT_FOUND",
+            &format!("enable rejected plugin {rejected}"),
+        );
         let out = plugins_cli(root, &["plugins", "test", rejected, "--json"]);
-        expect_error(&out, "E_PLUGIN_NOT_FOUND", &format!("test rejected plugin {rejected}"));
+        expect_error(
+            &out,
+            "E_PLUGIN_NOT_FOUND",
+            &format!("test rejected plugin {rejected}"),
+        );
     }
     // The hostile manifest that named a built-in id must not have replaced the
     // built-in entry.
@@ -915,8 +1071,14 @@ fn plugins_reject_hostile_manifests_and_bad_protocol_peers() {
     // --- non-protocol peer: enable succeeds, test fails with a stable code ------
     let out = plugins_cli(root, &["plugins", "enable", CRASH_ID, "--json"]);
     expect_ok(&out, "enable crash-ext --json");
-    assert_eq!(parse_json(&out, "enable crash-ext"), json!({ "id": "crash-ext", "enabled": true }));
-    let value = parse_json(&plugins_cli(root, &["plugins", "list", "--json"]), "list after enabling crash-ext");
+    assert_eq!(
+        parse_json(&out, "enable crash-ext"),
+        json!({ "id": "crash-ext", "enabled": true })
+    );
+    let value = parse_json(
+        &plugins_cli(root, &["plugins", "list", "--json"]),
+        "list after enabling crash-ext",
+    );
     assert_eq!(find_plugin(&value, CRASH_ID)["enabled"], true);
 
     let out = plugins_cli(root, &["plugins", "test", CRASH_ID, "--json"]);
@@ -932,7 +1094,10 @@ fn plugins_reject_hostile_manifests_and_bad_protocol_peers() {
     // Disabling stops the plugin from being run at all.
     let out = plugins_cli(root, &["plugins", "disable", CRASH_ID, "--json"]);
     expect_ok(&out, "disable crash-ext --json");
-    assert_eq!(parse_json(&out, "disable crash-ext"), json!({ "id": "crash-ext", "enabled": false }));
+    assert_eq!(
+        parse_json(&out, "disable crash-ext"),
+        json!({ "id": "crash-ext", "enabled": false })
+    );
     let out = plugins_cli(root, &["plugins", "test", CRASH_ID]);
     expect_error(&out, "E_PLUGIN_DISABLED", "test crash-ext after disable");
 }
@@ -962,7 +1127,10 @@ fn plugins_report_malformed_or_unsupported_configuration_without_overwriting_it(
             (vec!["plugins", "list"], "list text"),
             (vec!["plugins", "enable", EXT_ID], "enable"),
             (vec!["plugins", "disable", EXT_ID], "disable"),
-            (vec!["plugins", "test", "builtin.zip", "--json"], "test builtin.zip"),
+            (
+                vec!["plugins", "test", "builtin.zip", "--json"],
+                "test builtin.zip",
+            ),
         ] {
             let out = plugins_cli(root, &args);
             expect_error(&out, "E_PLUGIN_CONFIG", &format!("{label}: {ctx}"));

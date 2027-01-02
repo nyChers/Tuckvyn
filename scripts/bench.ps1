@@ -16,6 +16,10 @@
     Throughput is input-MiB / median-seconds. The result is a markdown table,
     written to target/bench/bench-results.md and, with -UpdateReport, embedded
     into docs/v0.1-test-report.md between the BENCH markers.
+    A failing create/extract that reports the transient environment error
+    E_IO_PERMISSION (Windows AV/indexer lock on the output directory, see v0.1
+    report DEF-06) is retried up to 2 more times; the retry count is recorded
+    in the Notes section so a hidden flake can never pass as a clean run.
 
 .PARAMETER SizeMB
     Dataset size in MiB (default 64).
@@ -169,14 +173,31 @@ foreach ($variant in $modes) {
             $createTimes = @()
             $createFailure = $null
             $archiveBytes = 0
+            $createRetries = 0
             for ($i = 1; $i -le $Iterations; $i++) {
-                $sw = [System.Diagnostics.Stopwatch]::StartNew()
-                $out = & $cli create $dataset.Path -o $archivePath --format $format --level normal --overwrite --json 2>&1 | Out-String
-                $code = $LASTEXITCODE
-                $sw.Stop()
-                if ($code -ne 0) { $createFailure = "exit $code`: $($out.Trim())"; break }
+                $attempt = 0
+                while ($true) {
+                    $attempt++
+                    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+                    $out = & $cli create $dataset.Path -o $archivePath --format $format --level normal --overwrite --json 2>&1 | Out-String
+                    $code = $LASTEXITCODE
+                    $sw.Stop()
+                    if ($code -eq 0) { break }
+                    if ($attempt -le 2 -and $out -match 'E_IO_PERMISSION') {
+                        $createRetries++
+                        Write-Host ("   retry: {0} {1} {2} create hit transient E_IO_PERMISSION (attempt {3})" -f $variant, $format, $dataset.Name, $attempt)
+                        Start-Sleep -Milliseconds 2000
+                        continue
+                    }
+                    $createFailure = "exit $code`: $($out.Trim())"
+                    break
+                }
+                if ($createFailure) { break }
                 $createTimes += $sw.Elapsed.TotalSeconds
                 if (Test-Path -LiteralPath $archivePath) { $archiveBytes = (Get-Item -LiteralPath $archivePath).Length }
+            }
+            if ($createRetries -gt 0) {
+                $notes.Add("variant $variant format $format dataset $($dataset.Name)`: create retried $createRetries time(s) after transient E_IO_PERMISSION (environment lock, see v0.1 DEF-06)")
             }
             if ($createFailure) {
                 $rows.Add("| $variant | $format | $($dataset.Name) | $SizeMB | - | - | FAILED | - | - | - | 0 |")
@@ -190,17 +211,34 @@ foreach ($variant in $modes) {
             # --- extract ---
             $extractTimes = @()
             $extractFailure = $null
+            $extractRetries = 0
             for ($i = 1; $i -le $Iterations; $i++) {
                 $destDir = Join-Path $caseDir "extract-$i"
-                if (Test-Path -LiteralPath $destDir) { Remove-Item -Recurse -Force -LiteralPath $destDir }
-                New-Item -ItemType Directory -Force -Path $destDir | Out-Null
-                $sw = [System.Diagnostics.Stopwatch]::StartNew()
-                $out = & $cli extract $archivePath -C $destDir --json 2>&1 | Out-String
-                $code = $LASTEXITCODE
-                $sw.Stop()
-                if ($code -ne 0) { $extractFailure = "exit $code`: $($out.Trim())"; break }
+                $attempt = 0
+                while ($true) {
+                    $attempt++
+                    if (Test-Path -LiteralPath $destDir) { Remove-Item -Recurse -Force -LiteralPath $destDir -ErrorAction SilentlyContinue }
+                    New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+                    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+                    $out = & $cli extract $archivePath -C $destDir --json 2>&1 | Out-String
+                    $code = $LASTEXITCODE
+                    $sw.Stop()
+                    if ($code -eq 0) { break }
+                    if ($attempt -le 2 -and $out -match 'E_IO_PERMISSION') {
+                        $extractRetries++
+                        Write-Host ("   retry: {0} {1} {2} extract hit transient E_IO_PERMISSION (attempt {3})" -f $variant, $format, $dataset.Name, $attempt)
+                        Start-Sleep -Milliseconds 2000
+                        continue
+                    }
+                    $extractFailure = "exit $code`: $($out.Trim())"
+                    break
+                }
+                if ($extractFailure) { break }
                 $extractTimes += $sw.Elapsed.TotalSeconds
                 Remove-Item -Recurse -Force -LiteralPath $destDir -ErrorAction SilentlyContinue
+            }
+            if ($extractRetries -gt 0) {
+                $notes.Add("variant $variant format $format dataset $($dataset.Name)`: extract retried $extractRetries time(s) after transient E_IO_PERMISSION (environment lock, see v0.1 DEF-06)")
             }
             if ($extractFailure) {
                 $notes.Add("variant $variant format $format dataset $($dataset.Name)`: extract failed ($extractFailure)")

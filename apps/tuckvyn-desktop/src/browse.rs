@@ -68,7 +68,10 @@ pub fn join_dir(dir: &str, name: &str) -> String {
 
 /// Last path segment of a VFS entry path.
 pub fn entry_name(path: &str) -> &str {
-    path.trim_end_matches('/').rsplit('/').next().unwrap_or(path)
+    path.trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or(path)
 }
 
 /// Directory part of a VFS entry path (empty for top-level entries).
@@ -97,7 +100,12 @@ pub enum SortKey {
 }
 
 impl SortKey {
-    pub const ALL: [SortKey; 4] = [SortKey::Name, SortKey::Size, SortKey::Packed, SortKey::Modified];
+    pub const ALL: [SortKey; 4] = [
+        SortKey::Name,
+        SortKey::Size,
+        SortKey::Packed,
+        SortKey::Modified,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -581,10 +589,7 @@ mod tests {
 
     #[test]
     fn breadcrumbs_walk_from_root_to_nested_dir() {
-        assert_eq!(
-            breadcrumbs(""),
-            vec![("根目录".to_string(), String::new())]
-        );
+        assert_eq!(breadcrumbs(""), vec![("根目录".to_string(), String::new())]);
         assert_eq!(
             breadcrumbs("a/b"),
             vec![
@@ -707,10 +712,7 @@ mod tests {
     #[test]
     fn unix_time_formats_utc_dates() {
         assert_eq!(format_unix_time(Some(0)), "1970-01-01 00:00:00");
-        assert_eq!(
-            format_unix_time(Some(1_700_000_000)),
-            "2023-11-14 22:13:20"
-        );
+        assert_eq!(format_unix_time(Some(1_700_000_000)), "2023-11-14 22:13:20");
         assert_eq!(format_unix_time(Some(951_782_400)), "2000-02-29 00:00:00");
         assert_eq!(format_unix_time(None), "—");
         assert_eq!(format_unix_time(Some(-5)), "—");
@@ -720,10 +722,7 @@ mod tests {
     fn nav_enters_directories_and_selects_files() {
         let mut nav = BrowserNav::new();
         nav.set_entries(
-            vec![
-                entry("docs", true, None),
-                entry("a.txt", false, Some(3)),
-            ],
+            vec![entry("docs", true, None), entry("a.txt", false, Some(3))],
             SortKey::Name,
         );
         assert_eq!(nav.current_dir, "");
@@ -731,7 +730,10 @@ mod tests {
         assert_eq!(nav.parent(), None);
         assert!(!nav.go_up());
 
-        assert_eq!(nav.activate("a.txt"), Activation::SelectedFile("a.txt".into()));
+        assert_eq!(
+            nav.activate("a.txt"),
+            Activation::SelectedFile("a.txt".into())
+        );
         assert_eq!(nav.selected.as_deref(), Some("a.txt"));
         assert!(nav.selected_file().is_some());
         assert_eq!(nav.activate("missing"), Activation::Missing);

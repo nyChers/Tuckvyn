@@ -391,8 +391,7 @@ impl BrowsePage {
         let Some((session_id, preview_id, path)) = self.pending_preview.clone() else {
             return;
         };
-        if session_id != self.session_id || preview_id != loaded.preview_id || path != loaded.path
-        {
+        if session_id != self.session_id || preview_id != loaded.preview_id || path != loaded.path {
             return;
         }
         self.pending_preview = None;
@@ -414,7 +413,11 @@ impl BrowsePage {
     }
 
     fn start_extract(&mut self, whole: bool, base_dir: &Path) {
-        if self.extract.as_ref().is_some_and(|state| state.is_running()) {
+        if self
+            .extract
+            .as_ref()
+            .is_some_and(|state| state.is_running())
+        {
             self.error = Some("已有提取任务正在进行，请等待完成或取消。".to_string());
             return;
         }
@@ -451,11 +454,7 @@ impl BrowsePage {
         self.status = format!("{label} → {}", display_path(&dest));
         spawn_extract(
             session,
-            ExtractRequest {
-                paths,
-                dest,
-                whole,
-            },
+            ExtractRequest { paths, dest, whole },
             cancel,
             tx,
             self.notify(),
@@ -583,13 +582,9 @@ impl BrowsePage {
                     }
                     match (&self.archive_path, self.session.is_some()) {
                         (Some(path), true) => {
-                            ui.text(format!(
-                                "{}（{}）",
-                                self.archive_name,
-                                display_path(path)
-                            ))
-                            .text_sm()
-                            .muted();
+                            ui.text(format!("{}（{}）", self.archive_name, display_path(path)))
+                                .text_sm()
+                                .muted();
                         }
                         (Some(path), false) => {
                             ui.text(format!("{}", display_path(path))).text_sm().muted();
@@ -794,11 +789,7 @@ impl BrowsePage {
                         {
                             actions.push(Action::Extract { whole: true });
                         }
-                        if ui
-                            .button("取消提取")
-                            .disabled(!extract_running)
-                            .clicked()
-                        {
+                        if ui.button("取消提取").disabled(!extract_running).clicked() {
                             actions.push(Action::CancelExtract);
                         }
                         if let Some(dest) = dest_text.as_deref() {
@@ -854,7 +845,8 @@ impl BrowsePage {
                     PreviewState::Text { path, preview } => {
                         ui.container(Style::row().w_fill().gap(6.0).items_center())
                             .children(|ui| {
-                                ui.text(format!("预览：{}", entry_name(path))).font_semibold();
+                                ui.text(format!("预览：{}", entry_name(path)))
+                                    .font_semibold();
                                 if preview.truncated {
                                     ui.badge("已截断").warning();
                                 }
@@ -884,7 +876,8 @@ impl BrowsePage {
                         let height = (bh * scale).max(1.0);
                         ui.container(Style::row().w_fill().gap(6.0).items_center())
                             .children(|ui| {
-                                ui.text(format!("预览：{}", entry_name(path))).font_semibold();
+                                ui.text(format!("预览：{}", entry_name(path)))
+                                    .font_semibold();
                                 ui.text(format!("{} × {} 像素", bw as u32, bh as u32))
                                     .text_sm()
                                     .muted();
@@ -895,30 +888,22 @@ impl BrowsePage {
                     }
                     PreviewState::Other { path } => {
                         let name = entry_name(path).to_string();
-                        ui.container(
-                            Style::column()
-                                .w_fill()
-                                .gap(6.0)
-                                .padding(Edges::all(8.0)),
-                        )
-                        .children(|ui| {
-                            ui.text(format!("预览：{name}")).font_semibold();
-                            ui.text("该类型暂不支持内联预览，请先提取后查看。")
-                                .text_sm()
-                                .muted();
-                            if ui.button("提取该文件").small().clicked() {
-                                actions.push(Action::Extract { whole: false });
-                            }
-                        });
+                        ui.container(Style::column().w_fill().gap(6.0).padding(Edges::all(8.0)))
+                            .children(|ui| {
+                                ui.text(format!("预览：{name}")).font_semibold();
+                                ui.text("该类型暂不支持内联预览，请先提取后查看。")
+                                    .text_sm()
+                                    .muted();
+                                if ui.button("提取该文件").small().clicked() {
+                                    actions.push(Action::Extract { whole: false });
+                                }
+                            });
                     }
                     PreviewState::Error { path, message } => {
                         ui.container(Style::row().w_fill().gap(6.0).items_center())
                             .children(|ui| {
                                 ui.badge("错误").danger();
-                                ui.text(format!(
-                                    "预览 {} 失败：{message}",
-                                    entry_name(path)
-                                ));
+                                ui.text(format!("预览 {} 失败：{message}", entry_name(path)));
                             });
                     }
                 }
@@ -947,52 +932,58 @@ impl BrowsePage {
             return;
         }
         let mut actions: Vec<Action> = Vec::new();
-        let _ = ui.dialog(DLG_BROWSE_PASSWORD).title("输入密码").children(|ui| {
-            ui.text(format!(
-                "{} 已加密，请输入密码。",
-                self.password.archive_name
-            ))
-            .text_sm()
-            .muted();
-            if ui
-                .text_input(&mut self.password.input)
-                .password()
-                .revealable()
-                .w_fill()
-                .autofocus()
-                .placeholder("密码")
-                .submitted()
-            {
-                actions.push(Action::SubmitPassword);
-            }
-            if let Some(error) = self.password.error.as_deref() {
-                ui.container(Style::row().w_fill().gap(6.0).items_center())
-                    .children(|ui| {
-                        ui.badge("错误").danger();
-                        ui.text(error);
-                    });
-            }
-            if self.password.attempts > 0 {
-                ui.text(format!("已提交 {} 次密码，可重试。", self.password.attempts))
-                    .text_sm()
-                    .muted();
-            }
-            ui.container(
-                Style::row()
-                    .w_fill()
-                    .gap(8.0)
-                    .items_center()
-                    .justify_between(),
-            )
+        let _ = ui
+            .dialog(DLG_BROWSE_PASSWORD)
+            .title("输入密码")
             .children(|ui| {
-                if ui.button("取消").clicked() {
-                    actions.push(Action::CancelPassword);
-                }
-                if ui.button("确定").primary().clicked() {
+                ui.text(format!(
+                    "{} 已加密，请输入密码。",
+                    self.password.archive_name
+                ))
+                .text_sm()
+                .muted();
+                if ui
+                    .text_input(&mut self.password.input)
+                    .password()
+                    .revealable()
+                    .w_fill()
+                    .autofocus()
+                    .placeholder("密码")
+                    .submitted()
+                {
                     actions.push(Action::SubmitPassword);
                 }
+                if let Some(error) = self.password.error.as_deref() {
+                    ui.container(Style::row().w_fill().gap(6.0).items_center())
+                        .children(|ui| {
+                            ui.badge("错误").danger();
+                            ui.text(error);
+                        });
+                }
+                if self.password.attempts > 0 {
+                    ui.text(format!(
+                        "已提交 {} 次密码，可重试。",
+                        self.password.attempts
+                    ))
+                    .text_sm()
+                    .muted();
+                }
+                ui.container(
+                    Style::row()
+                        .w_fill()
+                        .gap(8.0)
+                        .items_center()
+                        .justify_between(),
+                )
+                .children(|ui| {
+                    if ui.button("取消").clicked() {
+                        actions.push(Action::CancelPassword);
+                    }
+                    if ui.button("确定").primary().clicked() {
+                        actions.push(Action::SubmitPassword);
+                    }
+                });
             });
-        });
         for action in actions {
             self.apply_action(action, base_dir);
         }
@@ -1062,7 +1053,11 @@ mod tests {
         archive
     }
 
-    fn wait_until(page: &mut BrowsePage, timeout: Duration, mut done: impl FnMut(&BrowsePage) -> bool) -> bool {
+    fn wait_until(
+        page: &mut BrowsePage,
+        timeout: Duration,
+        mut done: impl FnMut(&BrowsePage) -> bool,
+    ) -> bool {
         let start = Instant::now();
         loop {
             page.drain();
@@ -1129,7 +1124,11 @@ mod tests {
 
         // Extract all through the worker thread.
         page.start_extract(true, &base);
-        assert!(page.extract.as_ref().is_some_and(|state| state.is_running()));
+        assert!(
+            page.extract
+                .as_ref()
+                .is_some_and(|state| state.is_running())
+        );
         assert!(wait_until(&mut page, Duration::from_secs(5), |page| {
             page.extract
                 .as_ref()
@@ -1245,7 +1244,13 @@ mod tests {
         // Retry with an empty input: stays open with a hint, no new attempt.
         page.apply_action(Action::SubmitPassword, Path::new(""));
         assert_eq!(page.password.attempts, 1);
-        assert!(page.password.error.as_deref().unwrap().contains("请输入密码"));
+        assert!(
+            page.password
+                .error
+                .as_deref()
+                .unwrap()
+                .contains("请输入密码")
+        );
 
         // Cancel clears the prompt and invalidates in-flight opens.
         let session_before = page.session_id;

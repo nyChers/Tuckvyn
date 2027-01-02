@@ -54,21 +54,13 @@ pub fn source_label(source: &str) -> String {
 /// ABI compatibility text.
 #[allow(dead_code)]
 pub fn abi_label(abi_ok: bool) -> &'static str {
-    if abi_ok {
-        "兼容"
-    } else {
-        "不兼容"
-    }
+    if abi_ok { "兼容" } else { "不兼容" }
 }
 
 /// Enabled-state text (used for tooltips / detail line).
 #[allow(dead_code)]
 pub fn enabled_label(enabled: bool) -> &'static str {
-    if enabled {
-        "已启用"
-    } else {
-        "已停用"
-    }
+    if enabled { "已启用" } else { "已停用" }
 }
 
 /// Sort plugins for display: built-ins first, then by name, then by id.
@@ -133,8 +125,8 @@ pub fn spawn_plugin_toggle(id: String, enabled: bool, tx: Sender<PluginEvent>, n
     let _ = thread::Builder::new()
         .name("tuckvyn-plugins-toggle".to_string())
         .spawn(move || {
-            let result = crate::api::set_plugin_enabled(&id, enabled)
-                .map_err(|error| error_text(&error));
+            let result =
+                crate::api::set_plugin_enabled(&id, enabled).map_err(|error| error_text(&error));
             let _ = tx.send(PluginEvent::Toggled {
                 id,
                 enabled,
@@ -177,7 +169,10 @@ mod tests {
 
         assert_eq!(source_label("builtin"), "内置");
         assert_eq!(source_label("user:C:/plugins/x"), "用户：C:/plugins/x");
-        assert_eq!(source_label("bundled:C:/app/plugins"), "随附：C:/app/plugins");
+        assert_eq!(
+            source_label("bundled:C:/app/plugins"),
+            "随附：C:/app/plugins"
+        );
         assert_eq!(source_label("elsewhere"), "elsewhere");
 
         assert_eq!(abi_label(true), "兼容");

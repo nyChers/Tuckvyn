@@ -6,8 +6,8 @@
 //! Backend calls run on `std::thread` workers and report through an `mpsc`
 //! channel (see `plugins.rs`); the UI only reads state and records actions.
 
-use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver};
 
 use cpui::{Align, Edges, Style, TableColumn, Ui, Waker};
 
@@ -97,10 +97,7 @@ impl PluginsPage {
         }
         self.toggling = Some(id.clone());
         self.error = None;
-        self.status = format!(
-            "正在{}插件 {id}…",
-            if enabled { "启用" } else { "停用" }
-        );
+        self.status = format!("正在{}插件 {id}…", if enabled { "启用" } else { "停用" });
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
         plugins::spawn_plugin_toggle(id, enabled, tx, self.notify());
@@ -333,7 +330,11 @@ mod tests {
     use super::*;
     use std::time::{Duration, Instant};
 
-    fn wait_until(page: &mut PluginsPage, timeout: Duration, mut done: impl FnMut(&PluginsPage) -> bool) -> bool {
+    fn wait_until(
+        page: &mut PluginsPage,
+        timeout: Duration,
+        mut done: impl FnMut(&PluginsPage) -> bool,
+    ) -> bool {
         let start = Instant::now();
         loop {
             page.drain();
@@ -366,7 +367,11 @@ mod tests {
         // Built-ins sort ahead of external plugins.
         let first_external = list.iter().position(|plugin| plugin.source != "builtin");
         if let Some(index) = first_external {
-            assert!(list[..index].iter().all(|plugin| plugin.source == "builtin"));
+            assert!(
+                list[..index]
+                    .iter()
+                    .all(|plugin| plugin.source == "builtin")
+            );
         }
         assert!(page.error.is_none());
         assert!(page.status.starts_with("共 "));

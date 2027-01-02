@@ -29,7 +29,9 @@ pub type SharedSession = Arc<Mutex<ArchiveSession>>;
 
 fn lock(session: &SharedSession) -> MutexGuard<'_, ArchiveSession> {
     // A panicking worker must not poison the session for the whole window.
-    session.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    session
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 fn spawn(name: &str, f: impl FnOnce() + Send + 'static) {
@@ -176,9 +178,9 @@ fn load_preview(
                 Err(ArchiveError::LimitExceeded(_)) if size.is_none() => guard
                     .read_entry(path, api::MAX_READ_ENTRY_BYTES)
                     .map_err(|error| match error {
-                        ArchiveError::LimitExceeded(_) => format!(
-                            "文本文件过大（超过 {hard_cap_mb} MB），请先提取到本地后查看。"
-                        ),
+                        ArchiveError::LimitExceeded(_) => {
+                            format!("文本文件过大（超过 {hard_cap_mb} MB），请先提取到本地后查看。")
+                        }
                         other => describe_error(&other),
                     })?,
                 Err(error) => return Err(describe_error(&error)),

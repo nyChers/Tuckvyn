@@ -98,8 +98,8 @@ fn version_info_and_formats_reports_agree() {
     let (version, v) = run_cli_json(&["version", "--json"], None);
     let v = unwrap_json(&version, &v, area);
     let version_text = v["version"].as_str().expect("version string");
-    assert!(
-        version_text.starts_with("0.1"),
+    assert_eq!(
+        version_text, "0.2.0-alpha.1",
         "[{area}] unexpected version {version_text:?}"
     );
     assert_eq!(

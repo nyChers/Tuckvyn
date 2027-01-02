@@ -148,18 +148,10 @@ fn assert_cli_error(out: &Output, code: &str, ctx: &str) {
 }
 
 fn json_of(out: &Output, ctx: &str) -> serde_json::Value {
-    let text = std::str::from_utf8(&out.stdout).unwrap_or_else(|e| {
-        panic!(
-            "[{ctx}] stdout is not UTF-8 ({e}):\n{}",
-            describe(out)
-        )
-    });
-    serde_json::from_str(text.trim()).unwrap_or_else(|e| {
-        panic!(
-            "[{ctx}] stdout is not JSON ({e}):\n{}",
-            describe(out)
-        )
-    })
+    let text = std::str::from_utf8(&out.stdout)
+        .unwrap_or_else(|e| panic!("[{ctx}] stdout is not UTF-8 ({e}):\n{}", describe(out)));
+    serde_json::from_str(text.trim())
+        .unwrap_or_else(|e| panic!("[{ctx}] stdout is not JSON ({e}):\n{}", describe(out)))
 }
 
 fn ok_json(out: &Output, ctx: &str) -> serde_json::Value {
@@ -189,7 +181,10 @@ fn cli_ready(area: &str) -> bool {
     if out.status.code() != Some(0) {
         skip(
             area,
-            &format!("tuckvyn CLI not runnable from TUCKVYN_CLI_BIN: {}", describe(&out)),
+            &format!(
+                "tuckvyn CLI not runnable from TUCKVYN_CLI_BIN: {}",
+                describe(&out)
+            ),
         );
         return false;
     }
@@ -294,7 +289,10 @@ fn nested_expected() -> Vec<Expect> {
 }
 
 fn unicode_expected() -> Vec<Expect> {
-    vec![file(CAFE_PATH, CAFE_BODY), file(UNICODE_PATH, UNICODE_BODY.as_bytes())]
+    vec![
+        file(CAFE_PATH, CAFE_BODY),
+        file(UNICODE_PATH, UNICODE_BODY.as_bytes()),
+    ]
 }
 
 /// Assert the JSON listing contract for an unencrypted archive: exact entry
@@ -350,7 +348,14 @@ fn assert_listing(
         keys.sort_unstable();
         assert_eq!(
             keys,
-            ["encrypted", "is_dir", "modified", "packed_size", "path", "size"],
+            [
+                "encrypted",
+                "is_dir",
+                "modified",
+                "packed_size",
+                "path",
+                "size"
+            ],
             "[{ctx}] entry keys changed for {entry}"
         );
         assert_eq!(
@@ -390,8 +395,12 @@ fn assert_listing(
 /// order as JSON, six tab-separated columns, `no` in ENCRYPTED.
 fn assert_text_listing(out: &Output, expected: &[Expect], ctx: &str) {
     assert_success(out, ctx);
-    let stdout = std::str::from_utf8(&out.stdout)
-        .unwrap_or_else(|e| panic!("[{ctx}] text listing is not UTF-8 ({e}):\n{}", describe(out)));
+    let stdout = std::str::from_utf8(&out.stdout).unwrap_or_else(|e| {
+        panic!(
+            "[{ctx}] text listing is not UTF-8 ({e}):\n{}",
+            describe(out)
+        )
+    });
     let mut lines = stdout.lines();
     assert_eq!(
         lines.next(),
@@ -416,7 +425,10 @@ fn assert_text_listing(out: &Output, expected: &[Expect], ctx: &str) {
             cols[4], "no",
             "[{ctx}] unencrypted archive reports encrypted in text mode: {row:?}"
         );
-        assert_eq!(cols[5], exp.path, "[{ctx}] NAME column/order mismatch: {row:?}");
+        assert_eq!(
+            cols[5], exp.path,
+            "[{ctx}] NAME column/order mismatch: {row:?}"
+        );
         if let Some(size) = exp.size {
             assert_eq!(
                 cols[1],
@@ -800,12 +812,7 @@ fn assert_cli_text_success(out: &CliOutput, ctx: &str) {
 /// Root listing of the encrypted fixture (`unicode/`, `empty.txt`, `hello.txt`):
 /// directories first, then files; files are marked encrypted, the directory is
 /// not; sizes still come from the unencrypted metadata.
-fn assert_encrypted_root(
-    value: &serde_json::Value,
-    archive: &Path,
-    format_name: &str,
-    ctx: &str,
-) {
+fn assert_encrypted_root(value: &serde_json::Value, archive: &Path, format_name: &str, ctx: &str) {
     assert_eq!(
         value["format"].as_str(),
         Some(format_name),
@@ -950,24 +957,14 @@ fn encrypted_archives_require_the_right_password_for_browse_and_cat() {
 
         // browse --password-stdin
         let out = run_cli(
-            &[
-                "browse",
-                path_arg(&archive),
-                "--json",
-                "--password-stdin",
-            ],
+            &["browse", path_arg(&archive), "--json", "--password-stdin"],
             Some(&format!("{PASSWORD}\n")),
         );
         assert_no_secret_cli(&out, PASSWORD, &format!("{ctx}/browse-stdin"));
         assert_cli_text_success(&out, &format!("{ctx}/browse-stdin"));
         let value: serde_json::Value =
             serde_json::from_str(out.stdout.trim()).expect("browse --password-stdin JSON");
-        assert_encrypted_root(
-            &value,
-            &archive,
-            fmt_name,
-            &format!("{ctx}/browse-stdin"),
-        );
+        assert_encrypted_root(&value, &archive, fmt_name, &format!("{ctx}/browse-stdin"));
 
         // browse with TUCKUYN_PASSWORD
         let out = run_cli_env(
@@ -994,11 +991,23 @@ fn encrypted_archives_require_the_right_password_for_browse_and_cat() {
 
         // browse with the wrong password is an explicit E_WRONG_PASSWORD.
         let out = browse(&archive, &["--json", "--password", WRONG_PASSWORD]);
-        assert_cli_error(&out, "E_WRONG_PASSWORD", &format!("{ctx}/browse-wrong-password"));
-        assert_no_secret_raw(&out, WRONG_PASSWORD, &format!("{ctx}/browse-wrong-password"));
+        assert_cli_error(
+            &out,
+            "E_WRONG_PASSWORD",
+            &format!("{ctx}/browse-wrong-password"),
+        );
+        assert_no_secret_raw(
+            &out,
+            WRONG_PASSWORD,
+            &format!("{ctx}/browse-wrong-password"),
+        );
         assert_no_secret_raw(&out, PASSWORD, &format!("{ctx}/browse-wrong-password"));
         let out = browse(&archive, &["--password", WRONG_PASSWORD]);
-        assert_cli_error(&out, "E_WRONG_PASSWORD", &format!("{ctx}/browse-text-wrong-password"));
+        assert_cli_error(
+            &out,
+            "E_WRONG_PASSWORD",
+            &format!("{ctx}/browse-text-wrong-password"),
+        );
 
         let work = td.path().join(format!("work-{fmt_name}"));
         fs::create_dir_all(&work).expect("create work dir");
@@ -1015,7 +1024,11 @@ fn encrypted_archives_require_the_right_password_for_browse_and_cat() {
             ],
             None,
         );
-        assert_cli_error(&out, "E_PASSWORD_REQUIRED", &format!("{ctx}/cat-no-password"));
+        assert_cli_error(
+            &out,
+            "E_PASSWORD_REQUIRED",
+            &format!("{ctx}/cat-no-password"),
+        );
         assert!(
             !nopw.exists(),
             "[{ctx}] encrypted cat without a password created the output file"
@@ -1242,7 +1255,11 @@ fn missing_and_corrupt_archives_fail_with_stable_codes() {
         "[{area}] cat of a corrupt archive created the output file"
     );
     let out = run_raw(&["cat", path_arg(&garbage), "hello.txt", "-o", "-"], None);
-    assert_cli_error(&out, "E_CORRUPT_ARCHIVE", &format!("{area}/garbage-cat-stdout"));
+    assert_cli_error(
+        &out,
+        "E_CORRUPT_ARCHIVE",
+        &format!("{area}/garbage-cat-stdout"),
+    );
 
     // Truncated real archives of every format: browse (json + text) and cat all
     // report E_CORRUPT_ARCHIVE and write nothing.
@@ -1263,7 +1280,11 @@ fn missing_and_corrupt_archives_fail_with_stable_codes() {
         fs::write(&cut, &bytes[..bytes.len() / 2]).expect("write truncated archive");
 
         let out = browse(&cut, &["--json"]);
-        assert_cli_error(&out, "E_CORRUPT_ARCHIVE", &format!("{ctx}/truncated-browse"));
+        assert_cli_error(
+            &out,
+            "E_CORRUPT_ARCHIVE",
+            &format!("{ctx}/truncated-browse"),
+        );
         let out = browse(&cut, &[]);
         assert_cli_error(
             &out,
@@ -1272,13 +1293,7 @@ fn missing_and_corrupt_archives_fail_with_stable_codes() {
         );
         let cut_out = work.join(format!("truncated-{fmt_name}.out"));
         let out = run_raw(
-            &[
-                "cat",
-                path_arg(&cut),
-                "hello.txt",
-                "-o",
-                path_arg(&cut_out),
-            ],
+            &["cat", path_arg(&cut), "hello.txt", "-o", path_arg(&cut_out)],
             None,
         );
         assert_cli_error(&out, "E_CORRUPT_ARCHIVE", &format!("{ctx}/truncated-cat"));
@@ -1511,7 +1526,13 @@ fn hostile_entry_names_are_confined_by_browse_cat_and_extract() {
     // --- extract: strict rejection, zero writes, explicit code in warnings --
     let dest = td.path().join("extract");
     let out = run_raw(
-        &["extract", path_arg(&archive), "-C", path_arg(&dest), "--json"],
+        &[
+            "extract",
+            path_arg(&archive),
+            "-C",
+            path_arg(&dest),
+            "--json",
+        ],
         None,
     );
     assert_eq!(
@@ -1575,10 +1596,7 @@ fn hostile_entry_names_are_confined_by_browse_cat_and_extract() {
         );
     }
     assert_eq!(
-        collect_files(td.path())
-            .keys()
-            .cloned()
-            .collect::<Vec<_>>(),
+        collect_files(td.path()).keys().cloned().collect::<Vec<_>>(),
         vec![
             "cwd/evil.txt".to_string(),
             "explicit_out/deep/chosen.bin".to_string(),

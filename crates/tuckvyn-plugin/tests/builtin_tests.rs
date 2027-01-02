@@ -27,6 +27,7 @@ const GZIP: &[u8] = &[0x1f, 0x8b, 0x08, 0x00, 0, 0, 0, 0, 0, 0];
 const BZIP2: &[u8] = b"BZh91AY&SY";
 const XZ: &[u8] = &[0xfd, b'7', b'z', b'X', b'Z', 0x00];
 const ZSTD: &[u8] = &[0x28, 0xb5, 0x2f, 0xfd];
+const LZ4: &[u8] = &[0x04, 0x22, 0x4d, 0x18];
 const SEVENZ: &[u8] = &[0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c];
 const ZIP: &[u8] = b"PK\x03\x04";
 
@@ -70,13 +71,19 @@ fn builtin_registry_exposes_the_existing_archive_formats() {
     let gz = builtin_plugin("builtin.gz").unwrap();
     assert_eq!(
         gz.formats,
-        [FormatId::Gz, FormatId::Bz2, FormatId::Xz, FormatId::Zstd]
+        [
+            FormatId::Gz,
+            FormatId::Bz2,
+            FormatId::Xz,
+            FormatId::Zstd,
+            FormatId::Lz4
+        ]
     );
 }
 
 #[test]
 fn every_supported_format_routes_to_exactly_one_builtin_plugin() {
-    let routes: [(FormatId, Option<&str>); 12] = [
+    let routes: [(FormatId, Option<&str>); 13] = [
         (FormatId::Zip, Some("builtin.zip")),
         (FormatId::Tar, Some("builtin.tar")),
         (FormatId::TarGz, Some("builtin.tar")),
@@ -87,6 +94,7 @@ fn every_supported_format_routes_to_exactly_one_builtin_plugin() {
         (FormatId::Bz2, Some("builtin.gz")),
         (FormatId::Xz, Some("builtin.gz")),
         (FormatId::Zstd, Some("builtin.gz")),
+        (FormatId::Lz4, Some("builtin.gz")),
         (FormatId::SevenZ, Some("builtin.7z")),
         (FormatId::Rar, None),
     ];
@@ -141,7 +149,7 @@ fn probe_builtin_detects_formats_by_magic_and_name() {
     let mut zip = ZIP.to_vec();
     zip.extend_from_slice(&[0u8; 32]);
 
-    let cases: [(&str, &[u8], FormatId, &str); 12] = [
+    let cases: [(&str, &[u8], FormatId, &str); 13] = [
         ("sample.zip", &zip, FormatId::Zip, "builtin.zip"),
         ("sample.7z", SEVENZ, FormatId::SevenZ, "builtin.7z"),
         ("sample.tar", &tar_header(), FormatId::Tar, "builtin.tar"),
@@ -154,6 +162,7 @@ fn probe_builtin_detects_formats_by_magic_and_name() {
         ("sample.tar.xz", XZ, FormatId::TarXz, "builtin.tar"),
         ("sample.zst", ZSTD, FormatId::Zstd, "builtin.gz"),
         ("sample.tar.zst", ZSTD, FormatId::TarZst, "builtin.tar"),
+        ("sample.lz4", LZ4, FormatId::Lz4, "builtin.gz"),
     ];
     for (name, bytes, format, plugin_id) in cases {
         let path = write(temp.path(), name, bytes);

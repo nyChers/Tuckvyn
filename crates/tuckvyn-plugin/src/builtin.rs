@@ -50,8 +50,14 @@ pub const BUILTIN_PLUGINS: &[BuiltinPlugin] = &[
     BuiltinPlugin {
         id: "builtin.gz",
         name: "GZ",
-        description: "Single-stream compression (gz, bz2, xz, zst) support (built in)",
-        formats: &[FormatId::Gz, FormatId::Bz2, FormatId::Xz, FormatId::Zstd],
+        description: "Single-stream compression (gz, bz2, xz, zst, lz4) support (built in)",
+        formats: &[
+            FormatId::Gz,
+            FormatId::Bz2,
+            FormatId::Xz,
+            FormatId::Zstd,
+            FormatId::Lz4,
+        ],
     },
     BuiltinPlugin {
         id: "builtin.7z",

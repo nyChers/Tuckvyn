@@ -9,7 +9,7 @@
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 
-use cpui::{Align, Edges, Style, TableColumn, Ui, Waker};
+use cpui::{Align, IconName, Style, TableColumn, Ui, Waker};
 
 use crate::api::PluginInfo;
 use crate::plugins::{self, PluginEvent};
@@ -190,75 +190,83 @@ impl PluginsPage {
         }
         let mut actions: Vec<Action> = Vec::new();
         let busy = self.loading || self.toggling.is_some();
-        ui.scroll().w_fill().h_fill().children(|ui| {
+        let theme = ui.theme();
+        ui.container(Style::column().w_fill().h_fill().gap(10.0))
+            .children(|ui| {
+                // Toolbar row: context hint on the left, refresh on the right.
             ui.container(Style::row().w_fill().gap(8.0).items_center())
                 .children(|ui| {
-                    ui.text("插件").font_semibold();
-                    ui.text(format!(
-                        "{} 个",
-                        self.plugins.as_ref().map(|list| list.len()).unwrap_or(0)
-                    ))
-                    .text_sm()
-                    .muted();
+                    ui.icon(IconName::Info)
+                        .size(14.0)
+                        .text_color(theme.muted_foreground);
+                    ui.text("外部插件是独立进程：启用、停用、崩溃或退出都不会影响主程序；内置插件随主程序运行。")
+                        .text_sm()
+                        .muted();
                     ui.spacer();
                     if self.loading {
                         ui.spinner();
                     }
                     if ui
                         .button("刷新")
-                        .disabled(self.loading || self.toggling.is_some())
+                        .outline()
+                        .disabled(busy)
                         .clicked()
                     {
                         actions.push(Action::Refresh);
                     }
                 });
 
-            ui.container(
-                Style::column()
-                    .w_fill()
-                    .gap(4.0)
-                    .padding(Edges::all(8.0)),
-            )
-            .children(|ui| {
-                ui.text("外部插件是独立进程：启用、停用、崩溃或退出都不会影响主程序；内置插件随主程序运行。")
-                    .text_sm()
-                    .muted();
-            });
             if let Some(error) = self.error.clone() {
                 ui.container(
                     Style::row()
                         .w_fill()
-                        .gap(6.0)
+                        .gap(8.0)
                         .items_center()
-                        .padding(Edges::all(6.0)),
+                        .px(12.0)
+                        .py(8.0)
+                        .bg(theme.surface)
+                        .border(1, theme.border)
+                        .rounded(theme.radius),
                 )
                 .children(|ui| {
-                    ui.badge("错误").danger();
-                    ui.text(error);
+                    ui.icon(IconName::Warning)
+                        .size(16.0)
+                        .text_color(theme.danger);
+                    ui.text(error).text_sm();
                     ui.spacer();
-                    if ui.button("关闭").small().clicked() {
+                    if ui.button("关闭").small().ghost().clicked() {
                         actions.push(Action::DismissError);
                     }
                 });
             }
 
             if self.loading && self.plugins.is_none() {
-                ui.container(Style::row().w_fill().gap(8.0).items_center())
+                ui.container(
+                    Style::column()
+                        .w_fill()
+                        .h_fill()
+                        .gap(8.0)
+                        .items_center()
+                        .justify_center(),
+                )
                     .children(|ui| {
                         ui.spinner();
-                        ui.text("正在加载插件列表…").text_sm();
+                        ui.text("正在加载插件列表…").text_sm().muted();
                     });
             } else if let Some(list) = self.plugins.as_ref() {
                 if list.is_empty() {
                     ui.container(
                         Style::column()
                             .w_fill()
+                            .h_fill()
                             .gap(8.0)
                             .items_center()
-                            .padding(Edges::all(24.0)),
+                            .justify_center(),
                     )
                     .children(|ui| {
-                        ui.empty("没有插件").description("未发现内置或外部插件。");
+                        ui.empty("没有插件")
+                            .icon(IconName::Plug)
+                            .description("未发现内置或外部插件。");
                     });
                 } else {
                     let columns = [
@@ -271,8 +279,8 @@ impl PluginsPage {
                         TableColumn::new("启用").w(96).align(Align::Center),
                     ];
                     ui.table(&columns, list.len())
-                        .h(360.0)
-                        .row_height(34.0)
+                        .h_fill()
+                        .row_height(36.0)
                         .show(|row, index| {
                             let Some(plugin) = list.get(index) else {
                                 return;
@@ -318,7 +326,7 @@ impl PluginsPage {
             }
 
             ui.text(&self.status).text_sm().muted();
-        });
+            });
         for action in actions {
             self.apply_action(action);
         }

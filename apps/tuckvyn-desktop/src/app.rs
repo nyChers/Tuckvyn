@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use cpui::{
-    Align, App, AppControl, Edges, FileDialog, FileDialogOutcome, Style, TableColumn, Ui, Waker,
-    Window,
+    Align, App, AppControl, Edges, FileDialog, FileDialogOutcome, IconName, Style, TableColumn, Ui,
+    Waker, Window,
 };
 use tuckvyn_app::{
     ArchiveService, CancelToken, ConflictPolicy, CreateRequest, ExtractEntries, ExtractRequest,
@@ -159,6 +159,22 @@ impl Page {
             Page::Manager => "压缩管理",
             Page::Browse => "归档浏览",
             Page::Plugins => "插件",
+        }
+    }
+
+    fn subtitle(self) -> &'static str {
+        match self {
+            Page::Manager => "打开、解压、新建和测试压缩包",
+            Page::Browse => "像文件夹一样浏览归档内容，支持预览与提取",
+            Page::Plugins => "查看内置与外部插件的状态与能力",
+        }
+    }
+
+    fn icon(self) -> IconName {
+        match self {
+            Page::Manager => IconName::Archive,
+            Page::Browse => IconName::FolderOpen,
+            Page::Plugins => IconName::Plug,
         }
     }
 }
@@ -1013,6 +1029,100 @@ impl DesktopApp {
     }
 }
 
+impl DesktopApp {
+    /// Fixed navigation rail shown beside every page: brand, page navigation,
+    /// and appearance preferences anchored at the foot of the rail.
+    fn ui_sidebar(&mut self, ui: &mut Ui<'_>, effects: &mut Vec<Effect>) {
+        let theme = ui.theme();
+        ui.container(
+            Style::column()
+                .w(232.0)
+                .h_fill()
+                .gap(4.0)
+                .p(16.0)
+                .bg(theme.muted),
+        )
+        .children(|ui| {
+            ui.container(Style::row().w_fill().gap(10.0).items_center().pb(10.0))
+                .children(|ui| {
+                    ui.icon(IconName::FileArchive)
+                        .size(24.0)
+                        .text_color(theme.accent);
+                    ui.container(Style::column().gap(2.0).min_w(0.0))
+                        .children(|ui| {
+                            ui.heading("Tuckvyn");
+                            ui.text("压缩管理器").text_sm().muted();
+                        });
+                });
+            ui.sidebar_label("工作区");
+            for page in Page::ALL {
+                ui.sidebar_item(&mut self.page, page, page.label())
+                    .icon(page.icon());
+            }
+            ui.spacer();
+            ui.sidebar_label("外观");
+            let theme_options = [
+                (ThemeMode::System, "跟随系统"),
+                (ThemeMode::Light, "浅色"),
+                (ThemeMode::Dark, "深色"),
+            ];
+            if ui.select(&mut self.prefs.theme, &theme_options).changed() {
+                ui.set_appearance(self.prefs.theme.to_appearance());
+                effects.push(Effect::PrefsChanged);
+            }
+            ui.text(format!("Tuckvyn {}", self.about.version))
+                .text_sm()
+                .muted();
+        });
+    }
+
+    /// Page title with its subtitle on the left and page-level actions on the
+    /// right. The manager toolbar lives here so its position never shifts
+    /// between pages; pages without actions keep the same header height.
+    fn ui_page_header(&mut self, ui: &mut Ui<'_>, effects: &mut Vec<Effect>, busy: bool) {
+        ui.container(
+            Style::row()
+                .w_fill()
+                .gap(8.0)
+                .items_center()
+                .px(20.0)
+                .py(14.0),
+        )
+        .children(|ui| {
+            ui.container(Style::column().gap(2.0)).children(|ui| {
+                ui.title(self.page.label());
+                ui.text(self.page.subtitle()).text_sm().muted();
+            });
+            ui.spacer();
+            if self.page == Page::Manager {
+                if ui.button("打开…").primary().disabled(busy).clicked() {
+                    effects.push(Effect::OpenArchiveDialog);
+                }
+                if ui
+                    .button("解压…")
+                    .disabled(busy || self.archive.is_none())
+                    .clicked()
+                {
+                    effects.push(Effect::OpenExtractDialog);
+                }
+                if ui.button("新建…").disabled(busy).clicked() {
+                    effects.push(Effect::OpenCreateDialog);
+                }
+                if ui
+                    .button("测试")
+                    .disabled(busy || self.archive.is_none())
+                    .clicked()
+                {
+                    effects.push(Effect::OpenTestDialog);
+                }
+                if ui.button("关于").clicked() {
+                    effects.push(Effect::OpenAboutDialog);
+                }
+            }
+        });
+    }
+}
+
 impl App for DesktopApp {
     fn update(&mut self, app: &mut AppControl<'_>) {
         // Runs when a Waker wakes the app (the worker calls it after every
@@ -1049,85 +1159,61 @@ impl App for DesktopApp {
             .map(|(format, _)| *format)
             .collect();
 
-        // ---------- main column ----------
-        ui.container(
-            Style::column()
-                .w_fill()
-                .h_fill()
-                .gap(10.0)
-                .padding(Edges::all(16.0)),
-        )
-        .children(|ui| {
-            // Title row with theme select.
-            ui.container(Style::row().w_fill().gap(8.0).items_center())
-                .children(|ui| {
-                    ui.heading(PRODUCT_NAME);
-                    ui.spacer();
-                    let theme_options = [
-                        (ThemeMode::System, "主题：跟随系统"),
-                        (ThemeMode::Light, "主题：浅色"),
-                        (ThemeMode::Dark, "主题：深色"),
-                    ];
-                    if ui.select(&mut self.prefs.theme, &theme_options).changed() {
-                        ui.set_appearance(self.prefs.theme.to_appearance());
-                        effects.push(Effect::PrefsChanged);
-                    }
-                });
-
-            // Page tabs.
-            ui.container(Style::row().w_fill().gap(8.0).items_center())
-                .children(|ui| {
-                    for page in Page::ALL {
-                        let active = self.page == page;
-                        let button = ui.button(page.label());
-                        let button = if active { button.primary() } else { button };
-                        if button.clicked() && !active {
-                            self.page = page;
-                        }
-                    }
-                });
-
-            if self.page == Page::Browse {
-                self.browse_page.ui(ui, &self.prefs.extract_dir());
-            } else if self.page == Page::Plugins {
-                self.plugins_page.ui(ui);
-            } else {
-                // ---------- manager page ----------
-                // Toolbar.
-                ui.container(Style::row().w_fill().gap(8.0).items_center())
+        let theme = ui.theme();
+        // ---------- app shell: navigation rail + page column ----------
+        ui.container(Style::row().w_fill().h_fill().bg(theme.background))
+            .children(|ui| {
+                self.ui_sidebar(ui, &mut effects);
+                ui.container(Style::column().w_fill().h_fill())
                     .children(|ui| {
-                        if ui.button("打开…").primary().disabled(busy).clicked() {
-                            effects.push(Effect::OpenArchiveDialog);
-                        }
-                        if ui
-                            .button("解压…")
-                            .disabled(busy || self.archive.is_none())
-                            .clicked()
-                        {
-                            effects.push(Effect::OpenExtractDialog);
-                        }
-                        if ui.button("新建…").disabled(busy).clicked() {
-                            effects.push(Effect::OpenCreateDialog);
-                        }
-                        if ui
-                            .button("测试")
-                            .disabled(busy || self.archive.is_none())
-                            .clicked()
-                        {
-                            effects.push(Effect::OpenTestDialog);
-                        }
-                        if ui.button("关于").clicked() {
-                            effects.push(Effect::OpenAboutDialog);
-                        }
-                    });
-
+                        self.ui_page_header(ui, &mut effects, busy);
+                        ui.separator();
+                        ui.container(
+                            Style::column()
+                                .w_fill()
+                                .h_fill()
+                                .gap(10.0)
+                                .padding(Edges::all(20.0)),
+                        )
+                        .children(|ui| {
+                            if self.page == Page::Browse {
+                                self.browse_page.ui(ui, &self.prefs.extract_dir());
+                            } else if self.page == Page::Plugins {
+                                self.plugins_page.ui(ui);
+                            } else {
+                                // ---------- manager page ----------
                 // Archive summary or hint.
+                let t = ui.theme();
                 match self.archive.as_ref() {
                     Some(view) => {
-                        ui.text(format!("{} — {}", view.file_name, display_path(&view.path)))
-                            .text_sm()
-                            .muted();
-                        ui.text(view.summary()).text_sm().muted();
+                        ui.container(
+                            Style::row()
+                                .w_fill()
+                                .gap(10.0)
+                                .items_center()
+                                .px(14.0)
+                                .py(10.0)
+                                .bg(t.surface)
+                                .border(1, t.border)
+                                .rounded(t.radius),
+                        )
+                        .children(|ui| {
+                            ui.icon(IconName::FileArchive)
+                                .size(18.0)
+                                .text_color(t.accent);
+                            ui.container(Style::column().gap(2.0).min_w(0.0))
+                                .children(|ui| {
+                                    ui.text(&view.file_name).font_semibold().truncate();
+                                    ui.text(format!(
+                                        "{} · {}",
+                                        display_path(&view.path),
+                                        view.summary()
+                                    ))
+                                    .text_sm()
+                                    .muted()
+                                    .truncate();
+                                });
+                        });
                     }
                     None => {
                         ui.text("拖入压缩包即可打开；拖入其他文件或文件夹可新建压缩包。")
@@ -1194,6 +1280,7 @@ impl App for DesktopApp {
                             )
                             .children(|ui| {
                                 ui.empty("尚未打开压缩包")
+                                    .icon(IconName::FileArchive)
                                     .description("点击“打开…”选择压缩包，或把压缩包拖入窗口。")
                                     .children(|ui| {
                                         if ui
@@ -1243,14 +1330,29 @@ impl App for DesktopApp {
 
                 // Last result text.
                 if !self.last_result.is_empty() {
-                    ui.text("最近结果").text_sm().font_semibold();
-                    ui.text(&self.last_result).text_sm();
+                    let t = ui.theme();
+                    ui.container(
+                        Style::column()
+                            .w_fill()
+                            .gap(2.0)
+                            .px(12.0)
+                            .py(8.0)
+                            .bg(t.surface)
+                            .border(1, t.border)
+                            .rounded(t.radius),
+                    )
+                    .children(|ui| {
+                        ui.text("最近结果").text_sm().muted();
+                        ui.text(&self.last_result).text_sm();
+                    });
                 }
 
                 // Status line.
                 ui.text(&self.status).text_sm().muted();
-            }
-        });
+                            }
+                        });
+                    });
+            });
 
         // Page-specific dialogs (browse password prompt).
         self.browse_page.dialogs(ui, &self.prefs.extract_dir());
@@ -1321,21 +1423,15 @@ impl App for DesktopApp {
                         ui.text(error);
                     });
             }
-            ui.container(
-                Style::row()
-                    .w_fill()
-                    .gap(8.0)
-                    .items_center()
-                    .justify_between(),
-            )
-            .children(|ui| {
-                if ui.button("取消").clicked() {
-                    effects.push(Effect::CloseDialog(DLG_EXTRACT));
-                }
-                if ui.button("开始解压").primary().disabled(busy).clicked() {
-                    effects.push(Effect::StartExtract);
-                }
-            });
+            ui.container(Style::row().w_fill().gap(8.0).items_center().justify_end())
+                .children(|ui| {
+                    if ui.button("取消").clicked() {
+                        effects.push(Effect::CloseDialog(DLG_EXTRACT));
+                    }
+                    if ui.button("开始解压").primary().disabled(busy).clicked() {
+                        effects.push(Effect::StartExtract);
+                    }
+                });
         });
 
         let _ = ui.dialog(DLG_CREATE).title("新建压缩包").children(|ui| {
@@ -1424,21 +1520,15 @@ impl App for DesktopApp {
                         ui.text(error);
                     });
             }
-            ui.container(
-                Style::row()
-                    .w_fill()
-                    .gap(8.0)
-                    .items_center()
-                    .justify_between(),
-            )
-            .children(|ui| {
-                if ui.button("取消").clicked() {
-                    effects.push(Effect::CloseDialog(DLG_CREATE));
-                }
-                if ui.button("创建").primary().disabled(busy).clicked() {
-                    effects.push(Effect::StartCreate);
-                }
-            });
+            ui.container(Style::row().w_fill().gap(8.0).items_center().justify_end())
+                .children(|ui| {
+                    if ui.button("取消").clicked() {
+                        effects.push(Effect::CloseDialog(DLG_CREATE));
+                    }
+                    if ui.button("创建").primary().disabled(busy).clicked() {
+                        effects.push(Effect::StartCreate);
+                    }
+                });
         });
 
         let _ = ui.dialog(DLG_TEST).title("测试压缩包").children(|ui| {
@@ -1469,21 +1559,15 @@ impl App for DesktopApp {
                         ui.text(error);
                     });
             }
-            ui.container(
-                Style::row()
-                    .w_fill()
-                    .gap(8.0)
-                    .items_center()
-                    .justify_between(),
-            )
-            .children(|ui| {
-                if ui.button("取消").clicked() {
-                    effects.push(Effect::CloseDialog(DLG_TEST));
-                }
-                if ui.button("开始测试").primary().disabled(busy).clicked() {
-                    effects.push(Effect::StartTest);
-                }
-            });
+            ui.container(Style::row().w_fill().gap(8.0).items_center().justify_end())
+                .children(|ui| {
+                    if ui.button("取消").clicked() {
+                        effects.push(Effect::CloseDialog(DLG_TEST));
+                    }
+                    if ui.button("开始测试").primary().disabled(busy).clicked() {
+                        effects.push(Effect::StartTest);
+                    }
+                });
         });
 
         // Password prompt for encrypted archives.
@@ -1515,21 +1599,15 @@ impl App for DesktopApp {
                             });
                     }
                 }
-                ui.container(
-                    Style::row()
-                        .w_fill()
-                        .gap(8.0)
-                        .items_center()
-                        .justify_between(),
-                )
-                .children(|ui| {
-                    if ui.button("取消").clicked() {
-                        effects.push(Effect::CancelPendingPassword);
-                    }
-                    if ui.button("确定").primary().clicked() {
-                        effects.push(Effect::SubmitPendingPassword);
-                    }
-                });
+                ui.container(Style::row().w_fill().gap(8.0).items_center().justify_end())
+                    .children(|ui| {
+                        if ui.button("取消").clicked() {
+                            effects.push(Effect::CancelPendingPassword);
+                        }
+                        if ui.button("确定").primary().clicked() {
+                            effects.push(Effect::SubmitPendingPassword);
+                        }
+                    });
             });
             if ui.dialog_dismissed(DLG_PASSWORD) {
                 self.pending_password = None;
@@ -1561,7 +1639,7 @@ impl App for DesktopApp {
             for line in &about.formats {
                 ui.text(line).text_sm();
             }
-            ui.container(Style::row().w_fill().gap(8.0).justify_between())
+            ui.container(Style::row().w_fill().gap(8.0).justify_end())
                 .children(|ui| {
                     if ui.button("关闭").primary().clicked() {
                         effects.push(Effect::CloseDialog(DLG_ABOUT));
@@ -2474,6 +2552,23 @@ mod tests {
             cpui::Offscreen::new(1280.0, 800.0, 1.0).expect("offscreen target with system fonts");
 
         let mut app = DesktopApp::new();
+        let out_dir = &out_dir;
+        app.page = Page::Manager;
+
+        // 0a. Manager page without an archive (first-run state).
+        pump_until(&mut ctx, &mut target, &mut app, |_| true);
+        let manager_empty_png = out_dir.join("manager-empty.png");
+        snapshot_to_png(&manager_empty_png, target.snapshot());
+
+        // 0b. Manager page with an opened archive.
+        let entries = service
+            .list_archive(&archive, None)
+            .expect("list smoke archive");
+        app.archive = Some(ArchiveView::from_entries(archive.clone(), &entries));
+        pump_until(&mut ctx, &mut target, &mut app, |app| app.archive.is_some());
+        let manager_open_png = out_dir.join("manager-open.png");
+        snapshot_to_png(&manager_open_png, target.snapshot());
+
         app.page = Page::Browse;
 
         // 1. Browse page: open the archive and wait for the root listing.
@@ -2510,9 +2605,32 @@ mod tests {
         let plugins_png = out_dir.join("plugins.png");
         snapshot_to_png(&plugins_png, target.snapshot());
 
-        // 4. Sanity-check the written PNGs: signature, non-trivial size, and
+        // 4. Light appearance of the manager page.
+        app.page = Page::Manager;
+        let mut light_ctx = cpui::Context::new(crate::view::themes().0);
+        pump_until(&mut light_ctx, &mut target, &mut app, |_| true);
+        let manager_light_png = out_dir.join("manager-open-light.png");
+        snapshot_to_png(&manager_light_png, target.snapshot());
+
+        // 5. Create dialog over the manager page.
+        app.page = Page::Manager;
+        app.create_sources.push(archive.clone());
+        app.pending_ui.push(UiRequest::OpenDialog(DLG_CREATE));
+        pump_until(&mut ctx, &mut target, &mut app, |_| true);
+        let dialog_png = out_dir.join("dialog-create.png");
+        snapshot_to_png(&dialog_png, target.snapshot());
+
+        // 6. Sanity-check the written PNGs: signature, non-trivial size, and
         //    more than one distinct colour (a blank frame would fail).
-        for png in [&root_png, &preview_png, &plugins_png] {
+        for png in [
+            &manager_empty_png,
+            &manager_open_png,
+            &root_png,
+            &preview_png,
+            &plugins_png,
+            &manager_light_png,
+            &dialog_png,
+        ] {
             let bytes = std::fs::read(png).expect("read smoke screenshot");
             assert_eq!(
                 &bytes[..8],
@@ -2532,10 +2650,14 @@ mod tests {
             distinct.len()
         );
         println!(
-            "smoke screenshots: {} | {} | {}",
+            "smoke screenshots: {} | {} | {} | {} | {} | {} | {}",
+            manager_empty_png.display(),
+            manager_open_png.display(),
             root_png.display(),
             preview_png.display(),
-            plugins_png.display()
+            plugins_png.display(),
+            manager_light_png.display(),
+            dialog_png.display()
         );
 
         let _ = std::fs::remove_dir_all(&dir);

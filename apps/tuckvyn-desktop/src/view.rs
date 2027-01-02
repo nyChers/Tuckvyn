@@ -7,7 +7,7 @@
 //! the persisted preferences so `main.rs` (startup) and `app.rs` (live switch)
 //! agree on one definition.
 
-use cpui::{Appearance, FontSet, FontSpec, Locale, TextScale, Theme};
+use cpui::{Appearance, BaseColor, Color, FontSet, FontSpec, Locale, TextScale, Theme};
 
 use crate::prefs::{LocaleChoice, Prefs, ThemeMode};
 
@@ -21,6 +21,16 @@ pub const MONO_FONT: &str = "Consolas";
 pub const CJK_UI_FONTS: [&str; 3] = ["Microsoft YaHei UI", "Microsoft YaHei", "SimSun"];
 /// Simplified-Chinese fallback chain for monospaced text.
 pub const CJK_MONO_FONTS: [&str; 2] = ["NSimSun", "SimSun"];
+
+/// Brand accent (Tailwind blue-600). CPUI derives hover/active/ring/selection
+/// states and a readable foreground from this single accent color.
+pub const ACCENT: u32 = 0x2563eb;
+/// Base neutral family. Slate gives a cooler, lower-chroma gray than the
+/// default Zinc and pairs with blue accents.
+pub const BASE_COLOR: BaseColor = BaseColor::Slate;
+/// Corner radius for controls (logical pixels). CPUI scales the small/large
+/// radii from this anchor so nested surfaces stay proportional.
+pub const CONTROL_RADIUS: f32 = 8.0;
 
 /// CPUI appearance for a persisted theme mode. `System` lets CPUI follow the
 /// OS light/dark setting (including live `system_appearance_changed` events);
@@ -83,10 +93,16 @@ pub fn font_set(prefs: &Prefs) -> FontSet {
 }
 
 /// The light/dark theme pair. CPUI's built-in themes guarantee readable text
-/// contrast (it derives readable foregrounds when a custom base color is set),
-/// so the desktop app uses them as-is instead of hard-coding its own colors.
+/// contrast (it derives readable foregrounds when a custom base color is set);
+/// the desktop app only tunes the neutral family, brand accent and corner
+/// radius on top of them instead of hard-coding its own colors.
 pub fn themes() -> (Theme, Theme) {
-    (Theme::light(), Theme::dark())
+    let tune = |base: Theme| {
+        base.with_base_color(BASE_COLOR)
+            .with_accent(Color::hex(ACCENT))
+            .with_radius(CONTROL_RADIUS)
+    };
+    (tune(Theme::light()), tune(Theme::dark()))
 }
 
 /// Relative luminance of an sRGB color (WCAG 2.x), used by the contrast tests.
@@ -226,6 +242,21 @@ mod tests {
         }
         // Dark theme really is darker than the light theme.
         assert!(relative_luminance(dark.background) < relative_luminance(light.background));
+    }
+
+    #[test]
+    fn brand_tokens_are_applied_to_both_themes() {
+        let (light, dark) = themes();
+        for (name, theme) in [("light", light), ("dark", dark)] {
+            assert_eq!(theme.accent, Color::hex(ACCENT), "{name} accent");
+            assert!(
+                (theme.radius - CONTROL_RADIUS).abs() < f32::EPSILON,
+                "{name} radius"
+            );
+        }
+        // Slate neutrals are recognizably bluer than the default Zinc family.
+        let (default_light, _) = (Theme::light(), Theme::dark());
+        assert_ne!(light.muted, default_light.muted);
     }
 
     #[test]

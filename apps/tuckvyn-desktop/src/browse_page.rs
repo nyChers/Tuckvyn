@@ -14,7 +14,8 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 
 use cpui::{
-    Align, DragEnd, DragOut, Edges, FileDialog, FileDialogOutcome, Style, TableColumn, Ui, Waker,
+    Align, DragEnd, DragOut, Edges, FileDialog, FileDialogOutcome, IconName, Style, TableColumn,
+    Ui, Waker,
 };
 use tuckvyn_app::CancelToken;
 use tuckvyn_core::{EncodingSummary, NameEncoding};
@@ -1092,31 +1093,6 @@ impl BrowsePage {
             .map(|path| display_path(&default_extract_dest(path, base_dir)));
 
         ui.scroll().w_fill().h_fill().children(|ui| {
-            // Header row: open button + archive identity.
-            ui.container(Style::row().w_fill().gap(8.0).items_center())
-                .children(|ui| {
-                    if ui.button("打开归档…").primary().clicked() {
-                        let dialog = FileDialog::open_file()
-                            .title("打开归档以浏览")
-                            .filter("压缩包", OPEN_ARCHIVE_EXTENSIONS);
-                        ui.show_file_dialog(FD_BROWSE_OPEN, dialog);
-                    }
-                    match (&self.archive_path, self.session.is_some()) {
-                        (Some(path), true) => {
-                            ui.text(format!("{}（{}）", self.archive_name, display_path(path)))
-                                .text_sm()
-                                .muted();
-                        }
-                        (Some(path), false) => {
-                            ui.text(display_path(path).to_string()).text_sm().muted();
-                        }
-                        (None, _) => {
-                            ui.text("选择或拖入一个归档文件开始浏览。")
-                                .text_sm()
-                                .muted();
-                        }
-                    }
-                });
             if self.opening {
                 ui.container(Style::row().w_fill().gap(8.0).items_center())
                     .children(|ui| {
@@ -1127,18 +1103,25 @@ impl BrowsePage {
 
             // Error bar.
             if let Some(error) = self.error.clone() {
+                let theme = ui.theme();
                 ui.container(
                     Style::row()
                         .w_fill()
-                        .gap(6.0)
+                        .gap(8.0)
                         .items_center()
-                        .padding(Edges::all(6.0)),
+                        .px(12.0)
+                        .py(8.0)
+                        .bg(theme.surface)
+                        .border(1, theme.border)
+                        .rounded(theme.radius),
                 )
                 .children(|ui| {
-                    ui.badge("错误").danger();
-                    ui.text(error);
+                    ui.icon(IconName::Warning)
+                        .size(16.0)
+                        .text_color(theme.danger);
+                    ui.text(error).text_sm();
                     ui.spacer();
-                    if ui.button("关闭").small().clicked() {
+                    if ui.button("关闭").small().ghost().clicked() {
                         actions.push(Action::DismissError);
                     }
                 });
@@ -1150,13 +1133,15 @@ impl BrowsePage {
                     ui.container(
                         Style::column()
                             .w_fill()
+                            .h(460.0)
                             .gap(8.0)
                             .items_center()
-                            .padding(Edges::all(24.0)),
+                            .justify_center(),
                     )
                     .children(|ui| {
                         ui.empty("尚未打开归档")
-                            .description("点击“打开归档…”或把归档文件拖入窗口。")
+                            .icon(IconName::FileArchive)
+                            .description("点击下方按钮选择文件，或把归档文件拖入窗口。")
                             .children(|ui| {
                                 if ui.button("打开归档…").primary().clicked() {
                                     let dialog = FileDialog::open_file()
@@ -1168,6 +1153,20 @@ impl BrowsePage {
                     });
                 }
             } else {
+                // Toolbar row: open another archive + where it lives.
+                ui.container(Style::row().w_fill().gap(8.0).items_center())
+                    .children(|ui| {
+                        if ui.button("打开归档…").outline().clicked() {
+                            let dialog = FileDialog::open_file()
+                                .title("打开归档以浏览")
+                                .filter("压缩包", OPEN_ARCHIVE_EXTENSIONS);
+                            ui.show_file_dialog(FD_BROWSE_OPEN, dialog);
+                        }
+                        if let Some(path) = self.archive_path.as_ref() {
+                            ui.text(display_path(path)).text_sm().muted().truncate();
+                        }
+                    });
+
                 // Info line with the name encoding and a manual override.
                 ui.container(Style::row().w_fill().gap(8.0).items_center())
                     .children(|ui| {
@@ -1249,7 +1248,7 @@ impl BrowsePage {
                     let mut drag_end: Option<DragEnd> = None;
                     let response = ui
                         .table(&columns, entries.len())
-                        .h(240.0)
+                        .h(340.0)
                         .selected(&mut selected)
                         .show(|row, index| {
                             if let Some(entry) = entries.get(index) {
@@ -1334,21 +1333,34 @@ impl BrowsePage {
                 let has_files = self.nav.entries.iter().any(|entry| !entry.is_dir);
                 ui.container(Style::row().w_fill().gap(8.0).items_center())
                     .children(|ui| {
-                        if ui
-                            .button("提取选中")
+                        let extract_selected = if has_file_selected {
+                            ui.button("提取选中").primary()
+                        } else {
+                            ui.button("提取选中")
+                        };
+                        if extract_selected
                             .disabled(extract_running || !has_file_selected)
                             .clicked()
                         {
                             actions.push(Action::Extract { whole: false });
                         }
-                        if ui
-                            .button("提取全部")
+                        let extract_all = if has_file_selected {
+                            ui.button("提取全部")
+                        } else {
+                            ui.button("提取全部").primary()
+                        };
+                        if extract_all
                             .disabled(extract_running || !has_files)
                             .clicked()
                         {
                             actions.push(Action::Extract { whole: true });
                         }
-                        if ui.button("取消提取").disabled(!extract_running).clicked() {
+                        if ui
+                            .button("取消提取")
+                            .ghost()
+                            .disabled(!extract_running)
+                            .clicked()
+                        {
                             actions.push(Action::CancelExtract);
                         }
                         if let Some(dest) = dest_text.as_deref() {
@@ -1478,11 +1490,15 @@ impl BrowsePage {
                                 .text_sm()
                                 .muted();
                         }
+                        let theme = ui.theme();
                         ui.scroll()
                             .w_fill()
                             .h(220.0)
                             .gap(2.0)
-                            .padding(Edges::all(8.0))
+                            .padding(Edges::all(12.0))
+                            .bg(theme.surface)
+                            .border(1, theme.border)
+                            .rounded(theme.radius)
                             .children(|ui| {
                                 ui.text(&preview.text).mono().text_sm();
                             });
@@ -1507,7 +1523,17 @@ impl BrowsePage {
                     }
                     PreviewState::Other { path } => {
                         let name = entry_name(path).to_string();
-                        ui.container(Style::column().w_fill().gap(6.0).padding(Edges::all(8.0)))
+                        let theme = ui.theme();
+                        ui.container(
+                            Style::column()
+                                .w_fill()
+                                .gap(6.0)
+                                .px(12.0)
+                                .py(10.0)
+                                .bg(theme.surface)
+                                .border(1, theme.border)
+                                .rounded(theme.radius),
+                        )
                             .children(|ui| {
                                 ui.text(format!("预览：{name}")).font_semibold();
                                 ui.text("该类型暂不支持内联预览，请先提取后查看。")
@@ -1530,8 +1556,21 @@ impl BrowsePage {
 
             // Last result text.
             if !self.last_result.is_empty() {
-                ui.text("最近结果").text_sm().font_semibold();
-                ui.text(&self.last_result).text_sm();
+                let theme = ui.theme();
+                ui.container(
+                    Style::column()
+                        .w_fill()
+                        .gap(2.0)
+                        .px(12.0)
+                        .py(8.0)
+                        .bg(theme.surface)
+                        .border(1, theme.border)
+                        .rounded(theme.radius),
+                )
+                .children(|ui| {
+                    ui.text("最近结果").text_sm().muted();
+                    ui.text(&self.last_result).text_sm();
+                });
             }
 
             // Status line.
@@ -1587,21 +1626,15 @@ impl BrowsePage {
                     .text_sm()
                     .muted();
                 }
-                ui.container(
-                    Style::row()
-                        .w_fill()
-                        .gap(8.0)
-                        .items_center()
-                        .justify_between(),
-                )
-                .children(|ui| {
-                    if ui.button("取消").clicked() {
-                        actions.push(Action::CancelPassword);
-                    }
-                    if ui.button("确定").primary().clicked() {
-                        actions.push(Action::SubmitPassword);
-                    }
-                });
+                ui.container(Style::row().w_fill().gap(8.0).items_center().justify_end())
+                    .children(|ui| {
+                        if ui.button("取消").clicked() {
+                            actions.push(Action::CancelPassword);
+                        }
+                        if ui.button("确定").primary().clicked() {
+                            actions.push(Action::SubmitPassword);
+                        }
+                    });
             });
         for action in actions {
             self.apply_action(action, base_dir);

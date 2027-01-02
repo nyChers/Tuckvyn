@@ -18,13 +18,26 @@ cargo run -p tuckvyn-desktop --locked
 
 ## 主题三态（F-13）
 
-- 标题栏下拉框提供 **主题：跟随系统 / 主题：浅色 / 主题：深色** 三态，选择后立即调用
+- 左侧栏底部提供 **跟随系统 / 浅色 / 深色** 三态下拉（`ui.sidebar_label("外观")`），选择后立即调用
   `Ui::set_appearance(ThemeMode::to_appearance())` 生效，并写入偏好文件 `theme=system|light|dark`；
   下次启动由 `main.rs` 以 `Options::appearance(prefs.theme.to_appearance())` 应用，同时把
-  `Theme::light()` / `Theme::dark()` 传给 `Options::themes`。
-- 颜色全部来自 CPUI 主题（`view::themes()` 原样返回 `Theme::light()`/`Theme::dark()`，不硬编码颜色），
-  由 CPUI 保证可读对比度。`view.rs` 的测试按 WCAG 2.x 公式独立计算正文、次要文字、弱化文字、
-  危险/成功/警告色与所在背景的对比度，浅色与深色主题正文均 ≥ 4.5:1。
+  `view::themes()` 传给 `Options::themes`。
+- 颜色全部来自 CPUI 主题：`view::themes()` 在 `Theme::light()` / `Theme::dark()` 上叠加品牌令牌
+  （Slate 中性底色、强调色 `0x2563eb`、8 px 控件圆角），不写死各处颜色。`view.rs` 的测试按
+  WCAG 2.x 公式独立计算正文、次要文字、弱化文字、危险/成功/警告色与所在背景的对比度，浅色与
+  深色主题正文均 ≥ 4.5:1；另有 `brand_tokens_are_applied_to_both_themes` 校验令牌生效。
+
+## 界面结构与视觉规范（v0.3+）
+
+界面采用「左侧栏 + 页头 + 内容区」外壳（实现见 `app.rs::ui_sidebar`、`ui_page_header`）：
+
+- 左侧栏 232 px：品牌区（`FileArchive` 图标 + Tuckvyn + “压缩管理器”）、工作区导航
+  （压缩管理 / 归档浏览 / 插件，各带图标）、底部外观下拉与版本号；
+- 右侧页头：标题 + 弱化副标题，仅“压缩管理”页右侧放操作按钮；主题下拉不再占用内容区；
+- 内容区统一 padding 20、gap 10；空态、错误行、预览与“最近结果”都使用主题 surface 卡片；
+  对话框底部按钮右对齐（取消在左、主操作在右），每个视图只保留一个 primary 操作。
+
+完整原则、令牌与各页面约定见 [docs/design/ui-guidelines.md](../../docs/design/ui-guidelines.md)。
 - 跟随系统时由 CPUI 监听系统外观变化（Windows 读注册表 `AppsUseLightTheme` 并接收
   `system_appearance_changed` 事件）自动切换，无需重启。
 
@@ -78,7 +91,8 @@ CPUI 的 `DragOut::files` 只接受真实文件系统路径，因此 v0.3 采用
 - 拖出缓存：配额钳制/默认值、单任务超配额拒绝、LRU 淘汰、`discard`/`clear`/`sweep` 清理目录、
   `Drop` 清理、命名冲突 `name (2).ext` 与非法路径段清洗、真实 zip 选中后暂存出可读文件路径、
   目录递归展开、加密 zip 先解锁再暂存且拖拽中不再弹密码框、取消与过期结果忽略；
-- 无头渲染冒烟（`Offscreen` + `cpui::Context` 渲染浏览页与插件页）。
+- 无头渲染冒烟（`Offscreen` + `cpui::Context` 渲染压缩管理空态/已打开、归档浏览、文本预览、
+  插件页、浅色主题与新建对话框，并写出 `target/desktop-smoke/*.png` 供人工查看）。
 
 **未能在本环境自动化验证的 UI 项**（需在带交互桌面的 Windows 上手工确认）：
 

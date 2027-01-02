@@ -6,7 +6,8 @@
 //!
 //! * [`ArchiveEntry`], [`ExtractSummary`], [`PluginInfo`] and [`PluginError`]
 //!   are re-exported from `tuckvyn_app` unchanged.
-//! * [`browse_open`] returns the desktop-side [`ArchiveSession`] wrapper, which
+//! * [`browse_open_with_encoding`] returns the desktop-side [`ArchiveSession`]
+//!   wrapper, which
 //!   forwards to `tuckvyn_app::ArchiveSession` and keeps the fallible
 //!   `list_dir` / `extract_entry_with` / `extract_all_with` signatures the
 //!   workers expect.
@@ -29,6 +30,10 @@ pub use tuckvyn_app::{PluginError, PluginInfo, plugins, set_plugin_enabled};
 /// empty listing.
 pub struct ArchiveSession {
     inner: tuckvyn_app::ArchiveSession,
+    /// Whether this session was opened with a password (or the archive needed
+    /// none). The browse backend does not expose its unlock state, so the
+    /// desktop wrapper records it at open time for the drag-out gate (F-05).
+    unlocked: bool,
 }
 
 impl ArchiveSession {
@@ -46,6 +51,19 @@ impl ArchiveSession {
     /// archive has entries.
     pub fn encoding(&self) -> Option<EncodingSummary> {
         self.inner.encoding()
+    }
+
+    /// Whether any entry of the archive is encrypted (F-05: an encrypted
+    /// archive must be unlocked before a drag-out can read it).
+    pub fn is_encrypted(&self) -> bool {
+        self.inner.is_encrypted()
+    }
+
+    /// Whether the session was opened with a password (or the archive needed
+    /// no password at all). F-05: a drag-out of an encrypted archive must be
+    /// unlocked first; `is_encrypted()` alone cannot tell whether it already is.
+    pub fn has_password(&self) -> bool {
+        self.unlocked
     }
 
     /// List the direct children of `dir` (the root is `""`). Unknown or
@@ -97,11 +115,13 @@ pub fn browse_open_with_encoding(
     password: Option<&str>,
     name_encoding: Option<NameEncoding>,
 ) -> Result<ArchiveSession, ArchiveError> {
-    let password = password
-        .filter(|p| !p.is_empty())
-        .map(SecretBytes::from_password);
+    let password = password.filter(|p| !p.is_empty());
+    // F-05: record whether the session was unlocked at open time so the
+    // drag-out gate can tell an unlocked encrypted archive from a locked one.
+    let unlocked = password.is_some();
+    let password = password.map(SecretBytes::from_password);
     tuckvyn_app::browse_open_with_secret_and_encoding(archive, password.as_ref(), name_encoding)
-        .map(|inner| ArchiveSession { inner })
+        .map(|inner| ArchiveSession { inner, unlocked })
 }
 
 #[cfg(test)]

@@ -222,6 +222,10 @@ impl DesktopApp {
             .collect();
         let create_format = writable.first().copied().unwrap_or(FormatId::Zip);
         let about = build_about(&formats);
+        // F-05: the drag-out cache quota follows the persisted preference
+        // (clamped to 256 MiB – 8 GiB by the cache itself).
+        let mut browse_page = BrowsePage::new();
+        browse_page.set_drag_quota_mb(prefs.drag_cache_quota_mb);
 
         Self {
             prefs,
@@ -230,7 +234,7 @@ impl DesktopApp {
             formats,
             about,
             page: Page::Manager,
-            browse_page: BrowsePage::new(),
+            browse_page,
             plugins_page: PluginsPage::new(),
             archive: None,
             selected: None,
@@ -874,7 +878,11 @@ impl DesktopApp {
                 }
                 ui.close_dialog(key);
             }
-            Effect::PrefsChanged => self.persist_prefs(),
+            Effect::PrefsChanged => {
+                self.persist_prefs();
+                self.browse_page
+                    .set_drag_quota_mb(self.prefs.drag_cache_quota_mb);
+            }
         }
     }
 

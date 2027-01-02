@@ -1,4 +1,5 @@
-//! Small user preferences file: window size, theme, locale, last folders.
+//! Small user preferences file: window size, theme, locale, last folders and
+//! the drag-out cache quota.
 //!
 //! Stored as `key=value` lines under the per-user config directory
 //! (`%APPDATA%\Tuckvyn` on Windows, `$XDG_CONFIG_HOME/tuckvyn` or
@@ -9,6 +10,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use cpui::Appearance;
+
+use crate::dragout::{DEFAULT_QUOTA_MB, clamp_quota_mb};
 
 pub const MIN_WINDOW_W: f32 = 860.0;
 pub const MIN_WINDOW_H: f32 = 560.0;
@@ -82,6 +85,8 @@ pub struct Prefs {
     pub maximized: bool,
     pub theme: ThemeMode,
     pub locale: LocaleChoice,
+    /// Upper bound of the drag-out cache in MiB (clamped to 256 MiB – 8 GiB).
+    pub drag_cache_quota_mb: u64,
     pub last_open_dir: Option<PathBuf>,
     pub last_extract_dir: Option<PathBuf>,
     pub last_create_dir: Option<PathBuf>,
@@ -95,6 +100,7 @@ impl Default for Prefs {
             maximized: false,
             theme: ThemeMode::System,
             locale: LocaleChoice::ZhCn,
+            drag_cache_quota_mb: DEFAULT_QUOTA_MB,
             last_open_dir: None,
             last_extract_dir: None,
             last_create_dir: None,
@@ -152,6 +158,12 @@ impl Prefs {
         if let Some(value) = map.get("locale").and_then(|v| LocaleChoice::from_name(v)) {
             prefs.locale = value;
         }
+        if let Some(value) = map
+            .get("drag_cache_quota_mb")
+            .and_then(|v| v.parse::<u64>().ok())
+        {
+            prefs.drag_cache_quota_mb = clamp_quota_mb(value);
+        }
         prefs.last_open_dir = map
             .get("last_open_dir")
             .map(|v| unescape(v))
@@ -179,6 +191,10 @@ impl Prefs {
         out.push_str(&format!("maximized={}\n", self.maximized));
         out.push_str(&format!("theme={}\n", self.theme.name()));
         out.push_str(&format!("locale={}\n", self.locale.name()));
+        out.push_str(&format!(
+            "drag_cache_quota_mb={}\n",
+            clamp_quota_mb(self.drag_cache_quota_mb)
+        ));
         for (key, value) in [
             ("last_open_dir", &self.last_open_dir),
             ("last_extract_dir", &self.last_extract_dir),
@@ -307,6 +323,7 @@ mod tests {
         assert!(!prefs.maximized);
         assert_eq!(prefs.theme, ThemeMode::System);
         assert_eq!(prefs.locale, LocaleChoice::ZhCn);
+        assert_eq!(prefs.drag_cache_quota_mb, DEFAULT_QUOTA_MB);
         assert!(prefs.last_open_dir.is_none());
         let text = prefs.serialize();
         let parsed = Prefs::parse(&text);
@@ -321,6 +338,7 @@ mod tests {
             maximized: true,
             theme: ThemeMode::Dark,
             locale: LocaleChoice::En,
+            drag_cache_quota_mb: 2048,
             last_open_dir: Some(PathBuf::from(r"D:\文档\100% 完成\a=b.zip")),
             last_extract_dir: Some(PathBuf::from(r"C:\out\line\nbreak")),
             last_create_dir: None,
@@ -347,6 +365,15 @@ mod tests {
         let prefs = Prefs::parse("window_w=NaN\nwindow_h=inf\n");
         assert_eq!(prefs.window_w, DEFAULT_WINDOW_W);
         assert_eq!(prefs.window_h, DEFAULT_WINDOW_H);
+        // A malformed quota falls back to the default; values are clamped.
+        let prefs = Prefs::parse("drag_cache_quota_mb=lots\n");
+        assert_eq!(prefs.drag_cache_quota_mb, DEFAULT_QUOTA_MB);
+        let prefs = Prefs::parse("drag_cache_quota_mb=1\n");
+        assert_eq!(prefs.drag_cache_quota_mb, 256);
+        let prefs = Prefs::parse("drag_cache_quota_mb=999999\n");
+        assert_eq!(prefs.drag_cache_quota_mb, 8192);
+        let prefs = Prefs::parse("drag_cache_quota_mb=512\n");
+        assert_eq!(prefs.drag_cache_quota_mb, 512);
     }
 
     #[test]

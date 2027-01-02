@@ -2834,6 +2834,7 @@ dependencies = [
  "tempfile",
  "tuckvyn-app",
  "tuckvyn-core",
+ "tuckvyn-shell",
 ]
 
 [[package]]
@@ -3015,6 +3016,16 @@ dependencies = [
  "tuckvyn-core",
  "tuckvyn-platform",
  "zeroize",
+]
+
+[[package]]
+name = "tuckvyn-shell"
+version = "0.2.0-alpha.1"
+dependencies = [
+ "serde",
+ "tempfile",
+ "thiserror 2.0.31",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

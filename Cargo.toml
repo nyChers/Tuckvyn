@@ -17,6 +17,7 @@ members = [
     "crates/format/tuckvyn-format-sevenz",
     "crates/tuckvyn-plugin",
     "crates/tuckvyn-app",
+    "crates/tuckvyn-shell",
     "crates/tuckvyn-cli",
     "crates/tuckvyn-testkit",
     "crates/tuckvyn-acceptance",
@@ -47,6 +48,7 @@ tuckvyn-format-stream = { path = "crates/format/tuckvyn-format-stream" }
 tuckvyn-format-sevenz = { path = "crates/format/tuckvyn-format-sevenz" }
 tuckvyn-plugin = { path = "crates/tuckvyn-plugin" }
 tuckvyn-app = { path = "crates/tuckvyn-app", default-features = false }
+tuckvyn-shell = { path = "crates/tuckvyn-shell" }
 
 thiserror = "2"
 zeroize = "1"

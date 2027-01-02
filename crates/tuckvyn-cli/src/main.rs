@@ -31,8 +31,10 @@ use tuckvyn_core::{
 
 mod plugins;
 mod report;
+mod shell;
 
 use plugins::PluginsArgs;
+use shell::ShellArgs;
 
 /// Preferred environment variable read when neither `--password` nor
 /// `--password-stdin` is given.
@@ -88,6 +90,9 @@ pub enum Command {
     Formats(FormatsArgs),
     /// Manage built-in and external plugins
     Plugins(PluginsArgs),
+    /// Manage the per-user file-manager integration (install, uninstall,
+    /// status, run)
+    Shell(ShellArgs),
     /// Print version information
     Version(VersionArgs),
 }
@@ -1009,6 +1014,7 @@ fn run(cli: Cli, env_password: Option<String>, input: &mut dyn BufRead) -> Resul
         Command::Version(args) => run_version(&args),
         Command::Formats(args) => run_formats(&args),
         Command::Plugins(args) => plugins::run_plugins(&args),
+        Command::Shell(args) => shell::run_shell(&args),
         Command::Info(args) => run_info(args, env_password, input),
         Command::List(args) => run_list(args, env_password, input),
         Command::Browse(args) => run_browse(args, env_password, input),
